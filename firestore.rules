@@ -1,0 +1,732 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Helper Functions ---
+    function isServerTimestampField(field) {
+      return (field is timestamp) || (field is map && field._methodName == 'serverTimestamp');
+    }
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function myUid() {
+      return request.auth.uid;
+    }
+
+    // Global admin (from /users/{uid}.role == 'admin')
+    function isAdmin() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(myUid()))
+        && get(/databases/$(database)/documents/users/$(myUid())).data.role == 'admin';
+    }
+
+    // Current user's team member doc (exists check separated so we can reuse safely)
+    function hasMyMembership() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/teamMembers/$(myUid()));
+    }
+
+    function myTeamId() {
+      return get(/databases/$(database)/documents/teamMembers/$(myUid())).data.teamId;
+    }
+
+    function isTeamMember(teamId) {
+      return teamId != null
+        && hasMyMembership()
+        && myTeamId() == teamId;
+    }
+
+    function isActiveMemberOf(teamId) {
+      return teamId != null
+        && hasMyMembership()
+        && myTeamId() == teamId
+        && get(/databases/$(database)/documents/teamMembers/$(myUid())).data.status == 'active';
+    }
+
+    function isTeamAdmin(teamId) {
+      return isAuthenticated()
+        && teamId != null
+        && (
+          isOwnerOf(teamId)
+          || (
+            hasMyMembership()
+            && myTeamId() == teamId
+            && (
+              get(/databases/$(database)/documents/teamMembers/$(myUid())).data.role == 'admin'
+              || get(/databases/$(database)/documents/teamMembers/$(myUid())).data.teamOwnerId == myUid()
+            )
+          )
+        );
+    }
+
+    function isOwnerOf(teamId) {
+      return isAuthenticated()
+        && teamId != null
+        && exists(/databases/$(database)/documents/teams/$(teamId))
+        && get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == myUid();
+    }
+
+    function sameTeamAs(userA, userB) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/teamMembers/$(userA))
+        && exists(/databases/$(database)/documents/teamMembers/$(userB))
+        && get(/databases/$(database)/documents/teamMembers/$(userA)).data.teamId
+           == get(/databases/$(database)/documents/teamMembers/$(userB)).data.teamId;
+    }
+
+    function ownsDocument(userId) {
+      return isAuthenticated() && myUid() == userId;
+    }
+
+    function safeUserProfileKeys() {
+      return [
+        'uid',
+        'email',
+        'displayName',
+        'trialType',
+        'jobRole',
+        'bio',
+        'photoURL',
+        'department',
+        'tourCompleted',
+        'tourSkipped',
+        'createdAt',
+        'updatedAt',
+        'role'
+      ];
+    }
+
+    function isSelfUserCreateAllowed(userId) {
+      return ownsDocument(userId) &&
+        request.resource.data.uid == userId &&
+        request.resource.data.role == 'user' &&
+        request.resource.data.keys().hasOnly(safeUserProfileKeys());
+    }
+
+    function isSelfUserUpdateAllowed() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'email',
+        'displayName',
+        'trialType',
+        'jobRole',
+        'bio',
+        'photoURL',
+        'department',
+        'tourCompleted',
+        'tourSkipped',
+        'updatedAt'
+      ]);
+    }
+
+    function teamMemberCoreUnchanged() {
+      return request.resource.data.userId == resource.data.userId &&
+        request.resource.data.teamId == resource.data.teamId &&
+        request.resource.data.teamOwnerId == resource.data.teamOwnerId &&
+        request.resource.data.role == resource.data.role;
+    }
+
+    function isSelfOwnerMembershipCreate(memberUserId) {
+      return myUid() == memberUserId &&
+        request.resource.data.userId == memberUserId &&
+        request.resource.data.role == 'admin' &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.teamId is string &&
+        request.resource.data.teamOwnerId == myUid() &&
+        isOwnerOf(request.resource.data.teamId);
+    }
+
+    function isSelfInvitationMembershipCreate(memberUserId) {
+      return myUid() == memberUserId &&
+        request.resource.data.userId == memberUserId &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.teamId is string &&
+        request.resource.data.role in ['admin', 'member'] &&
+        request.resource.data.invitationId is string &&
+        exists(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)) &&
+        get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.status == 'pending' &&
+        get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.teamId == request.resource.data.teamId &&
+        get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.role == request.resource.data.role &&
+        get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.email == request.auth.token.email &&
+        get(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.teamOwnerId == request.resource.data.teamOwnerId;
+    }
+
+    function ownsWidgetExisting(widgetDoc) {
+      let isOwner = widgetDoc.data.userId == myUid();
+      let isTeamMemberOfWidget = widgetDoc.data.teamId != null && isTeamMember(widgetDoc.data.teamId);
+      return isAuthenticated() && (isOwner || isTeamMemberOfWidget);
+    }
+
+    // --- Mini CRM (removed open access) ---
+    match /abiloo-DATA/crm/leads/{leadId} {
+      allow read, write: if false;
+
+      match /notes/{noteId} {
+        allow read, write: if false;
+      }
+    }
+
+    // --- Settings ---
+    match /settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // --- Widget Configuration ---
+    match /widgets/{widgetId} {
+      allow list: if isAuthenticated();
+
+      allow get: if isAuthenticated() && (
+        resource.data.ownerId == myUid() ||
+        resource.data.base.ownerId == myUid() ||
+        resource.data.userId == myUid() ||
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        (resource.data.base.teamId != null && isTeamMember(resource.data.base.teamId)) ||
+        isAdmin()
+      );
+
+      allow create: if isAuthenticated() && (isTeamAdmin(request.resource.data.teamId) || isAdmin());
+      allow update: if isAuthenticated() &&
+        (
+          isAdmin()
+          || (resource.data.teamId != null && isTeamAdmin(resource.data.teamId))
+          || (resource.data.base.teamId != null && isTeamAdmin(resource.data.base.teamId))
+        );
+    }
+
+    // --- Widget Session Owners (used by Storage rules) ---
+    // Allow the session owner (visitor) to read their ownership doc.
+    // Allow team members to read for agent-side operations.
+    // Never allow clients to write.
+    match /widgetSessionOwners/{docId} {
+      allow read: if isAuthenticated() && (
+        resource.data.visitorUid == myUid() ||
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId))
+      );
+      allow write: if false;
+    }
+
+    // --- Agents ---
+    match /agents/{agentId} {
+      allow list: if isAuthenticated();
+      allow read: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) || isAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        isTeamAdmin(request.resource.data.teamId) || isAdmin()
+      );
+      allow update, delete: if isAuthenticated() && (
+        isTeamAdmin(resource.data.teamId) || isAdmin()
+      );
+    }
+
+    // --- Widget Interactions ---
+    match /widget-interactions/{interactionId} {
+      allow create: if isAuthenticated() &&
+        request.resource.data.widgetId is string &&
+        request.resource.data.eventType is string &&
+        request.resource.data.timestamp is timestamp &&
+        request.resource.data.visitorUid == myUid() &&
+        request.resource.data.keys().hasOnly([
+          'widgetId','eventType','data','timestamp','url','referrer','userAgent','visitorUid','createdAt'
+        ]);
+
+      // FIX: parentheses so isAdmin doesn't bypass the exists/ownership checks unexpectedly
+      allow read: if isAuthenticated() && (
+        (
+          exists(/databases/$(database)/documents/widgets/$(resource.data.widgetId)) &&
+          ownsWidgetExisting(get(/databases/$(database)/documents/widgets/$(resource.data.widgetId)))
+        ) ||
+        isAdmin()
+      );
+
+      allow update, delete: if isAdmin();
+    }
+
+    // --- Leads ---
+    match /leads/{leadId} {
+      allow create: if isAuthenticated() &&
+        request.resource.data.widgetId is string &&
+        request.resource.data.source == 'widget' &&
+        request.resource.data.visitorUid == myUid() &&
+        isServerTimestampField(request.resource.data.createdAt) &&
+        (!request.resource.data.email || request.resource.data.email.matches('^[^@]+@[^@]+\\.[^@]+$')) &&
+        (!request.resource.data.qualificationAnswers || request.resource.data.qualificationAnswers is map) &&
+        request.resource.data.keys().hasOnly([
+          'widgetId','source','visitorUid','createdAt','url','referrer','email','phone','name','type',
+          'qualificationAnswers','feedback','description'
+        ]);
+
+      allow read, list: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        (
+          resource.data.widgetId != null &&
+          exists(/databases/$(database)/documents/widgets/$(resource.data.widgetId)) &&
+          ownsWidgetExisting(get(/databases/$(database)/documents/widgets/$(resource.data.widgetId)))
+        ) ||
+        isAdmin()
+      );
+
+      allow update, delete: if isAdmin();
+    }
+
+    // --- User Data ---
+    // IMPORTANT: list must be allowed for queries like where('uid','in', ...)
+    // BUT we still protect docs via allow read (doc-level).
+    match /users/{userId} {
+      allow get, read: if isAuthenticated() && (
+        myUid() == userId ||
+        sameTeamAs(myUid(), userId) ||
+        isAdmin()
+      );
+
+      // Allow queries, but doc-level read still filters results.
+      // This unblocks getUserProfiles() and prevents "query denied".
+      allow list: if isAuthenticated();
+
+      allow create: if isAdmin() || isSelfUserCreateAllowed(userId);
+      allow update: if isAdmin() || (ownsDocument(userId) && isSelfUserUpdateAllowed());
+      allow delete: if isAdmin();
+
+      match /widgets/{widgetId} {
+        allow read, write: if ownsDocument(userId) || isAdmin();
+      }
+
+      match /notifications/{notificationId} {
+        allow read, list: if ownsDocument(userId) || isAdmin();
+        allow create: if false;
+        allow update: if ownsDocument(userId)
+          && request.resource.data.diff(resource.data).changedKeys().hasOnly(['readAt', 'read']);
+        allow delete: if false;
+      }
+
+      match /notificationSettings/{settingsId} {
+        allow read, write: if ownsDocument(userId) || isAdmin();
+      }
+    }
+
+    // --- Team Data ---
+    match /teams/{teamId} {
+      allow read: if isAuthenticated() && (
+        isTeamMember(teamId) ||
+        isOwnerOf(teamId) ||
+        isAdmin()
+      );
+      allow create: if isAuthenticated() && request.resource.data.ownerId == myUid();
+
+      // Team updates: restricted to known safe client-managed fields.
+      allow update: if isAuthenticated() &&
+        (isAdmin() || isOwnerOf(teamId) || isTeamAdmin(teamId)) &&
+        request.resource.data.diff(resource.data).changedKeys().hasOnly([
+          'name',
+          'companyName',
+          'companySize',
+          'teamSize',
+          'defaultAgentId',
+          'subscriptionTier',
+          'planType',
+          'trialGateCompleted',
+          'trialStartTrigger',
+          'trialStartedAt',
+          'trialStatus',
+          'trialEnd',
+          'installStatus',
+          'installDomain',
+          'firstPreviewConversationAt',
+          'firstConversationHandledAt',
+          'firstAIPreviewAt',
+          'calendarProvider',
+          'calendarConnectionId',
+          'hubspot_connection_id',
+          'hubspot_connected',
+          'hubspot_connected_at',
+          'hubspot_hub_id',
+          'hubspot_hub_domain',
+          'slack_connection_id',
+          'slack_connected',
+          'slack_channel_id',
+          'slack_channel_name',
+          'slack_team_name',
+          'defaultMailboxId',
+          'agent_name',
+          'agent_personality',
+          'company_name',
+          'company_description',
+          'booking_buffer_hours',
+          'business_hours_start',
+          'business_hours_end',
+          'meeting_duration_minutes',
+          'system_prompt_template',
+          'system_prompt_version',
+          'system_prompt_enabled',
+          'handoff_settings',
+          'aiUsageLimits',
+          'updatedAt'
+        ]) &&
+        (
+          !request.resource.data.diff(resource.data).changedKeys().hasAny(['system_prompt_template', 'system_prompt_version'])
+          ||
+          (request.resource.data.system_prompt_template == resource.data.system_prompt_template
+            && request.resource.data.system_prompt_version == resource.data.system_prompt_version)
+          ||
+          (request.resource.data.system_prompt_template != resource.data.system_prompt_template
+            && request.resource.data.system_prompt_version == (resource.data.system_prompt_version + 1))
+        );
+
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.ownerId == myUid());
+
+      match /members/{memberId} {
+        allow read: if isAuthenticated() && (
+          isTeamMember(teamId) ||
+          isOwnerOf(teamId) ||
+          isAdmin()
+        );
+        allow write: if isAdmin() || (isAuthenticated() &&
+          get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == myUid()
+        );
+      }
+
+      match /widgets/{widgetId} {
+        allow read: if isAuthenticated() && (
+          isTeamMember(teamId) ||
+          isOwnerOf(teamId) ||
+          isAdmin()
+        );
+        allow write: if isTeamMember(teamId) || isAdmin();
+      }
+
+      // --- Automation Rules ---
+      match /rules/{ruleId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create, update, delete: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
+      }
+
+      // --- Help Center (Admin-managed) ---
+      match /help_articles/{articleId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create, update, delete: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
+      }
+
+      match /help_categories/{categoryId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create, update, delete: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
+      }
+
+      // --- Email Settings (Admin-managed) ---
+      match /emailSettings/{settingsId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create, update, delete: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
+      }
+
+      // --- Privacy Settings (Admin-managed) ---
+      match /privacySettings/{settingsId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create, update, delete: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
+      }
+
+      match /audit_events/{eventId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create, update, delete: if false;
+      }
+
+      match /ops_events/{eventId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create, update, delete: if false;
+      }
+    }
+
+    // --- Team Settings ---
+    // FIX: previously any authed user could write any team's settings
+    match /teamSettings/{teamId} {
+      allow read: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+      allow write: if isAuthenticated() && (isOwnerOf(teamId) || isAdmin());
+    }
+
+    // --- Dashboard Metrics (read-only) ---
+    match /dashboardMetrics/{docId} {
+      allow read: if isAuthenticated() && isTeamMember(resource.data.teamId);
+      allow write: if false;
+    }
+
+    match /teamUsage/{docId} {
+      allow read: if isAuthenticated() && isTeamMember(resource.data.teamId);
+      allow write: if false;
+    }
+
+    match /teamUsageDaily/{docId} {
+      allow read: if isAuthenticated() && isTeamMember(resource.data.teamId);
+      allow write: if false;
+    }
+
+    match /dashboardMetricsCache/{docId} {
+      allow read, write: if false;
+    }
+
+    // --- Team Members ---
+    match /teamMembers/{memberUserId} {
+      allow get, read: if isAuthenticated() && (
+        myUid() == memberUserId ||
+        (resource.data.teamId != null && (isOwnerOf(resource.data.teamId) || isActiveMemberOf(resource.data.teamId))) ||
+        isAdmin()
+      );
+
+      // Allow querying teamMembers; doc-level read controls what comes back.
+      allow list: if isAuthenticated() && (hasMyMembership() || isAdmin());
+
+      // Create:
+      // 1) owner bootstrap for own new team (self-admin create)
+      // 2) invitation acceptance for self (must match pending invitation)
+      // 3) owner/admin managed create
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId == memberUserId &&
+        request.resource.data.teamId is string &&
+        request.resource.data.role in ['admin', 'member'] &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.teamOwnerId is string &&
+        (
+          isSelfOwnerMembershipCreate(memberUserId) ||
+          isSelfInvitationMembershipCreate(memberUserId) ||
+          isAdmin() ||
+          isOwnerOf(request.resource.data.teamId)
+        );
+
+      // Update:
+      allow update: if isAuthenticated() && (
+        (
+          myUid() == memberUserId &&
+          request.resource.data.diff(resource.data).changedKeys().hasOnly(['status', 'updatedAt']) &&
+          teamMemberCoreUnchanged()
+        ) ||
+        (
+          isAdmin() &&
+          request.resource.data.userId == resource.data.userId &&
+          request.resource.data.teamId == resource.data.teamId
+        ) ||
+        (
+          resource.data.teamId != null &&
+          isOwnerOf(resource.data.teamId) &&
+          request.resource.data.userId == resource.data.userId &&
+          request.resource.data.teamId == resource.data.teamId
+        ) ||
+        (
+          resource.data.teamId != null &&
+          hasMyMembership() &&
+          myTeamId() == resource.data.teamId &&
+          get(/databases/$(database)/documents/teamMembers/$(myUid())).data.role == 'admin' &&
+          request.resource.data.userId == resource.data.userId &&
+          request.resource.data.teamId == resource.data.teamId &&
+          // prevent admins from deleting/updating the owner record
+          resource.data.teamOwnerId != resource.data.userId
+        )
+      );
+
+      // Delete:
+      allow delete: if isAuthenticated() && (
+        isAdmin() ||
+        (resource.data.teamId != null && isOwnerOf(resource.data.teamId)) ||
+        (
+          resource.data.teamId != null &&
+          hasMyMembership() &&
+          myTeamId() == resource.data.teamId &&
+          get(/databases/$(database)/documents/teamMembers/$(myUid())).data.role == 'admin' &&
+          // prevent admins from deleting owner record
+          resource.data.teamOwnerId != resource.data.userId
+        )
+      );
+    }
+
+    // --- Team Presences ---
+    match /teamPresences/{presenceId} {
+      allow read: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        (request.resource.data.teamId != null && isTeamMember(request.resource.data.teamId)) ||
+        isAdmin()
+      );
+      allow update: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // --- Team Messages ---
+    match /teamMessages/{messageId} {
+      allow list: if isAuthenticated() && (hasMyMembership() || isAdmin());
+      allow read: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+      allow create: if isAuthenticated() &&
+        request.resource.data.teamId is string &&
+        isTeamMember(request.resource.data.teamId);
+      allow update, delete: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+    }
+
+    // --- Subscriptions ---
+    match /subscriptions/{subscriptionId} {
+      allow read: if isAuthenticated() && (resource.data.userId == myUid() || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.userId == myUid();
+      allow update, delete: if isAdmin();
+    }
+
+    // --- User Credits ---
+    match /userCredits/{userId} {
+      allow read: if ownsDocument(userId) || isAdmin();
+      allow write: if false;
+    }
+
+    // --- Invitations ---
+    match /invitations/{invitationId} {
+      allow read, list: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        (resource.data.teamId != null && isOwnerOf(resource.data.teamId)) ||
+        (resource.data.email == request.auth.token.email) ||
+        isAdmin()
+      );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdBy == myUid() &&
+        request.resource.data.teamId is string &&
+        isTeamAdmin(request.resource.data.teamId) &&
+        request.resource.data.teamOwnerId is string &&
+        exists(/databases/$(database)/documents/teams/$(request.resource.data.teamId)) &&
+        request.resource.data.teamOwnerId == get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.ownerId &&
+        request.resource.data.email is string &&
+        request.resource.data.role in ['admin', 'member'] &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.token is string &&
+        (request.resource.data.createdAt is timestamp || isServerTimestampField(request.resource.data.createdAt)) &&
+        request.resource.data.expiresAt is timestamp;
+
+      allow update: if isAuthenticated() && (
+        resource.data.email == request.auth.token.email ||
+        isAdmin()
+      );
+
+      allow delete: if isAuthenticated() && (
+        (resource.data.teamId != null && isOwnerOf(resource.data.teamId)) ||
+        (
+          resource.data.teamId != null &&
+          hasMyMembership() &&
+          myTeamId() == resource.data.teamId &&
+          get(/databases/$(database)/documents/teamMembers/$(myUid())).data.role == 'admin'
+        ) ||
+        isAdmin()
+      );
+    }
+
+    // --- Mail Collection ---
+    match /mail/{mailId} {
+      allow create: if isAuthenticated();
+      allow read, update, delete: if isAdmin();
+    }
+
+    // --- Templates Collection ---
+    match /templates/{templateId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // --- Widget Sessions ---
+    match /widget_sessions/{sessionId} {
+      allow read, list: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+
+      allow create: if isAuthenticated();
+
+      allow update: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+    }
+
+    // Legacy widget sessions
+    match /widget_sessions/{widgetId}/{sessionId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() ||
+        (
+          exists(/databases/$(database)/documents/widgets/$(resource.data.widgetId)) &&
+          (
+            ownsWidgetExisting(get(/databases/$(database)/documents/widgets/$(resource.data.widgetId))) ||
+            isTeamMember(get(/databases/$(database)/documents/widgets/$(resource.data.widgetId)).data.teamId)
+          )
+        )
+      );
+
+      allow update: if isAuthenticated() &&
+        exists(/databases/$(database)/documents/widgets/$(resource.data.widgetId)) &&
+        (
+          ownsWidgetExisting(get(/databases/$(database)/documents/widgets/$(resource.data.widgetId))) ||
+          isTeamMember(get(/databases/$(database)/documents/widgets/$(resource.data.widgetId)).data.teamId)
+        ) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'agentId','agentName','agentAvatarUrl','status','agentConnectedAt','endedAt','endedBy'
+        ]);
+
+      match /messages/{messageId} {
+        allow read: if
+          resource.data.isInternal != true ||
+          (isAuthenticated() && (
+            isAdmin() ||
+            (
+              exists(/databases/$(database)/documents/widgets/$(widgetId)) &&
+              isTeamMember(get(/databases/$(database)/documents/widgets/$(widgetId)).data.teamId)
+            )
+          ));
+
+        allow write: if isAuthenticated() && (
+          (request.auth.uid == resource.data.visitorUid && request.resource.data.isInternal != true) ||
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/widgets/$(widgetId)) &&
+            isTeamMember(get(/databases/$(database)/documents/widgets/$(widgetId)).data.teamId)
+          )
+        );
+      }
+
+      match /tags/{tagId} {
+        allow write: if isAuthenticated() &&
+          exists(/databases/$(database)/documents/widgets/$(widgetId)) &&
+          ownsWidgetExisting(get(/databases/$(database)/documents/widgets/$(widgetId)));
+      }
+    }
+
+    // --- Session Summaries (Inbox Pagination) ---
+    match /teams/{teamId}/session_summaries/{summaryId} {
+      allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    // --- AI Usage ---
+    match /aiUsage/{usageId} {
+      allow read, list: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.teamId is string &&
+        isTeamMember(request.resource.data.teamId) &&
+        (
+          (request.resource.data.userId is string && request.resource.data.userId == myUid()) ||
+          (request.resource.data.uid is string && request.resource.data.uid == myUid()) ||
+          (request.resource.data.createdBy is string && request.resource.data.createdBy == myUid())
+        );
+    }
+
+    // Default rule
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

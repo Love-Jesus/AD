@@ -1,0 +1,137 @@
+.agent-dashboard {
+  --dash-gutter: 6px;
+  --panel-pad: 20px;
+  --panel-radius: 22px;
+  --panel-border: var(--border);
+  --panel-divider: var(--border);
+  --row-height: 62px;
+  --row-radius: 14px;
+  background: transparent;
+}
+
+.agent-dashboard-layout {
+  display: flex;
+  gap: var(--dash-gutter);
+  padding: var(--dash-gutter);
+  align-items: stretch;
+}
+
+.agent-dashboard-main {
+  display: flex;
+  gap: var(--dash-gutter);
+  padding: 0;
+}
+
+.agent-dashboard-main > .flex-1 {
+  gap: var(--dash-gutter);
+}
+
+.agent-dashboard-right {
+  width: clamp(240px, 20vw, 300px);
+  min-width: 220px;
+  max-width: 320px;
+  flex: 0 1 auto;
+}
+
+.agent-dashboard-right.is-collapsed {
+  width: 0;
+  min-width: 0;
+  max-width: 0;
+}
+
+.agent-panel {
+  border-radius: var(--panel-radius);
+  border: none;
+  background: var(--card);
+  box-shadow: none;
+}
+
+.agent-dashboard-main .dashboard-card {
+  flex: 1 1 600px;
+  min-width: 520px;
+  max-width: none;
+  margin: 0 8px;
+}
+
+.dashboard-search-wrapper {
+  position: absolute;
+  top: 0px; /* Position it at the top */
+  left: 54%; /* Center horizontally */
+  transform: translateX(-50%); /* Adjust for exact centering */
+  width: 45%; /* Wider to match the AgentChatPanel */
+  max-width: calc(100vw - 480px - 4px); /* Match the AgentChatPanel width */
+  z-index: 10; /* Ensure it's above other content */
+}
+
+/* Override the gray background from SearchBar.css */
+.dashboard-search-wrapper .search-bar-container {
+  background-color: transparent;
+  border-bottom: none;
+  padding: 12px 0;
+}
+
+.dashboard-card {
+  border-radius: var(--panel-radius);
+  overflow: hidden;
+}
+
+.agent-dashboard .dashboard-card {
+  border-radius: var(--panel-radius) !important;
+  border: 1px solid var(--agent-panel-border) !important;
+  background: var(--agent-panel-bg) !important;
+  box-shadow: none !important;
+}
+
+:root.dark .agent-dashboard .dashboard-card,
+:root.dark .agent-dashboard .chat-panel-shell,
+:root.dark .agent-dashboard .chat-panel-shell.dashboard-card,
+.agent-dashboard .dashboard-card,
+.agent-dashboard .chat-panel-shell,
+.agent-dashboard .chat-panel-shell.dashboard-card {
+  background: var(--agent-panel-bg) !important;
+  border: 1px solid var(--agent-panel-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+}
+
+:root.dark .agent-dashboard .dashboard-card:hover,
+:root.dark .agent-dashboard .chat-panel-shell:hover,
+:root.dark .agent-dashboard .chat-panel-shell.dashboard-card:hover,
+.agent-dashboard .dashboard-card:hover,
+.agent-dashboard .chat-panel-shell:hover,
+.agent-dashboard .chat-panel-shell.dashboard-card:hover {
+  background: var(--agent-panel-bg) !important;
+  border: 1px solid var(--agent-panel-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform: none !important;
+}
+
+.agent-dashboard .chat-panel-shell {
+  border: 1px solid var(--agent-panel-border) !important;
+  box-shadow: none !important;
+  background: var(--agent-panel-bg) !important;
+  border-radius: var(--panel-radius) !important;
+  transition: none !important;
+  margin: 0 2px !important;
+}
+
+.agent-dashboard .chat-panel-shell:hover,
+:root.dark .agent-dashboard .chat-panel-shell:hover {
+  background: var(--card) !important;
+  background-image: none !important;
+  border: none !important;
+  border-radius: var(--panel-radius) !important;
+  box-shadow: none !important;
+}
+
+:root.dark .agent-dashboard .chat-panel-shell.dashboard-card:hover {
+  background: var(--card) !important;
+  background-image: none !important;
+  border: none !important;
+  border-radius: var(--panel-radius) !important;
+  box-shadow: none !important;
+}

@@ -1,0 +1,210 @@
+
+/* Styles for InboxMenu component, matching IntercomSidebar behavior */
+
+.inbox-menu-container {
+  border-bottom-left-radius: 12px;
+  border-top-left-radius: 12px;
+  background-color: var(--agent-inbox-bg);
+  margin-top: 8px;
+  margin-bottom: 8px;
+  overflow-x: hidden;
+}
+
+.agent-dashboard .inbox-menu-container {
+  width: 222px !important;
+  min-width: 222px !important;
+  max-width: 222px !important;
+  border-radius: var(--panel-radius) 0 0 var(--panel-radius) !important;
+  border: none !important;
+  border-right: 0 !important;
+  background-color: var(--agent-inbox-bg) !important;
+  border-left: 1px solid var(--agent-inbox-divider) !important;
+  margin: 0;
+  padding: 0;
+  margin-right: calc(var(--dash-gutter) * -0.5);
+}
+
+.agent-dashboard .inbox-menu-container nav {
+  padding: 0 10px !important;
+}
+
+.inbox-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  min-height: 64px;
+  border-bottom: 1px solid var(--agent-inbox-divider);
+  margin-bottom: 6px;
+}
+
+.inbox-menu-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--agent-inbox-title);
+}
+
+.inbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.inbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--row-radius);
+  font-size: 13px;
+  color: var(--agent-inbox-text);
+}
+
+.inbox-row svg,
+.intercom-sidebar-nav-link svg {
+  color: var(--agent-inbox-icon);
+}
+
+.inbox-row.static {
+  opacity: 0.95;
+}
+
+.inbox-count {
+  min-width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--agent-pill-bg);
+  border: 1px solid var(--agent-pill-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--agent-inbox-text);
+}
+
+.section-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 4px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--agent-inbox-text);
+  text-transform: none;
+  cursor: pointer;
+}
+
+.section-label {
+  padding: 10px 12px 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--agent-inbox-text);
+  text-transform: none;
+}
+
+.agent-dashboard .inbox-menu-container .intercom-sidebar-nav-link {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--row-radius) !important;
+}
+
+.agent-dashboard .inbox-menu-container .intercom-sidebar-nav-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--agent-inbox-text) !important;
+}
+
+.agent-dashboard .inbox-menu-container .intercom-sidebar-nav-link.active {
+  background: var(--agent-pill-bg) !important;
+  border: 1px solid var(--agent-pill-border) !important;
+  box-shadow: none !important;
+}
+
+.agent-dashboard .inbox-menu-container p {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--agent-inbox-text);
+  margin-top: 14px !important;
+}
+
+.agent-dashboard .inbox-menu-container .intercom-sidebar-nav-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--agent-inbox-icon) !important;
+}
+
+.agent-dashboard .inbox-menu-container .intercom-sidebar-nav-link {
+  color: var(--agent-inbox-text) !important;
+}
+
+/* Default state for nav links - transparent background */
+.intercom-sidebar-nav-link:not(.active) {
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+}
+
+/* Navigation link hover effect - copied from intercom-sidebar.css */
+.intercom-sidebar-nav-link:not(.active):hover {
+  background-color: var(--agent-pill-bg) !important;
+  color: var(--agent-inbox-text-active) !important;
+  transform: none; /* Remove transform effect on hover */
+  border-radius: 8px; /* Change from var(--intercom-radius-md) to 8px */
+}
+
+/* Updated active nav link to incorporate glassmorphism and premium styling */
+.inbox-menu-container .intercom-sidebar-nav-link.active {
+  background: var(--agent-pill-bg) !important;
+  border: 1px solid var(--agent-pill-border) !important;
+  /* Slightly larger border radius for a polished look */
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  /* Maintain white text for consistency */
+  color: var(--agent-inbox-text-active) !important;
+  font-weight: 600 !important;
+  /* Smooth transition for hover and state changes */
+  transition: all 0.4s cubic-bezier(0.645, 0.045, 0.355, 1) !important;
+  /* Subtle inner glow effect */
+  position: relative;
+  overflow: hidden;
+}
+
+/* Hover effect for active nav link to maintain premium feel */
+.inbox-menu-container .intercom-sidebar-nav-link.active:hover {
+  background: var(--agent-pill-bg) !important;
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Updated active nav link text color */
+.inbox-menu-container .intercom-sidebar-nav-link .intercom-sidebar-nav-text {
+  font-size: 0.95em; /* Make text slightly smaller */
+  color: var(--agent-inbox-text);
+}
+
+.inbox-menu-container .intercom-sidebar-nav-link.active .intercom-sidebar-nav-text {
+  color: var(--agent-inbox-text-active) !important;
+}
+
+.inbox-menu-container .all-messages-link .intercom-sidebar-nav-text {
+  color: var(--agent-inbox-title) !important;
+}
+
+/* Active nav link icon color */
+.inbox-menu-container .intercom-sidebar-nav-link .intercom-sidebar-nav-icon {
+  font-size: 0.0em; /* placeholder for legacy icon sizing */
+}
+
+.inbox-menu-container .intercom-sidebar-nav-link.active .intercom-sidebar-nav-icon {
+  color: var(--agent-inbox-icon-active) !important;
+}
+
+.inbox-menu-container .intercom-sidebar-nav-link.active {
+  color: var(--agent-inbox-text-active) !important;
+}
+
+.inbox-menu-container .intercom-sidebar-nav-link:hover .intercom-sidebar-nav-icon,
+.inbox-menu-container .intercom-sidebar-nav-link:focus-visible .intercom-sidebar-nav-icon {
+  color: var(--agent-inbox-icon-active) !important;
+}

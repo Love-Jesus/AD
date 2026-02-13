@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - beta
+  push:
+    branches:
+      - main
+      - beta
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install functions dependencies
+        run: npm --prefix functions ci
+
+      - name: Build platform
+        run: npm run build
+
+      - name: Build functions
+        run: npm --prefix functions run build
+
+      - name: Build landing site
+        run: npm run build:landing
+
+      - name: Build help site
+        run: npm run build:help
+
+      - name: Scan for secrets
+        run: npm run secrets:scan

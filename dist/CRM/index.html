@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Abiloo CRM</title>
+  <link rel="stylesheet" href="/CRM/styles.css?v=2026-02-05-3" />
+</head>
+<body>
+  <!-- Login gate -->
+  <div id="loginView" class="center">
+    <div class="card authCard">
+      <div class="brand">
+        <div class="logoDot"></div>
+        <div>
+          <div class="h1">Smatter CRM</div>
+          <div class="sub">Hard work pays</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Username</label>
+        <input id="loginUser" class="input" placeholder="user1" autocomplete="username" />
+      </div>
+
+      <div class="field">
+        <label>Password</label>
+        <input id="loginPass" class="input" placeholder="pass1" type="password" autocomplete="current-password" />
+      </div>
+
+      <button id="btnLogin" class="btn primary">Log in</button>
+      <div id="loginError" class="error"></div>
+
+      <div class="hint">
+      </div>
+    </div>
+  </div>
+
+  <!-- App -->
+  <div id="appView" class="app hidden">
+    <div class="pageLayout">
+      <div class="columnLeft">
+        <div class="brandBlock card">
+          <div class="brandSmall">
+            <div class="logoDot small"></div>
+            <div>
+              <div class="h2">CRM</div>
+              <div class="sub" id="whoami">Signed in as Eric</div>
+            </div>
+          </div>
+          <div class="headerActions">
+            <button id="btnNew" class="btn primary">+ Lead</button>
+            <button id="btnLogout" class="btn ghost">Logout</button>
+          </div>
+        </div>
+
+        <div class="tableControls card">
+          <div>
+            <div class="pill" id="countPill">0 leads</div>
+            <div class="sub" id="tableHint">Click a row to open details</div>
+          </div>
+          <input id="search" class="input search" placeholder="Search name, city, email, phone…" />
+          <div id="statusChips" class="statusChips" aria-label="Status filters"></div>
+          <div class="listFilters">
+            <div class="listSwitch" id="listSwitch" aria-label="Lead lists">
+              <button type="button" class="btn tiny listBtn" data-list="se">Sverige</button>
+              <button type="button" class="btn tiny listBtn" data-list="no">Norge</button>
+            </div>
+            <div class="filterActions">
+              <label class="toggle toggleBtn compact" id="flt_due_wrap">
+                <input id="flt_due" type="checkbox" />
+                <span>Due only</span>
+              </label>
+              <details class="more">
+                <summary class="btn ghost">Filter</summary>
+                <div class="moreBody">
+              <div class="grid2 tight">
+                <div class="field">
+                  <label>Employees (min)</label>
+                  <input id="flt_emp_min" class="input" type="number" inputmode="numeric" placeholder="0" />
+                </div>
+                <div class="field">
+                  <label>Employees (max)</label>
+                  <input id="flt_emp_max" class="input" type="number" inputmode="numeric" placeholder="9999" />
+                </div>
+              </div>
+              <div class="grid2 tight">
+                <div class="field">
+                  <label>Revenue (min)</label>
+                  <input id="flt_rev_min" class="input" type="number" inputmode="numeric" placeholder="0" />
+                </div>
+                <div class="field">
+                  <label>City</label>
+                  <input id="flt_city" class="input" placeholder="e.g. Stockholm" />
+                </div>
+              </div>
+              <div class="toggles">
+                <label class="toggle"><input id="flt_has_phone" type="checkbox" /> Has phone</label>
+                <label class="toggle"><input id="flt_has_email" type="checkbox" /> Has email</label>
+                <label class="toggle"><input id="flt_has_website" type="checkbox" /> Has website</label>
+              </div>
+                  <button id="btnClearFilters" class="btn ghost">Clear</button>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <div class="tableCard card">
+          <div class="tableWrap">
+            <table class="gridTable">
+              <thead>
+                <tr>
+                  <th style="width:28%" data-sort="name">Company</th>
+                  <th style="width:14%" data-sort="city">City</th>
+                  <th style="width:14%" data-sort="phone">Phone</th>
+                  <th style="width:12%" data-sort="emp">Emp</th>
+                  <th style="width:12%" data-sort="rev">Rev</th>
+                  <th style="width:12%" data-sort="status">Status</th>
+                  <th style="width:12%" data-sort="followup">Follow-up</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+            <div id="empty" class="empty hidden">
+            <div id="emptyTitle">No leads found.</div>
+          </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="detail card" id="detailPanel">
+        <div class="detailHead">
+          <div class="titleBlock">
+            <div id="detailTitle" class="h2">Select a lead</div>
+            <div id="detailSub" class="sub">Call → mark status → note → follow-up</div>
+          </div>
+
+          <div class="statsRow">
+            <div><span class="statLabel">City</span><span id="f_city_text">—</span></div>
+            <div><span class="statLabel">Org nr</span><span id="f_orgnr_text">—</span></div>
+            <div><span class="statLabel">Employees</span><span id="f_employees_text">—</span></div>
+            <div><span class="statLabel">Revenue</span><span id="f_revenue_text">—</span></div>
+          </div>
+
+        <div class="headBtns row">
+          <button id="btnContactedToday" class="btn" disabled>Contacted</button>
+          <button id="btnDoNotContact" class="btn warn" disabled>Do not contact</button>
+          <button id="btnDelete" class="btn danger" disabled>Delete</button>
+        </div>
+      </div>
+
+        <div class="detailGrid">
+          <div class="field">
+            <label>Status</label>
+            <select id="f_status" class="input" disabled>
+              <option value="new">New</option>
+              <option value="contacted">Contacted</option>
+              <option value="won">Won</option>
+              <option value="lost">Lost</option>
+              <option value="do_not_contact">Do not contact</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Contact</label>
+            <div class="detailInline">
+              <input id="f_email" class="input" placeholder="email@domain.com" />
+              <input id="f_phone" class="input" placeholder="070..." />
+            </div>
+          </div>
+        </div>
+
+        <div class="field pad">
+          <label>Next follow-up</label>
+          <input id="f_followup" class="input" type="date" />
+        </div>
+
+        <div class="contacts card wide">
+          <div class="contactsHead">
+            <div class="sectionTitle inline">Add contact</div>
+            <div class="contactsForm">
+              <input id="contactName" class="input tiny" placeholder="Name" />
+              <input id="contactPhone" class="input tiny" placeholder="Number" />
+              <button id="btnAddContact" class="btn tiny">+</button>
+            </div>
+          </div>
+          <div id="contactsList" class="contactsList"></div>
+        </div>
+
+      <div class="notesWrap">
+        <div class="notesHead">
+          <div class="sectionTitle inline">Notes</div>
+          <div class="sub">Timestamped timeline</div>
+        </div>
+
+        <textarea id="noteText" class="input" placeholder="Write a note…" disabled></textarea>
+        <button id="btnAddNote" class="btn primary" disabled>Add note</button>
+
+        <div id="notes" class="notesList"></div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="/CRM/app.js?v=2026-02-05-3"></script>
+</body>
+</html>

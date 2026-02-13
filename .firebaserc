@@ -1,0 +1,25 @@
+{
+  "projects": {
+    "default": "adealo-ce238",
+    "adealo": "adealo-ce238"
+  },
+  "targets": {
+    "adealo-ce238": {
+      "hosting": {
+        "platform": [
+          "adealo-platform"
+        ],
+        "landing": [
+          "adealo-ce238"
+        ],
+        "helpdesk": [
+          "adealo-help"
+        ],
+        "help": [
+          "adealo-help"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

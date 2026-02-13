@@ -1,0 +1,19 @@
+{
+  "ipinfo": {
+    "access_token": "your_ipinfo_token"
+  },
+  "sendgrid": {
+    "api_key": "your_sendgrid_api_key"
+  },
+  "stripe": {
+    "secret_key": "your_stripe_secret_key",
+    "webhook_secret": "your_stripe_webhook_secret",
+    "publishable_key": "your_stripe_publishable_key"
+  },
+  "firebase": {
+    "database_url": "https://your-project-id-default-rtdb.firebaseio.com",
+    "project_id": "your-project-id",
+    "storage_bucket": "your-project-id.appspot.com"
+  },
+  "node_env": "development"
+}

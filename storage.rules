@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isWidgetSessionOwner(widgetId, sessionId) {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/widgetSessionOwners/$(widgetId + "_" + sessionId)) &&
+        firestore.get(/databases/(default)/documents/widgetSessionOwners/$(widgetId + "_" + sessionId)).data.visitorUid == request.auth.uid;
+    }
+
+    function isWidgetSessionTeamMember(widgetId, sessionId) {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/widgetSessionOwners/$(widgetId + "_" + sessionId)) &&
+        firestore.exists(/databases/(default)/documents/teamMembers/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/widgetSessionOwners/$(widgetId + "_" + sessionId)).data.teamId != null &&
+        firestore.get(/databases/(default)/documents/teamMembers/$(request.auth.uid)).data.teamId ==
+        firestore.get(/databases/(default)/documents/widgetSessionOwners/$(widgetId + "_" + sessionId)).data.teamId;
+    }
+
+    function isSameTeamMember(otherUserId) {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/teamMembers/$(request.auth.uid)) &&
+        firestore.exists(/databases/(default)/documents/teamMembers/$(otherUserId)) &&
+        firestore.get(/databases/(default)/documents/teamMembers/$(request.auth.uid)).data.teamId ==
+        firestore.get(/databases/(default)/documents/teamMembers/$(otherUserId)).data.teamId;
+    }
+
+    // Default deny all access
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Rules for widget uploads
+    match /widget_uploads/{widgetId}/{sessionId}/{fileName} {
+      // Restrict reads to the session owner or a teammate handling the session.
+      allow read: if isWidgetSessionOwner(widgetId, sessionId) ||
+        isWidgetSessionTeamMember(widgetId, sessionId);
+
+      // Allow write (upload) only if:
+      // 1. User is authenticated (anonymous visitor is okay)
+      // 2. Upload is tied to the session owner
+      // 3. Upload size is less than 10MB
+      // 4. Content type is allowed (jpeg, png, pdf, audio/webm for voice messages)
+      allow write: if request.auth != null &&
+                      isWidgetSessionOwner(widgetId, sessionId) &&
+                      request.resource.size < 10 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/jpeg|image/png|application/pdf|audio/webm');
+
+      // Generally deny deletes unless specifically needed by admins/backend process
+      allow delete: if false; // TODO: Add admin check if needed
+    }
+    
+    // Rules for agent uploads (chat attachments, emails, etc.)
+    match /uploads/{userId}/{fileName} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null && 
+                      request.auth.uid == userId &&
+                      request.resource.size < 10 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/jpeg|image/png|image/gif|application/pdf|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.ms-excel|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|text/plain');
+    }
+
+    match /chat-attachments/{userId}/{fileName} {
+      allow read: if request.auth != null &&
+        (request.auth.uid == userId || isSameTeamMember(userId));
+      allow write: if request.auth != null &&
+                      request.auth.uid == userId &&
+                      request.resource.size < 10 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/jpeg|image/png|image/gif|application/pdf|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.ms-excel|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|text/plain');
+    }
+
+    // Rules for profile image uploads
+    match /profile-images/{fileName} {
+      // Allow authenticated users to read profile images
+      allow read: if request.auth != null;
+
+      // Allow authenticated users to upload profile images
+      allow write: if request.auth != null &&
+                      request.resource.size < 5 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/jpeg|image/png|image/gif|image/webp');
+
+      // Generally deny deletes unless specifically needed
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8"/>
+        <title>Page Not Found - Adealo</title>
+        <meta content="Sorry, the page you're looking for doesn't exist. Return to Adealo's homepage for AI agents that work alongside your sales and support teams." name="description"/>
+        <meta content="width=device-width, initial-scale=1" name="viewport"/>
+
+        <!-- Favicon -->
+        <link href="favicon.ico" rel="shortcut icon" type="image/x-icon"/>
+        <link href="favicon.ico" rel="apple-touch-icon"/>
+
+        <link href="styles.css" rel="stylesheet" type="text/css"/>
+        <style>
+            body {
+                background-color: #000;
+                color: #fff;
+                font-family: 'Mona Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            }
+            .error-container {
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 2rem;
+                text-align: center;
+            }
+            .error-content {
+                max-width: 600px;
+            }
+            .error-title {
+                font-size: 6rem;
+                font-weight: 700;
+                margin-bottom: 1rem;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                background-clip: text;
+            }
+            .error-subtitle {
+                font-size: 1.5rem;
+                margin-bottom: 2rem;
+                opacity: 0.8;
+            }
+            .error-description {
+                font-size: 1.1rem;
+                margin-bottom: 3rem;
+                line-height: 1.6;
+                opacity: 0.7;
+            }
+            .home-button {
+                display: inline-block;
+                padding: 1rem 2rem;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                text-decoration: none;
+                border-radius: 50px;
+                font-weight: 600;
+                font-size: 1.1rem;
+                transition: transform 0.2s ease;
+            }
+            .home-button:hover {
+                transform: translateY(-2px);
+                text-decoration: none;
+                color: white;
+            }
+            .logo {
+                width: 60px;
+                height: auto;
+                margin-bottom: 2rem;
+                animation: spin 3s linear infinite;
+            }
+
+            @keyframes spin {
+                from {
+                    transform: rotate(0deg);
+                }
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <div class="error-container">
+            <div class="error-content">
+                <img src="Emblem.png" alt="Adealo Logo" class="logo" />
+                <h1 class="error-title">404</h1>
+                <h2 class="error-subtitle">Page Not Found</h2>
+                <p class="error-description">
+                    Sorry, the page you're looking for doesn't exist or may have been moved.
+                    Let's get you back to where you can learn about our AI agents that work alongside your sales and support teams.
+                </p>
+                <a href="/" class="home-button">Back to Homepage</a>
+            </div>
+        </div>
+    </body>
+</html>

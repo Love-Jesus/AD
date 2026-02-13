@@ -1,0 +1,418 @@
+{
+  "rules": {
+    "users": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId"
+      }
+    },
+    "widget_sessions": {
+      "$widgetId": {
+        ".read": "auth != null && (query.orderByChild == 'teamId' && query.equalTo != null && root.child('team_auth').child(query.equalTo).child('members').child(auth.uid).child('isActive').val() == true)",
+        ".indexOn": [
+          "status",
+          "teamId",
+          "createdAt"
+        ],
+        "$sessionId": {
+          ".read": "auth != null && (data.child('visitorUid').val() == auth.uid || root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+          ".write": "auth != null && (( !data.exists() && newData.child('visitorUid').val() == auth.uid ) || (data.exists() && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true))",
+          ".validate": "newData.hasChildren(['createdAt', 'teamId', 'status', 'visitorUid', 'visitor'])",
+          "createdAt": {
+            ".validate": "true"
+          },
+          "teamId": {
+            ".validate": "newData.isString()"
+          },
+          "visitorUid": {
+            ".validate": "newData.isString() && newData.val().length > 0"
+          },
+          "status": {
+            ".write": "(newData.val() == 'active' && auth != null && newData.parent().child('visitorUid').val() == auth.uid) || (newData.val() == 'agent_requested' && auth != null && data.child('visitorUid').val() == auth.uid) || ((newData.val() == 'agent_connected' || newData.val() == 'ended' || newData.val() == 'resolved' || newData.val() == 'in_queue' || newData.val() == 'assigned_pending') && auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+            ".validate": "newData.isString() && (newData.val() == 'active' || newData.val() == 'agent_requested' || newData.val() == 'agent_connected' || newData.val() == 'ended' || newData.val() == 'resolved' || newData.val() == 'in_queue' || newData.val() == 'assigned_pending')"
+          },
+          "snoozeUntil": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isNumber()"
+          },
+          "agentId": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isString()"
+          },
+          "agentName": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isString()"
+          },
+          "agentAvatarUrl": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isString()"
+          },
+          "agentConnectedAt": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "true"
+          },
+          "agentTyping": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isBoolean()"
+          },
+          "lastMessageTimestamp": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "true"
+          },
+          "agentRequestedAt": {
+            ".write": "auth != null && data.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "true"
+          },
+          "chatType": {
+            ".write": "auth != null && data.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isString()"
+          },
+          "endedAt": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "true"
+          },
+          "endedBy": {
+            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isString()"
+          },
+          "visitor": {
+            ".validate": "newData.hasChildren(['firstSeen', 'url', 'referrer', 'userAgent'])",
+            "firstSeen": {
+              ".validate": "true"
+            },
+            "url": {
+              ".validate": "newData.isString()"
+            },
+            "referrer": {
+              ".validate": "newData.isString()"
+            },
+            "userAgent": {
+              ".validate": "newData.isString()"
+            },
+            "email": {
+              ".write": "auth != null && (data.parent().parent().child('visitorUid').val() == auth.uid || root.child('team_auth').child(data.parent().parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+              ".validate": "newData.isString() || newData.val() == null || !newData.exists()"
+            },
+            "name": {
+              ".write": "auth != null && (data.parent().parent().child('visitorUid').val() == auth.uid || root.child('team_auth').child(data.parent().parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+              ".validate": "newData.isString() || newData.val() == null || !newData.exists()"
+            },
+            "phone": {
+              ".write": "auth != null && (data.parent().parent().child('visitorUid').val() == auth.uid || root.child('team_auth').child(data.parent().parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+              ".validate": "newData.isString() || newData.val() == null || !newData.exists()"
+            },
+            "company": {
+              ".write": "auth != null && (data.parent().parent().child('visitorUid').val() == auth.uid || root.child('team_auth').child(data.parent().parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+              ".validate": "newData.isString() || newData.val() == null || !newData.exists()"
+            },
+            "qualificationAnswers": {
+              "$questionId": {
+                ".write": "auth != null && data.parent().parent().parent().child('visitorUid').val() == auth.uid",
+                ".validate": "newData.isString()"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "messages": {
+            "$messageId": {
+          ".read": "auth != null && ((data.parent().parent().child('visitorUid').val() == auth.uid && (!data.child('isInternal').exists() || data.child('isInternal').val() == false)) || root.child('team_auth').child(data.parent().parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+          ".write": "(newData.child('isUser').val() == true && auth != null && newData.child('visitorUid').val() == auth.uid) || (newData.child('isUser').val() == false && auth != null && root.child('team_auth').child(data.parent().parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+              ".validate": "newData.hasChildren(['text', 'timestamp', 'timestampClient', 'isUser', 'sender', 'visitorUid'])",
+              "text": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 1024"
+              },
+              "timestamp": {
+                ".validate": "true"
+              },
+              "timestampClient": {
+                ".validate": "newData.isNumber()"
+              },
+              "isUser": {
+                ".validate": "newData.isBoolean()"
+              },
+              "sender": {
+                ".validate": "newData.val() == 'visitor' || newData.val() == 'bot' || newData.val() == 'agent'"
+              },
+              "visitorUid": {
+                ".validate": "newData.isString() && newData.val().length > 0"
+              },
+              "senderUserId": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 128"
+              },
+              "agentId": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 128"
+              },
+              "mentions": {
+                ".validate": "!newData.exists() || newData.hasChildren()",
+                "$mentionId": {
+                  ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 128"
+                }
+              },
+              "fileUrl": {
+                ".validate": "newData.isString()"
+              },
+              "audioUrl": {
+                ".validate": "newData.isString()"
+              },
+              "audioDuration": {
+                ".validate": "true"
+              },
+              "reactions": {
+                ".validate": "newData.hasChildren()"
+              },
+              "status": {
+                ".validate": "newData.isString() && (newData.val() == 'sent' || newData.val() == 'delivered' || newData.val() == 'read' || newData.val() == 'error')",
+                ".write": "auth != null && data.parent().parent().child('visitorUid').val() == auth.uid"
+              },
+              "isInternal": {
+                ".validate": "newData.isBoolean()"
+              },
+              "options": {
+                ".validate": "newData.isString()"
+              },
+              "flow": {
+                ".validate": "newData.isString()"
+              },
+              "supportOption": {
+                ".validate": "newData.isString()"
+              },
+              "showEmailInput": {
+                ".validate": "newData.isBoolean()"
+              },
+              "showPhoneInput": {
+                ".validate": "newData.isBoolean()"
+              },
+              "showNameInput": {
+                ".validate": "newData.isBoolean()"
+              },
+              "showReasonInput": {
+                ".validate": "newData.isBoolean()"
+              },
+              "showDescriptionInput": {
+                ".validate": "newData.isBoolean()"
+              },
+              "optionValue": {
+                ".validate": "newData.isString()"
+              },
+              "tabId": {
+                ".validate": "newData.isString()"
+              },
+              "clientMessageId": {
+                ".validate": "newData.isString() && newData.val().length > 0"
+              },
+              "isTriggerMessage": {
+                ".validate": "newData.isBoolean()"
+              },
+              "triggerType": {
+                ".validate": "newData.isString() || !newData.exists()"
+              },
+              "intent": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "action": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "messageType": {
+                ".validate": "newData.isString()"
+              },
+              "schemaVersion": {
+                ".validate": "newData.isNumber()"
+              },
+              "idempotencyKey": {
+                ".validate": "newData.isString()"
+              },
+              "emailRequired": {
+                ".validate": "newData.isBoolean()"
+              },
+              "phoneRequired": {
+                ".validate": "newData.isBoolean()"
+              },
+              "reasonRequired": {
+                ".validate": "newData.isBoolean()"
+              },
+              "descriptionRequired": {
+                ".validate": "newData.isBoolean()"
+              },
+              "reasonOptions": {
+                ".validate": "newData.hasChildren()"
+              },
+              "privacyNote": {
+                ".validate": "newData.isString()"
+              },
+              "user_timezone": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "user_tz_offset_min": {
+                ".validate": "!newData.exists() || newData.isNumber()"
+              },
+              "page_url": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "page_title": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "referrer": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "locale": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "user_agent": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "viewport_width": {
+                ".validate": "!newData.exists() || newData.isNumber()"
+              },
+              "viewport_height": {
+                ".validate": "!newData.exists() || newData.isNumber()"
+              },
+              "device_type": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "utm_source": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "utm_medium": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "utm_campaign": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "gclid": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "fbclid": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "aiProcessed": {
+                ".validate": "!newData.exists() || newData.isBoolean()"
+              },
+              "processedBy": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "processedAt": {
+                ".validate": "!newData.exists() || newData.isNumber()"
+              },
+              "meta": {
+                ".validate": "!newData.exists() || newData.hasChildren()",
+                "$field": {
+                  ".validate": "(!newData.exists()) || newData.isString() || newData.isNumber() || newData.isBoolean()"
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "typing": {
+            "visitor": {
+              ".write": "auth != null && data.parent().parent().child('visitorUid').val() == auth.uid",
+              ".validate": "newData.isBoolean()"
+            },
+            "agent": {
+              ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+              ".validate": "newData.isBoolean()"
+            }
+          },
+          "$other": {
+            ".validate": false
+          },
+          "tags": {
+            ".read": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true"
+          },
+          "assignments": {
+            ".read": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            "$assignmentId": {
+              ".validate": "newData.hasChildren(['agentId', 'agentName', 'assignedBy', 'assignedByName', 'timestamp'])",
+              "agentId": {
+                ".validate": "newData.isString()"
+              },
+              "agentName": {
+                ".validate": "newData.isString()"
+              },
+              "assignedBy": {
+                ".validate": "newData.isString()"
+              },
+              "assignedByName": {
+                ".validate": "newData.isString()"
+              },
+              "timestamp": {
+                ".validate": "newData.isNumber()"
+              }
+            }
+          }
+        }
+      }
+    },
+    "teams": {
+      ".read": false,
+      ".write": false
+    },
+    "widget_analytics": {
+      "$widgetId": {
+        ".read": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+        ".write": false
+      }
+    },
+    "notes": {
+      "$teamId": {
+        ".read": "auth != null && root.child('team_auth').child($teamId).child('members').child(auth.uid).child('isActive').val() == true",
+        ".write": "auth != null && root.child('team_auth').child($teamId).child('members').child(auth.uid).child('isActive').val() == true",
+        "$sessionId": {
+          "$noteId": {
+            ".validate": "newData.hasChildren(['text', 'createdBy', 'createdAt'])"
+          }
+        }
+      }
+    },
+    "tags": {
+      "$teamId": {
+        ".read": "auth != null && root.child('team_auth').child($teamId).child('members').child(auth.uid).child('isActive').val() == true",
+        ".write": "auth != null && root.child('team_auth').child($teamId).child('members').child(auth.uid).child('isActive').val() == true",
+        "$tagId": {
+          ".read": "auth != null && root.child('team_auth').child($teamId).child('members').child(auth.uid).child('isActive').val() == true",
+          ".write": "auth != null && root.child('team_auth').child($teamId).child('members').child(auth.uid).child('isActive').val() == true && newData.child('createdBy').val() == auth.uid"
+        }
+      }
+    },
+    "cannedResponses": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId",
+        ".indexOn": ["usageCount", "updatedAt"],
+        "$responseId": {
+          ".read": "auth != null && auth.uid == $userId",
+          ".write": "auth != null && auth.uid == $userId",
+          ".validate": "newData.hasChildren(['title', 'content', 'createdBy', 'createdAt', 'updatedAt'])",
+          "title": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+          },
+          "content": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 2000"
+          },
+          "category": {
+            ".validate": "newData.isString() && newData.val().length <= 50"
+          },
+          "usageCount": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "createdBy": {
+            ".validate": "newData.val() == auth.uid"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "teamId": {
+            ".validate": "newData.isString() || !newData.exists()"
+          }
+        }
+      }
+    }
+  }
+}

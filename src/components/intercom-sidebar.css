@@ -1,0 +1,1535 @@
+/* Dashboard-inspired Sidebar Styling - 2025 Edition */
+
+/* Use global variables from index.css */
+:root {
+  /* Light Mode */
+  --intercom-bg-light: var(--sidebar-bg);
+  --intercom-text-light: var(--foreground);
+  --intercom-text-secondary-light: var(--muted-foreground);
+  --intercom-hover-light: rgba(59, 130, 246, 0.08);
+  --intercom-active-light: #3B82F6;
+  --intercom-active-text-light: var(--foreground);
+  --intercom-border-light: var(--border);
+  --intercom-icon-light: var(--muted-foreground);
+  --intercom-icon-active-light: var(--foreground);
+  --intercom-active-bg-light: rgba(59, 130, 246, 0.16);
+  --intercom-active-border-light: rgba(59, 130, 246, 0.32);
+  --intercom-gradient-primary-light: linear-gradient(135deg, #EEF3F9 0%, #F5F8FC 100%);
+  --intercom-gradient-subtle-light: linear-gradient(135deg, #FFFFFF 0%, #F5F8FC 100%);
+  --card-bg-light: var(--card);
+  --card-shadow-light: none;
+  --card-hover-shadow-light: none;
+  --intercom-glass-bg-light: rgba(238, 243, 249, 0.72);
+  --intercom-glass-blur: 16px;
+
+  /* Dark Mode */
+  --intercom-bg-dark: var(--sidebar-bg);
+  --intercom-text-dark: var(--foreground);
+  --intercom-text-secondary-dark: var(--muted-foreground);
+  --intercom-hover-dark: rgba(59, 130, 246, 0.12);
+  --intercom-active-dark: #3B82F6;
+  --intercom-active-text-dark: var(--foreground);
+  --intercom-border-dark: var(--border);
+  --intercom-icon-dark: var(--muted-foreground);
+  --intercom-icon-active-dark: var(--foreground);
+  --intercom-active-bg-dark: rgba(59, 130, 246, 0.18);
+  --intercom-active-border-dark: rgba(59, 130, 246, 0.36);
+  --intercom-gradient-primary-dark: linear-gradient(135deg, #0B111B 0%, #0D1420 100%);
+  --intercom-gradient-subtle-dark: linear-gradient(135deg, #111A28 0%, #0B111B 100%);
+  --card-bg-dark: var(--card);
+  --card-shadow-dark: none;
+  --card-hover-shadow-dark: none;
+  --intercom-glass-bg-dark: rgba(16, 18, 25, 0.92);
+
+  /* Current theme defaults to light */
+  --intercom-bg: var(--intercom-bg-light);
+  --intercom-text: var(--intercom-text-light);
+  --intercom-text-secondary: var(--intercom-text-secondary-light);
+  --intercom-hover: var(--intercom-hover-light);
+  --intercom-active: var(--intercom-active-light);
+  --intercom-active-text: var(--intercom-active-text-light);
+  --intercom-active-bg: var(--intercom-active-bg-light);
+  --intercom-active-border: var(--intercom-active-border-light);
+  --intercom-border: var(--intercom-border-light);
+  --intercom-icon: var(--intercom-icon-light);
+  --intercom-icon-active: var(--intercom-icon-active-light);
+  --intercom-gradient-primary: var(--intercom-gradient-primary-light);
+  --intercom-gradient-subtle: var(--intercom-gradient-subtle-light);
+  --intercom-shadow: var(--card-shadow-light);
+  --intercom-hover-shadow: none;
+  --intercom-glass-bg: var(--intercom-glass-bg-light);
+
+  /* Card variables */
+  --card-bg: var(--card-bg-light);
+  --card-shadow: var(--card-shadow-light);
+  --card-hover-shadow: none;
+
+  /* Sizing and spacing */
+  --intercom-sidebar-width: 196px;
+  --intercom-sidebar-width-collapsed: 50px;
+  --intercom-sidebar-item-height: 34px;
+  --intercom-sidebar-icon-size: 18px;
+  --intercom-sidebar-spacing-xs: 4px;
+  --intercom-sidebar-spacing-sm: 8px;
+  --intercom-sidebar-spacing-md: 8px;
+  --intercom-sidebar-spacing-lg: 16px;
+  --intercom-sidebar-spacing-xl: 24px;
+
+  /* Transitions */
+  --intercom-transition-fast: 300ms ease;
+  --intercom-transition-normal: 200ms ease;
+  --intercom-transition-slow: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Typography */
+  --intercom-font-weight-normal: 400;
+  --intercom-font-weight-medium: 500;
+  --intercom-font-weight-semibold: 600;
+  --intercom-font-size-xs: 12px;
+  --intercom-font-size-sm: 13px;
+  --intercom-font-size-md: 14px;
+  --intercom-font-size-lg: 16px;
+
+  /* Border radius */
+  --intercom-radius-sm: 4px;
+  --intercom-radius-md: 6px;
+  --intercom-radius-lg: 8px;
+  --intercom-radius-full: 9999px;
+}
+
+/* Remove sidebar divider and shadow, apply gradient and glass effect */
+.intercom-sidebar,
+.glass-sidebar {
+  border-right: none !important;
+  box-shadow: none !important;
+  background: var(--intercom-bg); /* Changed to solid background */
+  /* Removed backdrop-filter from normal state */
+}
+
+/* Transparent active bar in dark mode when sidebar is expanded or hover-expanded */
+.dark .intercom-sidebar:not(.collapsed) .intercom-sidebar-nav-link.active::before,
+.dark .intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-nav-link.active::before {
+  background: var(--intercom-active) !important;
+}
+
+/* Dark mode theme variables */
+.dark {
+  --intercom-bg: var(--intercom-bg-dark);
+  --intercom-text: var(--intercom-text-dark);
+  --intercom-text-secondary: var(--intercom-text-secondary-dark);
+  --intercom-hover: var(--intercom-hover-dark);
+  --intercom-active: var(--intercom-active-dark);
+  --intercom-active-text: var(--intercom-active-text-dark);
+  --intercom-active-bg: var(--intercom-active-bg-dark);
+  --intercom-active-border: var(--intercom-active-border-dark);
+  --intercom-border: var(--intercom-border-dark);
+  --intercom-icon: var(--intercom-icon-dark);
+  --intercom-icon-active: var(--intercom-icon-active-dark);
+  --intercom-gradient-primary: var(--intercom-gradient-primary-dark);
+  --intercom-gradient-subtle: var(--intercom-gradient-subtle-dark);
+  --intercom-shadow: var(--card-shadow-dark);
+  --intercom-hover-shadow: none;
+  --intercom-glass-bg: var(--intercom-glass-bg-dark);
+  
+  /* Card variables */
+  --card-bg: var(--card-bg-dark);
+  --card-shadow: var(--card-shadow-dark);
+  --card-hover-shadow: none;
+}
+
+/* System preference media query for automatic theme switching */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not(.dark) {
+    --intercom-bg: var(--intercom-bg-dark);
+    --intercom-text: var(--intercom-text-dark);
+    --intercom-text-secondary: var(--intercom-text-secondary-dark);
+    --intercom-hover: var(--intercom-hover-dark);
+    --intercom-active: var(--intercom-active-dark);
+    --intercom-active-text: var(--intercom-active-text-dark);
+    --intercom-active-bg: var(--intercom-active-bg-dark);
+    --intercom-active-border: var(--intercom-active-border-dark);
+    --intercom-border: var(--intercom-border-dark);
+    --intercom-icon: var(--intercom-icon-dark);
+    --intercom-icon-active: var(--intercom-icon-active-dark);
+    --intercom-gradient-primary: var(--intercom-gradient-primary-dark);
+    --intercom-gradient-subtle: var(--intercom-gradient-subtle-dark);
+    --intercom-shadow: var(--card-shadow-dark);
+    --intercom-hover-shadow: none;
+    --intercom-glass-bg: var(--intercom-glass-bg-dark);
+    
+    /* Card variables */
+    --card-bg: var(--card-bg-dark);
+    --card-shadow: var(--card-shadow-dark);
+    --card-hover-shadow: none;
+  }
+}
+
+/* Main sidebar container */
+.intercom-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--intercom-sidebar-width);
+  background: var(--intercom-bg); /* Changed to solid background */
+  color: var(--intercom-text);
+  border-right: 1px solid var(--intercom-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: all var(--intercom-transition-normal);
+  z-index: 40;
+  box-sizing: border-box;
+  background-image: 
+    url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><filter id="noiseFilter"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23noiseFilter)" opacity="0.03"/></svg>');
+  background-repeat: repeat;
+  background-attachment: fixed;
+}
+
+/* Ensure all borders in the sidebar use the same color */
+.intercom-sidebar * {
+  border-color: var(--intercom-border);
+}
+
+/* Collapsed state */
+.intercom-sidebar.collapsed {
+  width: var(--intercom-sidebar-width-collapsed);
+  border: none !important;
+}
+
+/* Ensure badge is visible in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-nav-link {
+  overflow: visible;
+}
+
+/* Hover expanded state with improved glass effect */
+.intercom-sidebar.collapsed.hover-expanded {
+  width: var(--intercom-sidebar-width);
+  background: var(--intercom-glass-bg);
+  backdrop-filter: blur(26px) saturate(140%); /* Stronger glass effect on hover */
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  z-index: 50;
+  margin-top: 3px;
+  margin-bottom: 3px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+  border: 1px solid var(--intercom-border) !important;
+  border-left: 0 !important;
+  box-shadow: 0 18px 40px -32px rgba(15, 23, 42, 0.35), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
+  transition: width var(--intercom-transition-normal) cubic-bezier(0.16, 1, 0.3, 1),
+              background-color var(--intercom-transition-normal),
+              box-shadow var(--intercom-transition-normal);
+}
+
+/* Sidebar header */
+.intercom-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+  padding: var(--intercom-sidebar-spacing-md) var(--intercom-sidebar-spacing-lg);
+  margin-bottom: 16px;
+  position: relative;
+}
+
+/* Logo container */
+.intercom-sidebar-logo {
+  display: flex !important;
+  transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  padding: var(--intercom-sidebar-spacing-sm) 0;
+  flex: 1;
+  position: relative;
+  height: 33px;
+  width: 100%;
+  margin-left: 16px !important; /* Consistent left margin */
+  padding-left: 16px !important; /* Consistent left padding */
+}
+
+.adealo-logo-wrapper {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.adealo-logo-image {
+  transition: none;
+}
+
+/* Collapsed state logo container */
+.intercom-sidebar.collapsed .intercom-sidebar-logo {
+  justify-content: center !important;
+  align-items: center !important;
+  padding: var(--intercom-sidebar-spacing-sm) 0;
+  margin: 0 auto;
+  margin-left: 0 !important;
+  padding-left: 0 !important;
+  flex: 0 0 var(--intercom-sidebar-width-collapsed);
+  width: var(--intercom-sidebar-width-collapsed);
+}
+
+.intercom-sidebar.collapsed .adealo-logo-wrapper {
+  justify-content: flex-start;
+  padding-left: 4px;
+  position: relative;
+  left: -2px;
+}
+
+.intercom-sidebar.collapsed .adealo-logo-wrapper {
+  justify-content: center;
+  width: var(--intercom-sidebar-width-collapsed);
+}
+
+
+/* Hover expanded state logo container */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-logo {
+  justify-content: center !important;
+  align-items: center !important;
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+}
+
+/* Override any flex centering for the logo container */
+.intercom-sidebar-header {
+  justify-content: flex-start !important;
+  padding: 0 !important;
+}
+
+/* Hide logo text in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-logo-text {
+  opacity: 0;
+  visibility: hidden;
+  width: 0;
+  margin-left: 0;
+}
+
+/* Show logo text in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-logo-text {
+  opacity: 1;
+  visibility: visible;
+  width: auto;
+  margin-left: var(--intercom-sidebar-spacing-md);
+  transition: opacity var(--intercom-transition-normal) 0.1s,
+              visibility var(--intercom-transition-normal) 0.1s,
+              width var(--intercom-transition-normal),
+              margin-left var(--intercom-transition-normal);
+}
+
+/* Sidebar content with custom scrollbar */
+.intercom-sidebar-content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--intercom-sidebar-spacing-md) var(--intercom-sidebar-spacing-md);
+  scrollbar-width: thin;
+  scrollbar-color: var(--intercom-border) transparent;
+}
+
+/* Custom scrollbar */
+.intercom-sidebar-content::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.intercom-sidebar-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.intercom-sidebar-content::-webkit-scrollbar-thumb {
+  background-color: var(--intercom-border);
+  border-radius: var(--intercom-radius-full);
+  border: 2px solid var(--intercom-bg);
+  transition: background-color var(--intercom-transition-normal);
+}
+
+.intercom-sidebar-content::-webkit-scrollbar-thumb:hover {
+  background-color: var(--intercom-text-secondary);
+}
+
+/* Navigation section */
+.intercom-sidebar-section {
+  margin-bottom: var(--intercom-sidebar-spacing-lg);
+}
+
+/* Section title */
+.intercom-sidebar-section-title {
+  font-size: var(--intercom-font-size-xs);
+  font-weight: var(--intercom-font-weight-medium);
+  color: var(--intercom-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: var(--intercom-sidebar-spacing-sm) var(--intercom-sidebar-spacing-md);
+  margin-bottom: var(--intercom-sidebar-spacing-xs);
+  transition: opacity var(--intercom-transition-normal);
+}
+
+/* Hide section title in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-section-title {
+  opacity: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Show section title in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-section-title {
+  opacity: 1;
+  height: auto;
+  margin-bottom: var(--intercom-sidebar-spacing-xs);
+  padding: var(--intercom-sidebar-spacing-sm) var(--intercom-sidebar-spacing-md);
+  transition: opacity var(--intercom-transition-normal) 0.1s,
+              height var(--intercom-transition-normal),
+              margin var(--intercom-transition-normal),
+              padding var(--intercom-transition-normal);
+}
+
+/* Navigation list */
+.intercom-sidebar-nav {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* Navigation item */
+.intercom-sidebar-nav-item {
+  margin-bottom: 4px;
+}
+
+/* Sub-navigation container */
+.intercom-sidebar-sub-nav {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 4px 16px; /* Indent submenu items */
+  transition: all 0.3s ease-in-out; /* Smooth transition for collapse/expand */
+}
+
+/* Hide sub-navigation when collapsed */
+.intercom-sidebar-sub-nav.collapsed-sub-nav {
+  height: 0 !important;
+  overflow: hidden !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Sub-navigation item */
+.intercom-sidebar-sub-nav-item {
+  margin-bottom: 2px;
+}
+
+/* Sub-navigation link */
+.intercom-sidebar-sub-nav-link {
+  display: flex;
+  align-items: center;
+  height: var(--intercom-sidebar-item-height);
+  padding: 0 var(--intercom-sidebar-spacing-md);
+  border-radius: var(--intercom-radius-md);
+  color: var(--intercom-text-secondary); /* Default text color */
+  font-size: var(--intercom-font-size-sm);
+  font-weight: var(--intercom-font-weight-medium);
+  text-decoration: none;
+  transition: background-color var(--intercom-transition-normal), color var(--intercom-transition-normal), border-radius var(--intercom-transition-normal);
+  position: relative;
+  cursor: pointer;
+  border: 1px solid transparent;
+  overflow: hidden;
+}
+
+.intercom-sidebar-sub-nav-link:not(.active):hover {
+  background-color: var(--intercom-hover);
+  color: var(--intercom-text) !important;
+  border-radius: 12px; /* Match main nav link hover */
+}
+
+.intercom-sidebar-sub-nav-link.active {
+  background-color: var(--intercom-active-bg) !important;
+  backdrop-filter: blur(12px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(120%) !important;
+  border: 1px solid var(--intercom-active-border) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  color: var(--intercom-active-text) !important;
+  font-weight: var(--intercom-font-weight-semibold) !important;
+  transition: all 0.2s ease !important;
+}
+
+.intercom-sidebar-sub-nav-link.active:hover {
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Sub-navigation text */
+.intercom-sidebar-sub-nav-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--intercom-text-secondary); /* Default text color */
+  font-weight: var(--intercom-font-weight-medium);
+}
+
+.intercom-sidebar-sub-nav-link.active .intercom-sidebar-sub-nav-text {
+  color: var(--intercom-active-text) !important; /* Active text color */
+  font-weight: var(--intercom-font-weight-semibold) !important;
+}
+
+/* Navigation link with instant hover effects */
+.intercom-sidebar-nav-link {
+  display: flex;
+  align-items: center;
+  height: var(--intercom-sidebar-item-height);
+  padding: 0 var(--intercom-sidebar-spacing-md);
+  border-radius: var(--intercom-radius-md);
+  color: var(--intercom-text-secondary);
+  font-size: var(--intercom-font-size-sm);
+  font-weight: var(--intercom-font-weight-medium);
+  text-decoration: none;
+  transition: background-color var(--intercom-transition-normal), color var(--intercom-transition-normal), border-radius var(--intercom-transition-normal);
+  position: relative;
+  cursor: pointer;
+  border: 1px solid transparent;
+  overflow: hidden;
+}
+
+.intercom-sidebar-nav-link:not(.active):hover {
+  background-color: var(--intercom-hover);
+  color: var(--intercom-text) !important;
+  transform: none; /* Remove transform effect on hover */
+  border-radius: 12px; /* Change from var(--intercom-radius-md) to 12px */
+}
+
+/* Updated active nav link to incorporate glassmorphism and premium styling */
+.intercom-sidebar-nav-link.active {
+  background-color: var(--intercom-active-bg) !important;
+  backdrop-filter: blur(12px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(120%) !important;
+  border: 1px solid var(--intercom-active-border) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  color: var(--intercom-active-text) !important;
+  font-weight: var(--intercom-font-weight-semibold) !important;
+  transition: all 0.2s ease !important;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Ensure active nav link icon remains white and polished */
+.intercom-sidebar-nav-link.active .intercom-sidebar-nav-icon {
+  color: var(--intercom-active-text) !important;
+}
+
+/* Ensure active nav link text remains white and bold */
+.intercom-sidebar-nav-link.active .intercom-sidebar-nav-text {
+  color: var(--intercom-active-text) !important;
+  font-weight: var(--intercom-font-weight-semibold) !important;
+}
+
+/* Hover effect for active nav link to maintain premium feel */
+.intercom-sidebar-nav-link.active:hover {
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Ensure collapsed state maintains the premium look */
+.intercom-sidebar.collapsed .intercom-sidebar-nav-link.active {
+  background-color: var(--intercom-active-bg) !important;
+  backdrop-filter: blur(12px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(120%) !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--intercom-active-border) !important;
+  box-shadow: none !important;
+}
+
+/* Hover-expanded state for collapsed active nav link */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-nav-link.active {
+  background-color: var(--intercom-active-bg) !important;
+  backdrop-filter: blur(12px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(120%) !important;
+  border: 1px solid var(--intercom-active-border) !important;
+  box-shadow: none !important;
+}
+
+/* Navigation link icon */
+.intercom-sidebar-nav-icon {
+  display: grid;
+  place-items: center;
+  width: var(--intercom-sidebar-icon-size);
+  height: var(--intercom-sidebar-icon-size);
+  color: var(--intercom-icon) !important;
+  transition: none;
+  flex-shrink: 0;
+  position: relative;
+  vertical-align: middle; /* Align icons vertically */
+}
+
+/* Ensure SVG is perfectly centered within the icon container */
+.intercom-sidebar-nav-icon svg {
+  /* Removed absolute positioning and transform that might cause jumping */
+  /* Centering is now handled by flexbox on the parent .intercom-sidebar-nav-icon */
+}
+
+/* Navigation link text */
+.intercom-sidebar-nav-text {
+  margin-left: var(--intercom-sidebar-spacing-md);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 100ms cubic-bezier(0.4, 0, 0.2, 1);
+  color: var(--intercom-text) !important;
+  font-weight: var(--intercom-font-weight-semibold) !important; /* Always bold */
+}
+
+/* Hide navigation text in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-nav-text {
+  opacity: 0;
+  transform: translateX(-10px);
+  width: 0;
+  margin-left: 0;
+  visibility: hidden;
+}
+
+/* Show navigation text in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-nav-text {
+  opacity: 1;
+  transform: translateX(0);
+  width: auto;
+  margin-left: var(--intercom-sidebar-spacing-md);
+  visibility: visible;
+  transition-delay: 0.05s;
+}
+
+/* Center icons in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-nav-link {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0;
+}
+
+.intercom-sidebar.collapsed .intercom-sidebar-nav-icon {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  width: var(--intercom-sidebar-icon-size);
+  height: var(--intercom-sidebar-icon-size);
+  transition: all var(--intercom-transition-normal);
+}
+
+/* Reset nav link styles in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-nav-link {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  padding: 0 var(--intercom-sidebar-spacing-md);
+}
+
+/* Fix for all nav icons to ensure perfect centering */
+.intercom-sidebar-nav-icon svg {
+  width: var(--intercom-sidebar-icon-size);
+  height: var(--intercom-sidebar-icon-size);
+}
+
+/* Reset icon margin and position in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-nav-icon {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  transition: all var(--intercom-transition-normal);
+}
+
+/* Sidebar footer */
+.intercom-sidebar-footer {
+  padding: var(--intercom-sidebar-spacing-md);
+  border-top: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--intercom-sidebar-spacing-xs);
+  align-items: stretch;
+}
+
+/* Ensure footer links span full width */
+.intercom-sidebar-footer .intercom-sidebar-nav-link {
+  width: 100%;
+}
+
+/* Center footer content when sidebar is collapsed but not hover-expanded */
+.intercom-sidebar.collapsed:not(.hover-expanded) .intercom-sidebar-footer {
+  padding-left: 0;
+  padding-right: 0;
+  align-items: center;
+}
+
+/* Ensure notification bell icon stays centered when collapsed only */
+.intercom-sidebar.collapsed:not(.hover-expanded) .intercom-sidebar-footer .notification-bell-trigger {
+  justify-content: center;
+}
+
+.intercom-sidebar.collapsed:not(.hover-expanded) .intercom-sidebar-footer .notification-bell-trigger .intercom-sidebar-nav-icon {
+  margin: 0;
+}
+
+/* Restore left-aligned footer links when hover-expanded */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-footer {
+  padding-left: var(--intercom-sidebar-spacing-md);
+  padding-right: var(--intercom-sidebar-spacing-md);
+  align-items: stretch;
+}
+
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-footer .notification-bell-trigger {
+  justify-content: flex-start;
+}
+
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-footer .notification-bell-trigger .intercom-sidebar-nav-icon {
+  margin-right: var(--intercom-sidebar-spacing-md);
+}
+
+/* Theme section in footer */
+.intercom-sidebar-theme-section {
+  margin-bottom: var(--intercom-sidebar-spacing-md);
+  display: flex;
+  align-items: center;
+}
+
+/* Theme section title */
+.intercom-sidebar-theme-title {
+  font-size: var(--intercom-font-size-xs);
+  font-weight: var(--intercom-font-weight-medium);
+  color: var(--intercom-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: var(--intercom-sidebar-spacing-sm) var(--intercom-sidebar-spacing-md);
+  margin-bottom: 0;
+  margin-left: var(--intercom-sidebar-spacing-sm);
+  text-align: left;
+}
+
+/* Hide theme title in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-theme-title {
+  opacity: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Show theme title in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-theme-title {
+  opacity: 1;
+  height: auto;
+  margin-bottom: var(--intercom-sidebar-spacing-xs);
+  padding: var(--intercom-sidebar-spacing-sm) var(--intercom-sidebar-spacing-md);
+  transition: opacity var(--intercom-transition-normal) 0.1s,
+              height var(--intercom-transition-normal),
+              margin var(--intercom-transition-normal),
+              padding var(--intercom-transition-normal);
+}
+
+/* Theme toggle in footer */
+.intercom-sidebar-theme-toggle {
+  display: flex;
+  justify-content: flex-start;
+  padding: var(--intercom-sidebar-spacing-xs) var(--intercom-sidebar-spacing-md);
+}
+
+/* Center theme toggle in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-theme-toggle {
+  justify-content: center;
+  padding: var(--intercom-sidebar-spacing-xs) 0;
+}
+
+/* Reset theme toggle to left-aligned in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-theme-toggle {
+  justify-content: flex-start;
+  padding: var(--intercom-sidebar-spacing-xs) var(--intercom-sidebar-spacing-md);
+}
+
+/* Ensure theme toggle button is properly aligned */
+.intercom-sidebar-theme-toggle button {
+  margin-left: 0;
+}
+
+/* Remove absolute positioning for theme toggle icons */
+.intercom-sidebar-theme-toggle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Fix for theme toggle in expanded state */
+.intercom-sidebar .intercom-sidebar-theme-toggle button {
+  margin-left: 0;
+}
+
+/* User profile in footer with enhanced hover effect */
+.intercom-sidebar-user {
+  display: flex;
+}
+
+/* Remove list style from navigation items in the footer */
+.intercom-sidebar-footer .intercom-sidebar-nav-item {
+  list-style: none;
+}
+
+/* User profile in footer with enhanced hover effect */
+.intercom-sidebar-user {
+  display: flex;
+  align-items: center;
+  padding: var(--intercom-sidebar-spacing-sm) var(--intercom-sidebar-spacing-md);
+  border-radius: var(--intercom-radius-md);
+  transition: background-color var(--intercom-transition-fast);
+  cursor: pointer;
+}
+
+/* Center user profile in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-user {
+  justify-content: center;
+  padding: var(--intercom-sidebar-spacing-sm) 0;
+}
+
+/* Reset user profile to left-aligned in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-user {
+  justify-content: flex-start;
+  padding: var(--intercom-sidebar-spacing-sm) var(--intercom-sidebar-spacing-md);
+  width: 100%; /* Ensure the container stretches */
+}
+
+/* Enhanced hover effect for user profile */
+.intercom-sidebar-user:hover {
+  background-color: var(--intercom-hover);
+}
+
+/* User avatar with updated primary color */
+.intercom-sidebar-user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--intercom-radius-full);
+  background: var(--intercom-active); /* Fallback background color */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden; /* Ensures the image doesn’t overflow the circular container */
+  flex-shrink: 0;
+  position: relative;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+/* Style the image inside the avatar container */
+.intercom-sidebar-user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* Ensures the image scales properly to fill the container */
+  object-position: center; /* Centers the image */
+  border-radius: var(--intercom-radius-full); /* Ensures the image itself is circular */
+}
+
+/* Remove fallback text or content if an image is present */
+.intercom-sidebar-user-avatar:not(:has(img)) {
+  color: var(--intercom-text);
+  font-weight: var(--intercom-font-weight-semibold);
+  font-size: var(--intercom-font-size-xs);
+}
+
+/* Hide any SVG or fallback content when an image is present */
+.intercom-sidebar-user-avatar img ~ * {
+  display: none;
+}
+
+/* Ensure user avatar is perfectly centered in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-user-avatar {
+  margin: 0 auto;
+}
+
+/* Reset user avatar margin in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-user-avatar {
+  margin: 0;
+}
+
+/* User info */
+.intercom-sidebar-user-info {
+  margin-left: var(--intercom-sidebar-spacing-md);
+  transition: opacity var(--intercom-transition-normal),
+              margin-left var(--intercom-transition-normal),
+              width var(--intercom-transition-normal);
+}
+
+/* Hide user info in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-user-info {
+  display: none; /* Completely hide to avoid layout issues */
+}
+
+/* Show user info in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-user-info {
+  display: block; /* Show the info */
+  width: 100%; /* Allow the container to take full available width */
+  max-width: 160px; /* Adjust based on your sidebar width */
+  overflow: visible; /* Prevent text from being cut off */
+}
+
+/* User name */
+.intercom-sidebar-user-name {
+  font-size: var(--intercom-font-size-sm);
+  font-weight: var(--intercom-font-weight-medium);
+  color: var(--intercom-text);
+  white-space: normal; /* Allow text to wrap instead of using ellipsis */
+  overflow: visible; /* Prevent clipping */
+  text-overflow: clip; /* Remove ellipsis */
+}
+
+/* User email */
+.intercom-sidebar-user-email {
+  font-size: var(--intercom-font-size-xs);
+  color: var(--intercom-text-secondary);
+  white-space: normal; /* Allow text to wrap instead of using ellipsis */
+  overflow: visible; /* Prevent clipping */
+  text-overflow: clip; /* Remove ellipsis */
+}
+
+/* Separator */
+.intercom-sidebar-separator {
+  height: 1px;
+  background-color: var(--intercom-border);
+  margin: var(--intercom-sidebar-spacing-md) 0;
+  opacity: 0.6;
+  display: none;
+}
+
+/* Toggle button (chevron) - only visible in expanded state */
+.intercom-sidebar-toggle {
+  background-color: transparent;
+  border: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--intercom-radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--intercom-text);
+  cursor: pointer;
+  transition: color var(--intercom-transition-fast);
+  margin-left: auto;
+  z-index: 20;
+  position: absolute;
+  top: 16px;
+  right: 48px;
+}
+
+/* Animation for chevron icon */
+.intercom-sidebar-toggle .intercom-sidebar-nav-icon svg {
+  transition: none;
+}
+
+/* Keep toggle button visible in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-toggle {
+  display: flex;
+  right: 10px;
+}
+
+/* Hover detection area */
+.intercom-sidebar-hover-area {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 12px;
+  z-index: 30;
+  cursor: pointer;
+}
+
+/* Main content area */
+.intercom-content {
+  margin-left: var(--intercom-sidebar-width);
+  transition: margin-left var(--intercom-transition-normal);
+  flex: 1 1 auto;
+  overflow: auto;
+  height: 100vh;
+  min-width: 0;
+}
+
+/* Adjust content area in collapsed state */
+.intercom-sidebar.collapsed ~ .intercom-content {
+  margin-left: var(--intercom-sidebar-width-collapsed);
+}
+
+/* Badge with updated active color */
+.intercom-sidebar-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--intercom-sidebar-spacing-xs);
+  border-radius: var(--intercom-radius-full);
+  background: var(--intercom-active);
+  color: var(--primary-foreground);
+  font-size: 11px;
+  font-weight: var(--intercom-font-weight-semibold);
+  margin-left: 8px;
+  transition: opacity var(--intercom-transition-normal),
+              visibility var(--intercom-transition-normal),
+              transform var(--intercom-transition-normal),
+              box-shadow var(--intercom-transition-normal);
+}
+
+/* Badge hover effect */
+.intercom-sidebar-badge:hover {
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.35);
+}
+
+/* Center badge in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-badge {
+  position: absolute;
+  top: -2px;
+  right: 0px; /* Move badge slightly more to the right */
+  opacity: 1;
+  visibility: visible;
+  transform: scale(0.8); /* Make badge smaller in collapsed state */
+  z-index: 50;
+}
+
+/* Reset badge position in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-badge {
+  position: static;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0.05s;
+  margin-left: 8px; /* Adjust margin to move closer to text */
+}
+
+/* Upgrade button with updated primary color */
+.intercom-sidebar-upgrade {
+  display: flex;
+  align-items: center;
+  height: var(--intercom-sidebar-item-height);
+  padding: 0 var(--intercom-sidebar-spacing-md);
+  border-radius: var(--intercom-radius-md);
+  background: var(--intercom-active);
+  color: var(--primary-foreground);
+  font-size: var(--intercom-font-size-sm);
+  font-weight: var(--intercom-font-weight-semibold);
+  cursor: pointer;
+  transition: box-shadow var(--intercom-transition-normal);
+}
+
+.intercom-sidebar-upgrade:hover {
+  box-shadow: 0 4px 8px rgba(15, 23, 42, 0.12);
+}
+
+/* Hide upgrade text in collapsed state */
+.intercom-sidebar.collapsed .intercom-sidebar-upgrade-text {
+  opacity: 0;
+  visibility: hidden;
+  width: 0;
+  margin-left: 0;
+}
+
+/* Show upgrade text in hover-expanded state */
+.intercom-sidebar.collapsed.hover-expanded .intercom-sidebar-upgrade-text {
+  opacity: 1;
+  visibility: visible;
+  width: auto;
+  margin-left: var(--intercom-sidebar-spacing-md);
+  transition-delay: 0.05s;
+}
+
+/* Logo animations */
+@keyframes shine {
+  0% { background-position: 0% center; }
+  100% { background-position: 200% center; }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Ripple animation for buttons */
+@keyframes ripple {
+  0% { transform: scale(0, 0); opacity: 0.5; }
+  50% { transform: scale(20, 20); opacity: 0.2; }
+  100% { transform: scale(30, 30); opacity: 0; }
+}
+
+/* Fix aggressive chevron animation override */
+.intercom-sidebar-toggle {
+  transition: none !important;
+  position: absolute !important;
+  top: 16px !important;
+  right: 20px !important;
+  width: 28px !important;
+  height: 28px !important;
+  z-index: 100 !important;
+  margin: 0 !important;
+  transform: none !important;
+  background: none !important;
+  box-shadow: none !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+.intercom-sidebar-toggle:hover,
+.intercom-sidebar-toggle:active {
+  transform: none !important;
+  background: none !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+/* Center chevron icon inside toggle button */
+.intercom-sidebar-toggle .intercom-sidebar-nav-icon {
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  position: relative !important;
+  background: none !important;
+  box-shadow: none !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+.intercom-sidebar-toggle .intercom-sidebar-nav-icon svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) !important;
+  background: none !important;
+  fill: currentColor !important;
+  stroke: currentColor !important;
+}
+
+/* Stronger override to fix aggressive chevron animation */
+.intercom-sidebar-toggle,
+.intercom-sidebar-toggle:hover,
+.intercom-sidebar-toggle:active,
+.intercom-sidebar-toggle *,
+.intercom-sidebar-toggle *:hover,
+.intercom-sidebar-toggle *:active {
+  transform: none !important;
+  transition: none !important;
+}
+
+/* Upgrade to Pro button styled like Create Report */
+.sidebar-upgrade-button {
+  color: var(--primary-foreground);
+  background-color: var(--primary);
+  border: none;
+  font-weight: 500;
+  border-radius: 8px;
+  padding: 0.6em 1.2em;
+  box-shadow: none;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sidebar-upgrade-button:hover {
+  filter: brightness(1.1);
+}
+
+.intercom-sidebar-nav-icon img {
+  border-radius: 50%;
+}
+
+/* Profile Hover Menu Styles */
+.profile-menu-container {
+  position: relative;
+  z-index: 10000;
+}
+
+.profile-trigger {
+  cursor: pointer;
+  position: relative;
+}
+
+.profile-avatar {
+  border-radius: 50%;
+  position: relative;
+}
+
+.status-indicator {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  z-index: 10;
+}
+
+.status-indicator.online {
+  background-color: var(--accent-green);
+}
+
+.status-indicator.away {
+  background-color: var(--chart-3);
+}
+
+.profile-hover-menu {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  width: 280px;
+  background: var(--intercom-glass-bg);
+  backdrop-filter: blur(var(--intercom-glass-blur));
+  -webkit-backdrop-filter: blur(var(--intercom-glass-blur));
+  border: 1px solid var(--intercom-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.25);
+  z-index: 99999;
+  margin-bottom: 8px;
+  overflow: hidden;
+  animation: profileMenuSlideIn 0.2s ease-out;
+}
+
+.profile-hover-menu.collapsed-position {
+  left: 58px;
+  bottom: 0;
+}
+
+.profile-hover-menu.expanded-position {
+  left: -2px;
+  bottom: 100%;
+}
+
+@keyframes profileMenuSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.profile-menu-section {
+  padding: 16px;
+}
+
+.profile-menu-section:last-child {
+  border-bottom: none;
+}
+
+/* User Info Section */
+.user-info-section {
+  padding: 20px 16px 16px 16px;
+}
+
+.user-info-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-avatar-large {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--intercom-active);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.user-avatar-large img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.status-indicator-large {
+  position: absolute;
+  bottom: 0px;
+  right: 0px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  z-index: 10;
+}
+
+.status-indicator-large.online {
+  background-color: var(--accent-green);
+}
+
+.status-indicator-large.away {
+  background-color: var(--chart-3);
+}
+
+.user-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--intercom-text);
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-email {
+  font-size: 13px;
+  color: var(--intercom-text-secondary);
+  white-space: normal; /* Allow text to wrap instead of using ellipsis */
+  overflow: visible; /* Prevent clipping */
+  text-overflow: clip; /* Remove ellipsis */
+}
+
+.user-info-link {
+  display: block; /* Make the link take up the full area */
+  text-decoration: none; /* Remove underline */
+  color: inherit; /* Inherit text color */
+  cursor: pointer;
+  border-radius: 8px; /* Match menu's rounded corners */
+  transition: background-color 0.2s ease;
+}
+
+.user-info-link:hover {
+  background-color: rgba(255, 255, 255, 0.05); /* Subtle hover effect */
+}
+
+/* Status Section */
+.status-section {
+  padding: 12px 16px;
+}
+
+.status-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.status-item:last-child {
+  margin-bottom: 0;
+}
+
+.status-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--intercom-text);
+}
+
+/* Toggle Switch */
+.toggle-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  background-color: rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.toggle-switch.active {
+  background-color: var(--intercom-active);
+}
+
+.toggle-slider {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  background-color: white;
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.toggle-switch.active .toggle-slider {
+  transform: translateX(20px);
+}
+
+/* Status Dropdown */
+.status-dropdown {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--intercom-text);
+  font-size: 13px;
+  padding: 6px 8px;
+  min-width: 120px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.status-dropdown:hover {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+.status-dropdown:focus {
+  outline: none;
+  border-color: var(--intercom-active);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
+.status-dropdown option {
+  background: var(--intercom-bg);
+  color: var(--intercom-text);
+}
+
+/* Theme Section */
+.theme-section {
+  padding: 12px 16px;
+}
+
+.theme-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.theme-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--intercom-text);
+}
+
+.theme-dropdown {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--intercom-text);
+  font-size: 13px;
+  padding: 6px 8px;
+  min-width: 100px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.theme-dropdown:hover {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+.theme-dropdown:focus {
+  outline: none;
+  border-color: var(--intercom-active);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
+.theme-dropdown option {
+  background: var(--intercom-bg);
+  color: var(--intercom-text);
+}
+
+/* Logout Section */
+.logout-section {
+  padding: 12px 16px;
+}
+
+.logout-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: none;
+  color: var(--intercom-text);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.logout-button:hover {
+  background: rgba(227, 106, 106, 0.12);
+  color: var(--destructive);
+}
+
+.logout-button:active {
+  transform: translateY(1px);
+}
+
+/* Dark mode adjustments for portal menu */
+.profile-hover-menu-portal {
+  background: var(--popover) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.35) !important;
+}
+
+.profile-hover-menu-portal .profile-menu-section {
+  /* Removed border-bottom */
+}
+
+.profile-hover-menu-portal .user-info-section {
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-hover-menu-portal .toggle-switch {
+  background-color: var(--muted);
+}
+
+.profile-hover-menu-portal .status-dropdown,
+.profile-hover-menu-portal .theme-dropdown {
+  background: var(--card);
+  border-color: var(--border);
+}
+
+.profile-hover-menu-portal .status-dropdown:hover,
+.profile-hover-menu-portal .theme-dropdown:hover {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+/* Dark mode adjustments */
+.dark .profile-hover-menu {
+  background: var(--popover);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.35);
+}
+
+.dark .profile-menu-section {
+  border-bottom-color: var(--border);
+}
+
+.dark .toggle-switch {
+  background-color: var(--muted);
+}
+
+.dark .status-dropdown,
+.dark .theme-dropdown {
+  background: var(--card);
+  border-color: var(--border);
+}
+
+.dark .status-dropdown:hover,
+.dark .theme-dropdown:hover {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .profile-hover-menu {
+    width: 260px;
+  }
+  
+  .profile-hover-menu.collapsed-position {
+    left: 50px;
+  }
+}

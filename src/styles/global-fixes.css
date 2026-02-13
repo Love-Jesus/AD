@@ -1,0 +1,18 @@
+/* Global fixes for layout issues */
+html, body {
+  overflow-x: hidden;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Fix for SVG background */
+.bg-contain.bg-no-repeat.bg-cover {
+  background-size: 100% auto !important;
+  background-position: bottom !important;
+}

@@ -1,0 +1,52 @@
+name: Deploy Platform
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+      FIREBASE_PROJECT_ID: adealo-ce238
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install functions dependencies
+        run: npm --prefix functions ci
+
+      - name: Build all apps
+        run: npm run build:all
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Deploy preview hosting channel
+        run: |
+          CHANNEL="release-${GITHUB_SHA::7}"
+          firebase hosting:channel:deploy "$CHANNEL" \
+            --project "$FIREBASE_PROJECT_ID" \
+            --only platform,landing,helpdesk \
+            --expires 7d \
+            --non-interactive
+
+      - name: Deploy production
+        run: |
+          firebase deploy \
+            --project "$FIREBASE_PROJECT_ID" \
+            --only firestore:rules,storage,functions,hosting:platform,hosting:landing,hosting:helpdesk \
+            --force \
+            --non-interactive

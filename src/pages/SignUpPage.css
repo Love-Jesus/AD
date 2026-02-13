@@ -1,0 +1,137 @@
+.signup-page-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  background-color: #09090b; /* Match App.tsx background */
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.signup-card {
+  width: 100%;
+  max-width: 450px; /* Adjusted for better fit with Intercom's design */
+  background-color: #1a1a1a; /* Darker card background */
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.signup-card .text-2xl {
+  color: #f0f0f1; /* Light text for titles */
+}
+
+.signup-card .text-muted-foreground {
+  color: #a0a0a0; /* Lighter grey for descriptions */
+}
+
+.signup-card .text-red-500 {
+  color: #ef4444; /* Red for errors */
+}
+
+.signup-card .bg-card {
+  background-color: #1a1a1a; /* Match card background for 'or' separator */
+}
+
+/* Trial option styling */
+.trial-option {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  padding: 16px;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+  background-color: #2a2a2a;
+}
+
+.trial-option:hover {
+  border-color: #4f46e5; /* Primary accent color on hover */
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.5);
+}
+
+.trial-option.selected {
+  border-color: #4f46e5; /* Primary accent color when selected */
+  background-color: #3a3a3a;
+  box-shadow: 0 0 0 2px #4f46e5;
+}
+
+.trial-option label {
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+
+.trial-option .font-semibold {
+  color: #f0f0f1;
+}
+
+.trial-option .text-sm {
+  color: #a0a0a0;
+}
+
+.trial-option .text-green-500 {
+  color: #22c55e; /* Green for checkmarks */
+}
+
+/* Company size buttons */
+.signup-card .grid-cols-2 > button {
+  background-color: #2a2a2a;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f0f0f1;
+}
+
+.signup-card .grid-cols-2 > button:hover {
+  background-color: #3a3a3a;
+  border-color: #4f46e5;
+}
+
+.signup-card .grid-cols-2 > button[data-state="default"] {
+  background-color: #4f46e5; /* Primary accent for selected */
+  border-color: #4f46e5;
+  color: white;
+}
+
+/* General button styling adjustments */
+.signup-card button {
+  background-color: #4f46e5; /* Primary accent for default buttons */
+  color: white;
+}
+
+.signup-card button:hover {
+  background-color: #6366f1; /* Secondary accent on hover */
+}
+
+.signup-card button[variant="outline"] {
+  background-color: transparent;
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #f0f0f1;
+}
+
+.signup-card button[variant="outline"]:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-color: #4f46e5;
+}
+
+/* Checkbox styling */
+.signup-card input[type="checkbox"] {
+  accent-color: #4f46e5; /* Primary accent for checkbox */
+}
+
+/* Link styling */
+.signup-card a.underline {
+  color: #4f46e5;
+}
+
+.signup-card a.underline:hover {
+  color: #6366f1;
+}
+
+/* Animation for loading button */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}

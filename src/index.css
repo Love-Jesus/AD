@@ -1,0 +1,1671 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+@import "tailwindcss";
+
+:root {
+  font-family: 'Inter', system-ui, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  color-scheme: light dark;
+  color: var(--foreground);
+  background-color: var(--background);
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  /* Base radius */
+  --radius: 0.5rem;
+
+  /* Light Mode Palette - Blue Neutral */
+  --background: #F5F8FC;
+  --foreground: #0F172A;
+  --primary: #3B82F6;
+  --cta: #3B82F6;
+  --primary-foreground: #FFFFFF;
+  --secondary: #EEF3F9;
+  --secondary-foreground: #0F172A;
+  --accent: #3B82F6;
+  --accent-foreground: #FFFFFF;
+  --card: #FFFFFF;
+  --card-foreground: #0F172A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0F172A;
+  --muted: #EEF3F9;
+  --muted-foreground: #475569;
+  --destructive: #E36A6A;
+  --destructive-foreground: #FFFFFF;
+  --border: #D8E2F0;
+  --input: #FFFFFF;
+  --ring: #3B82F6;
+
+  /* Agent dashboard tokens (light mode defaults) */
+  --agent-app-bg: var(--background);
+  --agent-sidebar-bg: var(--sidebar-bg);
+  --agent-inbox-bg: var(--sidebar-bg);
+  --agent-panel-bg: var(--card);
+  --agent-panel-border: var(--border);
+  --agent-inbox-divider: var(--border);
+  --agent-conversation-divider: var(--border);
+  --agent-pill-bg: var(--muted);
+  --agent-pill-border: var(--border);
+  --agent-inbox-icon: var(--muted-foreground);
+  --agent-inbox-icon-active: var(--foreground);
+  --agent-inbox-text: var(--muted-foreground);
+  --agent-inbox-text-active: var(--foreground);
+  --agent-inbox-title: var(--foreground);
+
+  /* Dashboard Theme Colors - Light Mode */
+  --sidebar-bg: #EEF3F9;
+  --sidebar-border: #D8E2F0;
+  --accent-green: #2FBF8F;
+  --accent-red: #E36A6A;
+
+  /* Gradients */
+  --gradient-primary: linear-gradient(135deg, #3B82F6 0%, #3B82F6 100%);
+  --gradient-subtle: linear-gradient(135deg, #FFFFFF 0%, #F5F8FC 100%);
+
+  /* Glass Effect */
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --glass-blur: 22px;
+  --glass-border: rgba(216, 226, 240, 0.7);
+
+  /* Skeleton Loading */
+  --skeleton-base: #E8EEF6;
+  --skeleton-highlight: rgba(255, 255, 255, 0.75);
+
+  /* Chart colors */
+  --chart-1: #3B82F6;
+  --chart-2: #2FBF8F;
+  --chart-3: #F6C356;
+  --chart-4: #E36A6A;
+  --chart-5: #94A3B8;
+  
+  /* Transition properties */
+  --theme-transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* Keep cards clean while allowing theme borders */
+.card {
+  box-shadow: none !important;
+}
+
+/* Animated glowing gradient for Upgrade to Pro button */
+@keyframes glowShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.sidebar-upgrade-button {
+  background: linear-gradient(270deg, #2F6FE4, #3B82F6, #2F6FE4);
+  background-size: 400% 400%;
+  animation: glowShift 20s ease infinite;
+  color: var(--primary-foreground) !important;
+  border: none !important;
+  position: relative;
+  box-shadow:
+    0 0 10px rgba(59, 130, 246, 0.35),
+    0 0 14px rgba(59, 130, 246, 0.25);
+  animation: rgbGlow 6s linear infinite; /* Vibrant RGB glow by default */
+  transition: box-shadow 0.3s ease; /* Smooth shadow transitions */
+}
+
+/* No pseudo-element needed */
+.sidebar-upgrade-button::after {
+  content: none;
+}
+
+/* Hover state: Slightly intensify the glow */
+.sidebar-upgrade-button:hover {
+  box-shadow:
+    0 0 14px rgba(59, 130, 246, 0.45),
+    0 0 18px rgba(59, 130, 246, 0.35);
+}
+
+/* Keyframes for the vibrant RGB glow animation */
+@keyframes rgbGlow {
+  0% {
+    box-shadow:
+      0 0 10px rgba(59, 130, 246, 0.25),
+      0 0 14px rgba(59, 130, 246, 0.35),
+      0 0 18px rgba(59, 130, 246, 0.2);
+  }
+  33% {
+    box-shadow:
+      0 0 12px rgba(59, 130, 246, 0.3),
+      0 0 16px rgba(59, 130, 246, 0.4),
+      0 0 20px rgba(59, 130, 246, 0.25);
+  }
+  66% {
+    box-shadow:
+      0 0 10px rgba(59, 130, 246, 0.22),
+      0 0 14px rgba(59, 130, 246, 0.32),
+      0 0 18px rgba(59, 130, 246, 0.22);
+  }
+  100% {
+    box-shadow:
+      0 0 10px rgba(59, 130, 246, 0.25),
+      0 0 14px rgba(59, 130, 246, 0.35),
+      0 0 18px rgba(59, 130, 246, 0.2);
+  }
+}
+
+/* Background animation for the button */
+@keyframes glowShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 400% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* Keep dark mode surfaces clean while preserving theme borders */
+.dark .card,
+.dark .Card {
+  box-shadow: none !important;
+}
+
+.dark {
+  --glass-border: rgba(34, 48, 74, 0.6);
+}
+
+.dark .glass-sidebar,
+.dark .intercom-sidebar,
+.dark .card,
+.dark .glass-card,
+.dark .premium-card,
+.dark .gradient-card {
+  box-shadow: none !important;
+  background-image: none !important;
+  border-color: var(--border) !important;
+}
+@plugin "tailwindcss-animate";
+
+@custom-variant dark (&:is(.dark *));
+
+a {
+  font-weight: 500;
+  color: var(--primary);
+  text-decoration: inherit;
+  transition: all 0.2s ease;
+}
+a:hover {
+  color: var(--primary);
+  transform: none;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  min-width: 100%;
+  min-height: 100vh;
+  width: 100%;
+  transition: background-color 0.3s ease;
+}
+
+#root {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+}
+
+/* Light mode background */
+:root:not(.dark) body {
+  background-color: var(--background);
+  background-attachment: fixed;
+}
+
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Dark mode button improvements */
+.dark .button,
+.dark .button:hover,
+.dark .button:focus,
+.dark .button.secondary {
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: var(--primary);
+  box-shadow: none;
+}
+
+.dark button:hover {
+  background-color: var(--primary);
+  box-shadow: none;
+  transform: none;
+  filter: none;
+}
+
+.dark button:hover::after {
+  background-color: rgba(59, 130, 246, 0.12);
+}
+
+button:hover {
+  background-color: var(--primary);
+  box-shadow: none;
+  transform: none;
+  filter: none;
+}
+
+button:active {
+  transform: none;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: 2px;
+}
+
+/* Neutral darken hover for non-clickable elements */
+.non-clickable:hover {
+  background-color: rgba(0, 0, 0, 0.425);
+}
+
+/* Light mode neutral hover */
+:root:not(.dark) .non-clickable:hover {
+  background-color: rgba(255, 7, 7, 0.05);
+}
+
+/* Smooth transitions for interactive elements */
+button,
+a,
+.sidebar-menu-button,
+.active-menu-item,
+input,
+.card,
+.glass-card,
+.gradient-card,
+.premium-card,
+.interactive-element {
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+/* Consistent focus ring for accessibility */
+:focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: 2px !important;
+}
+
+/* Global no-lift/no-glow hover policy */
+button:hover,
+button:active,
+[role="button"]:hover,
+[role="button"]:active,
+a:hover {
+  transform: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+/* Light mode button hover */
+:root:not(.dark) button:hover {
+  background-color: var(--primary);
+  box-shadow: none;
+  transform: none;
+  filter: none;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color: var(--foreground);
+    background-color: var(--background);
+  }
+  a:hover {
+    color: var(--secondary);
+  }
+  button {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+/* Force active tab styling for Radix UI Tabs */
+.tab-trigger[data-state="active"],
+[data-state="active"] {
+  background-color: rgba(59, 130, 246, 0.16) !important;
+  border-radius: 0.5rem !important;
+  font-weight: 700 !important; /* Bold text for active tab */
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+  border: 1px solid rgba(59, 130, 246, 0.3) !important;
+}
+
+/* Force inactive tab styling */
+.tab-trigger:not([data-state="active"]),
+[role="tab"]:not([data-state="active"]) {
+  color: var(--muted-foreground) !important;
+  border-radius: 0.5rem !important;
+}
+
+/* Fix: only style direct tab triggers, not nested ones */
+.tab-trigger[data-state="active"] .tab-trigger {
+  background-color: transparent !important;
+  color: inherit !important;
+  font-weight: normal !important;
+  box-shadow: none !important;
+}
+
+/* Remove global override */
+[data-state="active"] + div,
+[data-state="active"] + * {
+  color: inherit !important;
+}
+
+[data-state="active"] * {
+  color: inherit !important;
+}
+
+:root.dark {
+  /* Dark Theme - Blue Neutral */
+  --background: #101219;
+  --foreground: #E6EAF2;
+  --primary: #3B82F6;
+  --cta: #3B82F6;
+  --primary-foreground: #0B111B;
+  --secondary: #151720;
+  --secondary-foreground: #E6EAF2;
+  --accent: #3B82F6;
+  --accent-foreground: #0B111B;
+  --card: #171923;
+  --card-foreground: #E6EAF2;
+  --popover: #171923;
+  --popover-foreground: #E6EAF2;
+  --muted: #1D1F2B;
+  --muted-foreground: #A9B2C3;
+  --destructive: #E36A6A;
+  --destructive-foreground: #0B111B;
+  --border: #1F212D;
+  --input: #171923;
+  --ring: #3B82F6;
+  
+  /* Dashboard Theme Colors - Dark Mode */
+  --sidebar-bg: #101219;
+  --sidebar-border: #1B1D28;
+  --accent-green: #2FBF8F;
+  --accent-red: #E36A6A;
+  --accent-green-bg: rgba(47, 191, 143, 0.16);
+  --accent-red-bg: rgba(227, 106, 106, 0.16);
+  --chart-accent: #3B82F6;
+
+  /* Gradients */
+  --gradient-primary: linear-gradient(135deg, #3B82F6 0%, #2F6FE4 100%);
+  --gradient-subtle: linear-gradient(135deg, #172235 0%, #0B111B 100%);
+  
+  /* Glass Effect */
+  --glass-bg: rgba(17, 26, 40, 0.7);
+  --glass-border: rgba(31, 33, 45, 0.55);
+
+  /* Agent dashboard tokens (dark mode) */
+  --agent-app-bg: #101219;
+  --agent-sidebar-bg: #101219;
+  --agent-inbox-bg: #151720;
+  --agent-panel-bg: #171923;
+  --agent-panel-border: #1F212D;
+  --agent-inbox-divider: #1B1D28;
+  --agent-conversation-divider: #212633;
+  --agent-pill-bg: #1D1F2B;
+  --agent-pill-border: #252938;
+  --agent-inbox-icon: #616573;
+  --agent-inbox-icon-active: #A7A9B4;
+  --agent-inbox-text: #B2B8CD;
+  --agent-inbox-text-active: #F7F8FB;
+  --agent-inbox-title: #DFE1EA;
+
+  /* Skeleton Loading */
+  --skeleton-base: #172235;
+  --skeleton-highlight: rgba(255, 255, 255, 0.08);
+
+  /* Chart colors */
+  --chart-1: #3B82F6;
+  --chart-2: #2FBF8F;
+  --chart-3: #F6C356;
+  --chart-4: #E36A6A;
+  --chart-5: #A9B2C3;
+}
+
+/* Dark mode background */
+html.dark body {
+  background-color: var(--background);
+  background-attachment: fixed;
+  color: var(--foreground) !important;
+  position: relative;
+  overflow: hidden;
+}
+
+/* System preference media query for automatic theme switching */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not(.dark) {
+    --background: #0D1420;
+    --foreground: #E6EAF2;
+    --primary: #3B82F6;
+    --primary-foreground: #0B111B;
+    --secondary: #172235;
+    --secondary-foreground: #E6EAF2;
+    --accent: #3B82F6;
+    --accent-foreground: #0B111B;
+    --card: #111A28;
+    --card-foreground: #E6EAF2;
+    --popover: #172235;
+    --popover-foreground: #E6EAF2;
+    --muted: #172235;
+    --muted-foreground: #A9B2C3;
+    --destructive: #E36A6A;
+    --destructive-foreground: #0B111B;
+    --border: #22304A;
+    --input: #111A28;
+    --ring: #3B82F6;
+    
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, #3B82F6 0%, #2F6FE4 100%);
+    --gradient-subtle: linear-gradient(135deg, #172235 0%, #0B111B 100%);
+    
+    /* Skeleton Loading */
+    --skeleton-base: #172235;
+    --skeleton-highlight: rgba(255, 255, 255, 0.08);
+    
+    /* Chart colors */
+    --chart-1: #3B82F6;
+    --chart-2: #2FBF8F;
+    --chart-3: #F6C356;
+    --chart-4: #E36A6A;
+    --chart-5: #A9B2C3;
+  }
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);  
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Animation Keyframes */
+@keyframes gradient {
+  0% {
+    background-position: 0% 50%;
+    opacity: 0.5;
+  }
+  50% {
+    background-position: 100% 50%;
+    opacity: 0.8;
+  }
+  100% {
+    background-position: 0% 50%;
+    opacity: 0.5;
+  }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ripple {
+  0% { transform: scale(0, 0); opacity: 0.5; }
+  50% { transform: scale(20, 20); opacity: 0.2; }
+  100% { transform: scale(30, 30); opacity: 0; }
+}
+
+@keyframes rgb-animation {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(var(--primary-rgb), 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(var(--primary-rgb), 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(var(--primary-rgb), 0);
+  }
+}
+
+/* Widget Editor Animations */
+.panel-transition {
+  transition: all 0.3s ease-in-out;
+}
+
+.panel-enter {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.panel-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.panel-exit {
+  opacity: 1;
+}
+
+.panel-exit-active {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+.hover-scale {
+  transition: transform 0.2s ease;
+}
+
+.hover-scale:hover {
+  transform: none;
+}
+
+.pulse-animation {
+  animation: pulse 1s;
+}
+
+/* Animation Classes */
+.animate-gradient {
+  animation: gradient 3s ease infinite;
+  background-size: 200% 200%;
+}
+
+.ripple-effect {
+  position: relative;
+  overflow: hidden;
+}
+
+.ripple-effect::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.4);
+  opacity: 0;
+  border-radius: 100%;
+  transform: scale(1, 1) translate(-50%, -50%);
+  transform-origin: 50% 50%;
+}
+
+.ripple-effect:active::after {
+  animation: ripple 0.8s ease-out;
+}
+
+/* Glassmorphism Effects */
+.glassmorphic {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+}
+
+/* Settings shell glass theme */
+.settings-shell .settings-glass,
+.settings-shell [data-slot="card"] {
+  background: var(--card);
+  border: none;
+  box-shadow: none;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.settings-shell [data-slot="card"] {
+  border-radius: 16px;
+}
+
+.settings-shell [data-slot="input"] {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.settings-shell [data-slot="button"] {
+  border-radius: 999px;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+}
+
+.settings-shell [data-slot="button"][class*="outline"],
+.settings-shell [data-slot="button"][class*="ghost"] {
+  background: transparent;
+  color: var(--foreground);
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+.settings-shell [data-slot="button"][class*="destructive"] {
+  background: rgba(227, 106, 106, 0.16);
+  border-color: rgba(227, 106, 106, 0.35);
+  color: var(--foreground);
+  box-shadow: none;
+}
+
+/* Force settings tabs to stay clean (no gray pills) */
+.settings-shell .settings-tabs button {
+  appearance: none;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding: 0.5rem 1rem !important;
+}
+
+.settings-shell .settings-tabs button:hover {
+  background: transparent !important;
+}
+
+/* Override global dark button styles for settings nav + tabs */
+.settings-shell .settings-tab-button,
+.settings-shell .settings-nav-button {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.settings-shell .settings-accordion-button {
+  display: flex !important;
+  min-height: 20px !important;
+  padding: 6px 12px 4px !important;
+  box-sizing: border-box !important;
+  text-decoration: none !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  border-radius: 8px !important;
+  color: var(--foreground) !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.settings-shell .settings-accordion-button:hover {
+  background-color: var(--muted) !important;
+}
+
+.settings-shell .settings-accordion-button[data-expanded="true"] {
+  background-color: transparent !important;
+}
+
+.settings-shell .settings-tab-button {
+  padding: 0.5rem 1rem !important;
+}
+
+.settings-shell .settings-nav-button {
+  display: block !important;
+  min-height: 20px !important;
+  padding: 8px 12px 6px !important;
+  box-sizing: border-box !important;
+  text-decoration: none !important;
+  font-weight: 400 !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  border-radius: 8px !important;
+  color: inherit !important;
+}
+
+.settings-shell .settings-nav-button[data-active="true"] {
+  background-color: var(--muted) !important;
+}
+
+.settings-shell .settings-nav-button:hover {
+  background-color: var(--muted) !important;
+}
+
+/* Neutralize global button styling for settings home cards */
+.settings-shell .settings-home-card {
+  background-color: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  padding: 16px !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.settings-shell .settings-home-card:hover {
+  background-color: var(--muted) !important;
+  border-color: var(--border) !important;
+}
+
+.settings-shell .settings-search-trigger {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--muted-foreground) !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+
+.settings-shell .settings-search-trigger:hover {
+  background: transparent !important;
+  color: var(--foreground) !important;
+}
+
+.settings-shell .settings-search-result,
+.settings-shell .settings-search-clear {
+  background: transparent !important;
+  border-color: var(--border) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.settings-shell .settings-search-result {
+  background-color: var(--card) !important;
+}
+
+.settings-shell .settings-search-result:hover {
+  background-color: var(--muted) !important;
+}
+
+.settings-shell .settings-search-clear {
+  padding: 2px 6px !important;
+  border: none !important;
+  font-size: 10px !important;
+  line-height: 1.1 !important;
+  border-radius: 999px !important;
+}
+
+.settings-shell .settings-search-clear:hover {
+  color: var(--foreground) !important;
+}
+/* Light mode fixes */
+
+/* Card text color */
+:root:not(.dark) .card,
+:root:not(.dark) .dashboard-card,
+:root:not(.dark) .glassmorphic,
+:root:not(.dark) .glassmorphic * {
+  color: var(--foreground) !important;
+}
+
+/* Normalize dark-only utility colors inside settings-style shells */
+:root:not(.dark) .settings-shell .text-white,
+:root:not(.dark) .settings-shell .text-slate-100,
+:root:not(.dark) .settings-shell .text-slate-200 {
+  color: var(--foreground) !important;
+}
+
+:root:not(.dark) .settings-shell .text-white\\/60,
+:root:not(.dark) .settings-shell .text-slate-300,
+:root:not(.dark) .settings-shell .text-slate-400,
+:root:not(.dark) .settings-shell .text-slate-500,
+:root:not(.dark) .settings-shell .text-slate-600 {
+  color: var(--muted-foreground) !important;
+}
+
+:root:not(.dark) .settings-shell .border-white\\/10,
+:root:not(.dark) .settings-shell .border-white\\/15,
+:root:not(.dark) .settings-shell .border-white\\/20,
+:root:not(.dark) .settings-shell .border-white\\/30 {
+  border-color: var(--border) !important;
+}
+
+:root:not(.dark) .settings-shell .bg-white\\/5,
+:root:not(.dark) .settings-shell .bg-white\\/10,
+:root:not(.dark) .settings-shell .bg-white\\/20 {
+  background-color: var(--muted) !important;
+}
+
+:root:not(.dark) .settings-shell .bg-\\[\\#0b0f1a\\],
+:root:not(.dark) .settings-shell .bg-\\[\\#0b0f1a\\]\\/70,
+:root:not(.dark) .settings-shell .bg-\\[\\#0f1320\\],
+:root:not(.dark) .settings-shell .bg-slate-950,
+:root:not(.dark) .settings-shell .bg-\\[\\#151a24\\],
+:root:not(.dark) .settings-shell .bg-\\[\\#111623\\],
+:root:not(.dark) .settings-shell .bg-\\[\\#1a2030\\] {
+  background-color: var(--card) !important;
+}
+
+/* Tabs triggers - neutral style */
+:root:not(.dark) .TabsTrigger,
+:root:not(.dark) .tabs-trigger,
+:root:not(.dark) .tabs-trigger button {
+  background: transparent !important;
+  border: 1px solid var(--border) !important;
+  color: var(--foreground) !important;
+  font-weight: 500 !important;
+}
+
+:root:not(.dark) .TabsTrigger:hover,
+:root:not(.dark) .tabs-trigger:hover,
+:root:not(.dark) .tabs-trigger button:hover {
+  background: rgba(0,0,0,0.05) !important;
+}
+/* Upgrade to Pro button solid teal in light mode */
+:root:not(.dark) .sidebar-upgrade-button {
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+:root:not(.dark) .sidebar-upgrade-button:hover {
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+/* Upgrade to Pro icon fully white */
+:root:not(.dark) .sidebar-upgrade-button .intercom-sidebar-nav-icon svg,
+:root:not(.dark) .sidebar-upgrade-button .intercom-sidebar-nav-icon svg path {
+  color: #fff !important;
+  fill: #fff !important;
+  stroke: #fff !important;
+}
+
+/* Chart expenses line purple in light mode */
+:root:not(.dark) .chart-expenses {
+  stroke: #3B82F6 !important;
+  fill: #3B82F6 !important;
+}
+
+/* Notification button (assuming class .notification-button) */
+:root:not(.dark) .notification-button {
+  color: var(--primary) !important;
+}
+
+/* Team switcher (assuming class .team-switcher) */
+:root:not(.dark) .team-switcher {
+  background: rgba(0,0,0,0.05) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--foreground) !important;
+}
+
+/* User avatar gradient */
+:root:not(.dark) .intercom-sidebar-user-avatar {
+  background: linear-gradient(135deg, #3B82F6, #2F6FE4) !important;
+  color: #fff !important;
+}
+
+/* Theme switcher button in light mode */
+:root:not(.dark) .intercom-sidebar-theme-toggle button {
+  background: transparent !important;
+  border: 1px solid var(--border) !important;
+  color: var(--foreground) !important;
+}
+
+/* Make all buttons neutral except .create-report */
+/* Removed !important to allow button.tsx variants to take precedence */
+:root:not(.dark) button:not(.create-report):not(.sidebar-upgrade-button) {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+:root:not(.dark) button:not(.create-report):not(.sidebar-upgrade-button):hover {
+  background: rgba(0,0,0,0.05);
+}
+
+/* Neumorphic Effects */
+.neumo {
+  background: var(--background);
+  box-shadow: 8px 8px 16px var(--neumo-shadow), -8px -8px 16px var(--neumo-light);
+  border: none;
+  border-radius: var(--radius);
+}
+
+/* Shadow for neumorphic buttons */
+.shadow-neumo {
+  box-shadow: 5px 5px 10px var(--neumo-shadow), -5px -5px 10px var(--neumo-light);
+}
+
+/* Light mode glow */
+:root:not(.dark) .subtle-glow {
+  box-shadow: 0 0 15px rgba(0, 0, 0, 0.1);
+}
+
+/* Dark mode glow */
+:root.dark .subtle-glow {
+  box-shadow: 0 0 15px rgba(234, 234, 234, 0.1);
+}
+
+/* Enhanced Typography */
+body, h1, h2, h3, h4, h5, h6, p, span, div, button, input {
+  font-family: 'Inter', 'SF Pro Display', system-ui, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Key metrics and secondary text */
+.key-metric {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--foreground);
+  letter-spacing: -0.02em;
+}
+
+.secondary-text {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.light .key-metric {
+  color: var(--foreground);
+}
+
+.light .secondary-text {
+  color: var(--muted-foreground);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Mona Sans', 'Inter', system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 2.5rem;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: 1.875rem;
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+h4 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+h5, h6 {
+  font-weight: 600;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Font weights */
+.font-light {
+  font-weight: 300;
+}
+
+.font-medium {
+  font-weight: 500;
+}
+
+.font-semibold {
+  font-weight: 600;
+}
+
+.font-bold {
+  font-weight: 700;
+}
+
+/* Minimal UI Elements */
+.minimal-ui {
+  border: none;
+  box-shadow: none;
+}
+
+/* Light mode hover */
+:root:not(.dark) .minimal-ui:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+/* Dark mode hover */
+:root.dark .minimal-ui:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* Reduce borders */
+/* Light mode border */
+:root:not(.dark) .border-subtle {
+  border-width: 1px;
+  border-color: rgba(0, 0, 0, 0.05);
+}
+
+/* Dark mode border */
+:root.dark .border-subtle {
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.05);
+}
+
+/* Card styling */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: all 0.2s ease;
+  padding: 1.5rem;
+}
+
+.card:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Glass card */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+}
+
+/* Gradient card */
+.gradient-card {
+  background: var(--gradient-subtle);
+  color: var(--foreground);
+  border-radius: var(--radius);
+}
+
+/* Premium card with gradient accent */
+.premium-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.premium-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 4px;
+  height: 100%;
+  background: var(--gradient-primary);
+  border-top-left-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
+}
+
+/* Skeleton Loading */
+.skeleton {
+  background-color: var(--skeleton-base);
+  border-radius: var(--radius-md);
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--skeleton-highlight) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+.skeleton-text {
+  height: 12px;
+  width: 80%;
+  margin-bottom: 12px;
+}
+
+.skeleton-avatar {
+  height: 32px;
+  width: 32px;
+  border-radius: 50%;
+}
+
+/* Spinner */
+.spinner {
+  border: 2px solid var(--border);
+  border-top: 2px solid var(--primary);
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  animation: spin 1s linear infinite;
+  display: inline-block;
+}
+
+/* Button with loading state */
+.button-loading {
+  position: relative;
+}
+
+.button-loading .button-text {
+  opacity: 0.5;
+}
+
+.button-loading .spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Styling for Active Menu Items */
+.active-menu-item {
+  position: relative;
+  z-index: 0;
+  transition: all 0.2s ease;
+}
+
+/* Light mode active menu item */
+:root:not(.dark) .active-menu-item {
+  background-color: rgba(59, 130, 246, 0.16) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(59, 130, 246, 0.3) !important;
+  color: var(--foreground) !important;
+  border-radius: var(--radius);
+}
+
+/* Dark mode active menu item */
+:root.dark .active-menu-item {
+  background-color: rgba(59, 130, 246, 0.18) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(59, 130, 246, 0.35) !important;
+  color: var(--foreground) !important;
+  border-radius: var(--radius);
+  position: relative;
+}
+
+/* Accent rail for active items */
+.active-menu-item::before,
+:root.dark .active-menu-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 100%;
+  background: rgba(59, 130, 246, 0.5);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-radius: var(--radius);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+}
+
+/* Override the default active state styling */
+[data-active=true].sidebar-menu-button.active-menu-item {
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+/* Active state styling for sidebar menu buttons */
+[data-active=true].sidebar-menu-button {
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+/* Light mode sidebar menu button hover state */
+:root:not(.dark) .sidebar-menu-button:hover {
+  background-color: rgba(59, 130, 246, 0.1);
+  border: none;
+  box-shadow: none;
+  color: var(--primary);
+  transform: none;
+}
+
+/* Dark mode sidebar menu button hover state */
+:root.dark .sidebar-menu-button:hover {
+  background-color: rgba(59, 130, 246, 0.12);
+  border: none;
+  box-shadow: none;
+  color: var(--primary);
+  transform: none;
+}
+
+/* Consistent icon styling */
+svg {
+  color: currentColor;
+  transition: all 0.2s ease;
+}
+
+/* Improved spacing */
+.container {
+  padding: 1.5rem;
+}
+
+/* Micro-interactions */
+.interactive-element {
+  transition: all 0.2s ease;
+}
+
+.interactive-element:hover {
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
+
+.interactive-element:active {
+  transform: none;
+}
+
+/* Support Chat RGB Border Animation */
+.rgb-border {
+  z-index: -1;
+  background: linear-gradient(
+    45deg,
+    #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #4b0082, #8b00ff
+  );
+  background-size: 400% 400%;
+  animation: rgb-animation 3s ease infinite;
+  filter: blur(2px);
+  opacity: 0.024;
+  transform: scale(0.95);
+  border-radius: inherit;
+}
+
+/* Fix for menu button text in collapsed state */
+[data-state="collapsed"] [data-sidebar="menu-button"] span {
+  display: none;
+}
+
+/* Beta tag styling */
+.ml-1\.5.text-xs.px-1\.5.py-0\.5.bg-primary\/20.text-primary.rounded-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+/* Hide beta tag in collapsed state */
+[data-state="collapsed"] .ml-1\.5.text-xs.px-1\.5.py-0\.5.bg-primary\/20.text-primary.rounded-sm {
+  display: none;
+}
+
+/* Center the + button in collapsed state */
+[data-state="collapsed"] .group-data-[collapsible=icon]\:justify-center {
+  display: flex;
+  justify-content: center;
+}
+
+/* Glass Panel Effect */
+.glass-panel {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+/* Dashboard Card Glass Effect - Dark Mode - Ultra Premium Enhanced */
+:root.dark .dashboard-card {
+  /* Refined gradient with a hint of color for depth */
+  background: linear-gradient(
+    135deg,
+    rgba(30, 30, 30, 0.1) 0%,
+    rgba(50, 50, 50, 0.1) 50%,
+    rgba(70, 70, 70, 0.1) 100%
+  ) !important;
+  /* Enhanced blur for a smoother glass effect */
+  backdrop-filter: blur(40px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(120%) !important;
+  /* Subtle border with a premium metallic-like sheen */
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  /* Smooth transition for interactions */
+  transition: all 0.4s cubic-bezier(0.645, 0.045, 0.355, 1) !important;
+  /* Subtle inner glow for a polished look */
+  position: relative;
+  overflow: hidden;
+}
+
+/* Apply glassmorphism and rounded corners to the customer panel */
+:root.dark .dashboard-card.customer-panel {
+  background: rgba(18, 18, 18, 0.5) !important; /* Use glass background variable */
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%) !important; /* Use glass blur variable and enhance saturation */
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important; /* Subtle border */
+  border-radius: 14px !important; /* Rounded corners */
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.05) !important; /* Refined shadow */
+  transition: all 0.4s cubic-bezier(0.645, 0.045, 0.355, 1) !important;
+}
+
+/* Remove alternating background tints from individual sections within the customer panel */
+.dashboard-card.customer-panel .customer-panel-section:nth-child(odd),
+.dashboard-card.customer-panel .customer-panel-section:nth-child(even) {
+  background-color: transparent !important;
+}
+
+/* Remove hover effect for glass panels and dashboard cards except customer panel */
+:root.dark .dashboard-card:not(.customer-panel):hover,
+:root.dark .glass-panel:hover {
+  transform: none !important;
+  background: transparent !important; /* Ensure background is transparent */
+  background-image: none !important; /* Remove any background gradients */
+  box-shadow: none !important; /* Remove any box shadow */
+  backdrop-filter: none !important; /* Remove any backdrop filter */
+  -webkit-backdrop-filter: none !important; /* Remove any webkit backdrop filter */
+}
+
+/* Sidebar Glass Effect */
+.glass-sidebar {
+  /* Removed background and backdrop-filter to allow intercom-sidebar.css to control */
+  border-right: 1px solid var(--glass-border) !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15) !important;
+}
+
+/* Enhanced Accessibility */
+/* Skip to content link for keyboard users */
+.skip-link {
+  position: absolute;
+  top: -40px;
+  left: 0;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: 8px;
+  z-index: 100;
+  transition: top 0.2s;
+}
+
+.skip-link:focus {
+  top: 0;
+}
+
+/* Focus styles for keyboard navigation */
+:focus-visible {
+  outline: 0px solid var(--ring) !important;
+  outline-offset: 2px !important;
+}
+
+/* Preserve focus outline for keyboard navigation only */
+.sidebar-menu-button:focus-visible:not(:active),
+[data-sidebar="menu-button"]:focus-visible:not(:active),
+.nav-link:focus-visible:not(:active),
+nav a:focus-visible:not(:active),
+nav button:focus-visible:not(:active),
+.sidebar a:focus-visible:not(:active),
+.sidebar button:focus-visible:not(:active),
+[role="navigation"] *:focus-visible:not(:active) {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: 2px;
+}
+
+/* High contrast mode support */
+@media (forced-colors: active) {
+  .button, .card, .input {
+    border: 1px solid;
+  }
+}
+
+/* Mobile Optimizations */
+@media (max-width: 768px) {
+  .button, .input {
+    height: 44px; /* Larger touch targets */
+  }
+  
+  .card {
+    padding: 1rem;
+  }
+  
+  /* Adjust spacing for mobile */
+  .container {
+    padding: 1rem;
+  }
+  
+  /* Ensure text is readable on small screens */
+  body {
+    font-size: 16px;
+  }
+}
+
+/* Empty State Component */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  text-align: center;
+}
+
+.abstract-shape {
+  margin-bottom: 1rem;
+}
+
+/* Variable font support */
+
+/* Mona Sans font */
+@font-face {
+  font-family: 'Mona Sans';
+  src: url('/Mona-Sans.woff2') format('woff2 supports variations'),
+       url('/Mona-Sans.woff2') format('woff2-variations');
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap; /* Add this for better performance */
+}
+
+/* Use Mona Sans as the primary font */
+body, h1, h2, h3, h4, h5, h6, p, span, div, button, input {
+  font-family: 'Mona Sans', 'Inter', system-ui, sans-serif;
+}
+
+/* === Brand CTA color variables === */
+:root {
+  --cta-color-light: #3B82F6; /* Blue accent for light mode */
+  --cta-color-dark: #3B82F6;  /* Blue accent for dark mode */
+}
+
+/* Light mode CTA color */
+:root:not(.dark) {
+  --cta-color: var(--cta-color-light);
+}
+
+/* Dark mode CTA color */
+:root.dark {
+  --cta-color: var(--cta-color-dark);
+}
+
+/* === Button styles === */
+.button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+/* CTA button */
+.button.cta {
+  background-color: var(--cta-color);
+  color: var(--primary-foreground);
+  border: none;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+
+.button.cta:hover {
+  filter: none;
+}
+
+/* === Enhanced CTA button with gradient and shadow === */
+.button.cta {
+  background: linear-gradient(135deg, var(--cta-color), #2F6FE4);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+
+/* === Secondary button style === */
+.button.secondary {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+.button.secondary:hover {
+  background: rgba(255,255,255,0.05);
+}
+
+/* === Card styling with gradient, border, shadow, blur === */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* === Typography hierarchy === */
+h1 {
+  font-size: 2.75rem;
+  font-weight: 700;
+}
+
+.subtitle {
+  font-size: 1rem;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+/* === Dark mode: make only Create Report button fully purple === */
+.dark .button.create-report {
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border: none !important;
+  box-shadow: none;
+  font-weight: 600;
+}
+.dark .button.create-report:hover {
+  filter: none;
+}
+
+/* === Stronger selector for Create Report button in dark mode === */
+.dark button.create-report,
+.dark .create-report.button,
+.dark .button.cta.create-report,
+.dark .create-report {
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border: none !important;
+  box-shadow: none;
+  font-weight: 600;
+}
+.dark button.create-report:hover,
+.dark .create-report.button:hover,
+.dark .button.cta.create-report:hover,
+.dark .create-report:hover {
+  filter: none;
+}
+
+
+/* Styling for customer panel sections */
+.customer-panel-section {
+  padding: 16px 24px; /* Add internal padding */
+}
+
+/* Remove top padding specifically from the Notes section */
+.customer-panel-section.notes-section {
+  padding-top: 0 !important;
+}
+
+/* Subtle alternating background tints for sections */
+.customer-panel-section:nth-child(odd) {
+  background-color: rgba(255, 255, 255, 0.03); /* Light tint for odd sections */
+}
+
+.customer-panel-section:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.06); /* Slightly darker tint for even sections */
+}
+
+/* Adjust spacing around separators */
+.customer-panel .separator {
+  margin: 16px 0; /* Add vertical margin to separators */
+}
+
+/* Remove top margin and padding from the textarea within the Notes section */
+.customer-panel-section.notes-section textarea {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+/* Custom Switch Component Styling */
+[data-radix-switch-root] {
+  display: inline-flex !important;
+  align-items: center !important;
+  position: relative !important;
+  cursor: pointer !important;
+}
+
+[data-radix-switch-thumb] {
+  display: block !important;
+  position: absolute !important;
+  transition: transform 0.2s ease !important;
+  will-change: transform !important;
+}
+
+[data-state="checked"] [data-radix-switch-thumb] {
+  transform: translateX(20px) !important;
+}
+
+[data-state="unchecked"] [data-radix-switch-thumb] {
+  transform: translateX(0) !important;
+}

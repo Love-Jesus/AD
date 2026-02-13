@@ -1,0 +1,799 @@
+/* Styles for ConversationsList component */
+
+/* Simple tooltip styles */
+.tooltip-container {
+  position: relative;
+  display: inline-block;
+  margin-right: 4px; /* Added margin to the right */
+}
+
+.tooltip {
+  visibility: hidden;
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--popover);
+  color: var(--foreground);
+  text-align: center;
+  padding: 8px 14px; /* Slimmer padding for a compact, clean look */
+  border-radius: 10px; /* Smooth, modern corners */
+  font-size: 13px; /* Slightly smaller for elegance */
+  font-weight: 500; /* Medium weight for clarity */
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease; /* Crisp animation */
+  transform: translateX(-50%) translateY(6px); /* Subtle initial offset */
+  z-index: 9999;
+  margin-bottom: 10px; /* Consistent margin */
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px) saturate(110%); /* Clean glassmorphism */
+  -webkit-backdrop-filter: blur(10px) saturate(110%); /* Webkit support */
+  pointer-events: none;
+}
+
+/* Special positioning for select all tooltip - appears to the right */
+.select-all-tooltip .tooltip {
+  bottom: auto;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-bottom: 0;
+  margin-left: 10px;
+}
+
+.tooltip-container:hover .tooltip {
+  visibility: visible;
+  opacity: 1;
+}
+/* Ensure options icon is properly positioned */
+.options-icon {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease-in-out, visibility 0.2s ease-in-out;
+  z-index: 10;
+}
+
+.conversation-list-item:hover .options-icon {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Status Filter Button Styles */
+.status-filter-button {
+  background: transparent !important;
+  border-radius: 8px;
+  color: var(--foreground);
+  padding: 4px 8px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  box-shadow: none !important;
+  font-size: 14px;
+  margin: 12px 0 8px 12px;
+  position: relative;
+  z-index: 10;
+  width: auto;
+  align-self: flex-start;
+  border: none !important;
+  outline: none !important;
+  transition: none !important;
+  transform: none !important;
+  gap: 4px; /* Add spacing between number and text */
+}
+
+/* Adjust the right button to have no left margin */
+.status-filter-button + .status-filter-button,
+.conversations-container > div > div:nth-child(2) .status-filter-button {
+  margin-left: 0;
+  margin-right: 12px;
+}
+
+.status-filter-button:hover,
+.status-filter-button:active {
+  background: rgba(59, 130, 246, 0.12) !important;
+  border-radius: 8px;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.status-filter-button[data-state="open"] {
+  background: rgba(59, 130, 246, 0.18) !important;
+  border-radius: 8px;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.status-filter-button:focus,
+.status-filter-button:focus-visible {
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* Status Filter Dropdown Styles */
+.status-dropdown-content {
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 18px 40px -30px rgba(15, 23, 42, 0.35);
+  overflow: hidden;
+  z-index: 9999;
+  pointer-events: auto;
+  backdrop-filter: blur(26px) saturate(140%);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+}
+
+.open-filter {
+  position: relative;
+}
+
+.conversation-select {
+  appearance: none;
+  padding: 0 30px 0 12px;
+  height: 30px;
+  line-height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: none;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.select-caret {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.conversation-select:hover {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.25);
+  box-shadow: none;
+}
+
+.conversation-select:focus {
+  outline: none;
+  border-color: rgba(59, 130, 246, 0.45);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.18);
+}
+
+.status-dropdown-item {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  color: var(--foreground);
+  transition: background 0.2s ease;
+  cursor: pointer;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+
+.status-dropdown-item:hover {
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.status-dropdown-item.active {
+  background: rgba(59, 130, 246, 0.16);
+}
+
+.status-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+.status-icon svg {
+  color: var(--muted-foreground) !important;
+  stroke: var(--muted-foreground) !important;
+}
+
+.status-dropdown-item .status-check {
+  margin-left: auto;
+  color: var(--muted-foreground) !important;
+  stroke: var(--muted-foreground) !important;
+}
+
+/* Conversation Type Icon Styles */
+.conversation-type-icon {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  cursor: pointer; /* Make the icon clickable */
+}
+.conversation-avatar-wrapper {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease;
+}
+
+.conversation-avatar {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--foreground);
+  transition: filter 0.2s ease, transform 0.2s ease;
+  border-radius: 999px;
+}
+
+.conversation-avatar-icon {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.conversation-avatar-icon * {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+
+.conversation-type-icon:hover .conversation-avatar {
+  filter: brightness(1.06);
+}
+
+.conversation-type-icon:hover .conversation-avatar-wrapper {
+  transform: none;
+}
+
+
+.avatar-check {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  box-shadow: none;
+}
+
+.avatar-online-dot {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--accent-green);
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 1), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Adjust conversation list item padding to accommodate the icon */
+.conversation-list-item {
+  position: relative;
+  padding-left: 70px !important;
+  padding-right : 16px !important; /* Adjusted for right padding */
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+  min-height: 56px;
+  display: flex; /* Ensure it behaves like a flex container */
+  flex-direction: column; /* Stack content vertically */
+  align-items: flex-start; /* Align items to the start */
+  text-decoration: none; /* Remove underline from links */
+  color: inherit; /* Inherit text color */
+  background: transparent;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: var(--row-radius);
+}
+
+/* Hover state for list items */
+.conversation-list-item:not(.active):hover {
+  background-color: rgba(59, 130, 246, 0.08);
+  color: var(--foreground) !important;
+  border-radius: var(--row-radius) !important;
+}
+
+.conversation-list-item.with-divider {
+  border-bottom: 1px solid var(--panel-divider);
+}
+
+/* Active state for list items */
+.conversation-list-item.active {
+  background: rgba(59, 130, 246, 0.12) !important;
+  border-radius: var(--row-radius) !important;
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.25) !important;
+  /* Maintain white text for consistency */
+  color: var(--foreground) !important;
+  /* Smooth transition for hover and state changes */
+  transition: all 0.4s cubic-bezier(0.645, 0.045, 0.355, 1) !important;
+  position: relative;
+  overflow: visible; /* Changed from hidden to visible to prevent tooltip clipping */
+}
+
+.conversation-date {
+  display: none;
+}
+
+.conversation-list-item,
+.conversation-list-item:not(.active):hover {
+  border-radius: var(--row-radius);
+}
+
+.conversation-content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.conversation-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.conversation-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.conversation-company {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.unread-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+  display: inline-block;
+}
+
+.conversation-snippet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.conversation-snippet {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conversation-time {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.conversation-status-row {
+  display: none;
+}
+
+.options-icon {
+  display: none;
+}
+
+.options-icon svg {
+  color: var(--muted-foreground) !important;
+  stroke: var(--muted-foreground) !important;
+  fill: none;
+  width: 17px; /* Adjust size as needed */
+  height: 17px; /* Adjust size as needed */
+}
+
+/* Ensure Lucide icons (like Archive) have the correct color */
+.options-icon svg path {
+  stroke: var(--muted-foreground) !important;
+}
+
+/* Show options icon when checked */
+.conversation-type-icon.is-checked ~ .options-icon {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Dark mode avatar styling */
+.dark .conversation-avatar {
+  border: none;
+}
+
+/* Hover effect for active list item to maintain premium feel */
+.conversation-list-item.active:hover {
+  /* Slightly brighten on hover */
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+.agent-dashboard .conversation-list-item.active:hover {
+  filter: none !important;
+  box-shadow: none !important;
+}
+
+.agent-dashboard .conversation-list-item .font-medium {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.agent-dashboard .conversation-list-item .text-sm {
+  font-size: 13px;
+}
+
+.agent-dashboard .conversation-date {
+  font-size: 12px;
+}
+
+.agent-dashboard .conversation-list-item.border-b {
+  border-color: var(--panel-divider) !important;
+}
+
+.conversations-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  min-height: 64px;
+  border-bottom: 1px solid var(--panel-divider);
+}
+
+.conversations-search {
+  padding: 10px 14px 12px !important;
+}
+
+.conversations-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.conversations-pills {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.sla-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.sla-text {
+  line-height: 1;
+}
+
+.sla-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+  background: var(--muted-foreground);
+}
+
+.sla-dot.met {
+  background: var(--accent-green);
+}
+
+.sla-dot.pending {
+  background: var(--chart-3);
+}
+
+.sla-dot.breached {
+  background: var(--destructive);
+}
+
+.conversation-status-row .sla-dot {
+  margin-left: 6px;
+}
+
+.reminder-indicator {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--muted-foreground);
+}
+
+.reminder-indicator.soon {
+  background: rgba(245, 158, 11, 0.18);
+  color: var(--chart-3);
+}
+
+.reminder-indicator.overdue {
+  background: rgba(239, 68, 68, 0.2);
+  color: var(--destructive);
+}
+
+.conversation-pill {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conversation-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+
+.conversation-pill.icon {
+  width: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.status-pill {
+  font-size: 10px !important;
+  height: 16px !important;
+  padding: 0 6px !important;
+  border-radius: 999px !important;
+  opacity: 0.8;
+}
+
+.conversations-container .search-input {
+  height: 36px;
+  font-size: 13px;
+  padding: 8px 14px 8px 44px;
+  border-radius: 999px;
+  background: var(--card);
+}
+
+.conversations-container .search-icon {
+  left: 18px;
+  top: 50%;
+}
+
+/* Last Activity Button */
+.last-activity-button {
+  background: transparent !important;
+  border-radius: 8px;
+  color: var(--foreground);
+  padding: 4px 8px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  box-shadow: none !important;
+  font-size: 14px;
+  margin: 0 0 0 auto;
+  position: relative;
+  z-index: 10;
+  width: auto;
+  align-self: flex-start;
+  border: none !important;
+  outline: none !important;
+  transition: none !important;
+  transform: none !important;
+}
+
+.last-activity-button:hover,
+.last-activity-button:active,
+.last-activity-button[data-state="open"] {
+  background: var(--muted) !important;
+  border-radius: 8px;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* Last Activity Label */
+.last-activity-label {
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Sort Direction Button */
+.sort-direction-button {
+  background: transparent;
+  border: none;
+  color: var(--foreground);
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: transform 0.3s ease, background-color 0.2s ease;
+  margin-right: 20px;
+}
+
+/* Vertical Separator */
+.vertical-separator {
+  width: 1px;
+  height: 20px;
+  background-color: var(--muted-foreground);
+  margin: 0 8px;
+  border-radius: 0; /* Explicitly remove any roundedness */
+  display: none; /* Hide the separator */
+}
+
+.sort-direction-button:hover {
+  background-color: var(--muted);
+}
+
+.sort-direction-button.asc svg {
+  transform: rotate(180deg);
+}
+
+.sort-direction-button.desc svg {
+  transform: rotate(0deg);
+}
+
+/* Hide elements */
+.hidden {
+  display: none !important;
+}
+
+/* Custom styles for visitor name text color */
+.conversation-list-item .font-medium {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+/* New rule for checked state */
+.conversation-type-icon.is-checked .icon-container {
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  box-shadow: none;
+}
+
+.conversation-list-item.active .font-medium {
+  color: var(--foreground) !important;
+  font-size: 13px;
+}
+
+/* Custom styles for unread badge background color */
+.conversation-list-item .h-5.w-5.flex.items-center.justify-center.p-0.text-xs.rounded-full {
+  background-color: var(--muted-foreground) !important;
+}
+
+.conversation-list-item.active .h-5.w-5.flex.items-center.justify-center.p-0.text-xs.rounded-full {
+  background-color: var(--foreground) !important;
+}
+
+/* Styles for the main container */
+.conversations-container {
+  width: 280px;
+  min-width: 250px;
+  max-width: 300px;
+  border-bottom-right-radius: 12px;
+  border-top-right-radius: 12px;
+  background-color: var(--agent-inbox-bg);
+  margin-top: 8px;
+  margin-bottom: 8px;
+  border: none;
+  overflow-x: hidden;
+}
+
+.agent-dashboard .conversations-container {
+  width: 270px !important;
+  min-width: 270px !important;
+  max-width: 270px !important;
+  border-radius: 0 var(--panel-radius) var(--panel-radius) 0 !important;
+  border: none !important;
+  border-left: 1px solid var(--agent-inbox-divider) !important;
+  border-right: 1px solid var(--agent-conversation-divider) !important;
+  background-color: var(--agent-inbox-bg) !important;
+  background-clip: padding-box;
+  box-shadow: none !important;
+  margin: 0;
+  padding: 0;
+  margin-left: calc(var(--dash-gutter) * -0.5);
+}
+
+.conversation-list-item:first-child {
+  margin-top: 8px;
+}
+
+/* Skeleton base styles */
+.skeleton-item {
+  position: relative;
+  padding-left: 52px !important;
+  padding-right: 13px !important;
+  padding-top: 13px !important;
+  padding-bottom: 13px !important;
+  background: transparent;
+}
+
+/* Glassmorphism effect for skeleton placeholders */
+.skeleton-glass {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 0%,
+    var(--skeleton-highlight) 50%,
+    var(--skeleton-base) 100%
+  );
+  background-size: 200% 100%;
+  animation: premium-shimmer 2s infinite ease-in-out;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+/* Skeleton icon styles */
+.skeleton-icon .icon-container {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+/* Skeleton options icons */
+.skeleton-options {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Premium shimmer animation */
+@keyframes premium-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}

@@ -1,0 +1,180 @@
+{
+  "startedAt": "2026-02-12T12:59:13.967Z",
+  "finishedAt": "2026-02-12T13:00:00.499Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": true,
+          "details": "widgets (top-level) detected"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "setup teams/users/widgets",
+          "ok": true,
+          "details": "teams=tzVFVTiGv2QBiT14irRE,w0g00zOpfLTEL1sPqI9Y"
+        }
+      ],
+      "data": {
+        "teams": {
+          "a": "tzVFVTiGv2QBiT14irRE",
+          "b": "w0g00zOpfLTEL1sPqI9Y"
+        },
+        "widgets": {
+          "widgetA": {
+            "widgetId": "9qBFtynbjwK0UDzMmSOi",
+            "teamId": "tzVFVTiGv2QBiT14irRE"
+          },
+          "widgetB": {
+            "widgetId": "9JEa1gF9OoxdIuNmDWNX",
+            "teamId": "w0g00zOpfLTEL1sPqI9Y"
+          }
+        }
+      }
+    },
+    {
+      "name": "clientAuth",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "auth aAdmin",
+          "ok": true,
+          "details": "mvMR6yJHqiVvxCgEvMCDAvf24mD3"
+        },
+        {
+          "name": "auth aAgent",
+          "ok": true,
+          "details": "LMDaeW8t95YyHOGhA6PqI44ukTK2"
+        },
+        {
+          "name": "auth bAdmin",
+          "ok": true,
+          "details": "RHg1REuutZUejWQgJrlSiiR4ibh2"
+        },
+        {
+          "name": "auth visitor",
+          "ok": true,
+          "details": "QFgNrj54BUSN1tsLIsDnFb83GQ13"
+        }
+      ],
+      "data": {
+        "visitorUid": "QFgNrj54BUSN1tsLIsDnFb83GQ13"
+      }
+    },
+    {
+      "name": "widgetSession",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "sessionToken A generated",
+          "ok": true,
+          "details": "session_mljgtxz6_tqyvqzhb"
+        },
+        {
+          "name": "sessionToken B generated",
+          "ok": true,
+          "details": "session_mljgtyta_3oe9r5qk"
+        },
+        {
+          "name": "widgetSessionOwner A",
+          "ok": true,
+          "details": "QFgNrj54BUSN1tsLIsDnFb83GQ13"
+        }
+      ]
+    },
+    {
+      "name": "billingFlows",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "getStripePublishableKey returns key",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "createTrialSubscriptionTest",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "cancel trial subscription (test)",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "createSetupIntentTest",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "addPaymentMethodTest",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "setDefaultPaymentMethodTest",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "createSubscriptionTest",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "updateSubscriptionTest",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "getPaymentMethodsTest",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "stripeWebhookTestHttp (invoice.payment_succeeded)",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "invoice doc created via webhook",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "cancelSubscriptionTest",
+          "ok": true,
+          "details": "ok"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  }
+}

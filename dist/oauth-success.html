@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connecting Integration...</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background-color: #f9fafb;
+        }
+        
+        .container {
+            text-align: center;
+            padding: 2rem;
+        }
+        
+        h1 {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+            color: #111827;
+        }
+        
+        p {
+            color: #6b7280;
+            font-size: 0.875rem;
+        }
+        
+        .spinner {
+            display: inline-block;
+            width: 24px;
+            height: 24px;
+            border: 3px solid #e5e7eb;
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+            margin-bottom: 1rem;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="spinner"></div>
+        <h1 id="title">Connecting...</h1>
+        <p>You can close this window.</p>
+    </div>
+
+    <script>
+        // Get URL parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        const type = urlParams.get('type'); // 'slack', 'hubspot', 'microsoft', or undefined (google)
+        const error = urlParams.get('error');
+
+        // Update title based on type
+        const titleEl = document.getElementById('title');
+        if (type === 'slack') {
+            titleEl.textContent = 'Connecting Slack...';
+        } else if (type === 'hubspot') {
+            titleEl.textContent = 'Connecting HubSpot...';
+        } else if (type === 'microsoft') {
+            titleEl.textContent = 'Connecting Microsoft...';
+        } else {
+            titleEl.textContent = 'Connecting Google Calendar...';
+        }
+
+        console.log('OAuth Success - Type:', type);
+        console.log('OAuth Success - Error:', error);
+
+        // Send message to parent window
+        if (window.opener) {
+            let message = {};
+
+            if (type === 'slack') {
+                const connectionId = urlParams.get('connection_id');
+                console.log('Slack connection:', connectionId ? 'present' : 'missing');
+
+                message = {
+                    type: 'slack-oauth',
+                    connection_id: connectionId,
+                    error: error
+                };
+            } else if (type === 'hubspot') {
+                const connectionId = urlParams.get('connection_id');
+                console.log('HubSpot connection:', connectionId ? 'present' : 'missing');
+
+                message = {
+                    type: 'hubspot-oauth',
+                    connection_id: connectionId,
+                    error: error
+                };
+            } else if (type === 'microsoft') {
+                const connectionId = urlParams.get('connection_id');
+                console.log('Microsoft connection:', connectionId ? 'present' : 'missing');
+
+                message = {
+                    type: 'microsoft-oauth',
+                    connection_id: connectionId,
+                    error: error
+                };
+            } else {
+                // Google Calendar OAuth
+                const connectionId = urlParams.get('connection_id');
+                console.log('Google connection:', connectionId ? 'present' : 'missing');
+
+                message = {
+                    type: 'google-oauth',
+                    connection_id: connectionId,
+                    error: error
+                };
+            }
+
+            // Send to all possible origins
+            try {
+                window.opener.postMessage(message, '*');
+                console.log('Message sent to opener:', message);
+            } catch (e) {
+                console.error('Failed to send message:', e);
+            }
+            
+            // Close the window after a short delay
+            setTimeout(() => {
+                window.close();
+            }, 1000);
+        } else {
+            console.error('No window.opener found');
+        }
+    </script>
+</body>
+</html>

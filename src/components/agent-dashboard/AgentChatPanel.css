@@ -1,0 +1,534 @@
+/* Custom styles for AgentChatPanel component */
+
+.agent-chat-panel {
+  background: var(--agent-panel-bg);
+  border: none;
+  border-radius: var(--panel-radius);
+  overflow: hidden;
+}
+
+.agent-chat-panel .chat-header {
+  padding: 0 16px !important;
+  min-height: 64px;
+}
+
+.chat-messages {
+  padding: 28px 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.agent-chat-panel .chat-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.agent-chat-panel .chat-subtitle {
+  font-size: 12px;
+}
+
+.chat-header-actions {
+  gap: 12px !important;
+}
+
+.chat-header-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.chat-header-main {
+  width: 100%;
+}
+
+.chat-status-pill {
+  height: 30px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  background: var(--muted) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--foreground) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.chat-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.chat-status-dot.open {
+  background: var(--primary);
+}
+
+.chat-status-dot.waiting_customer {
+  background: var(--chart-3);
+}
+
+.chat-status-dot.waiting_internal {
+  background: var(--accent-green);
+}
+
+.chat-status-dot.closed {
+  background: var(--muted-foreground);
+}
+
+.chat-header-reminder {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0 2px;
+}
+
+.chat-header-reminder-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chat-reminder-input {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+}
+
+.chat-reminder-clear {
+  color: var(--muted-foreground) !important;
+}
+
+.chat-reminder-cancel {
+  color: var(--muted-foreground) !important;
+}
+
+.chat-header-avatar-wrap {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-header-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--foreground);
+}
+
+.chat-header-avatar-icon {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.chat-header-avatar-icon * {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+
+.chat-header-online-dot {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--accent-green);
+  box-shadow: 0 0 0 2px var(--background), 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.chat-icon-btn {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 16px !important;
+}
+
+.chat-icon-circle {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 999px !important;
+  background: var(--muted) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--muted-foreground) !important;
+}
+
+.chat-icon-circle:hover {
+  background: rgba(59, 130, 246, 0.12) !important;
+  color: var(--foreground) !important;
+}
+
+.chat-action-btn {
+  height: 34px !important;
+  padding: 0 14px !important;
+  border-radius: 17px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  background: var(--muted) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--foreground) !important;
+}
+
+.chat-primary-btn {
+  height: 38px !important;
+  padding: 0 16px !important;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.chat-primary-btn:hover {
+  filter: brightness(1.05) !important;
+  color: var(--primary-foreground) !important;
+}
+
+.chat-primary-btn:disabled {
+  opacity: 0.7 !important;
+}
+
+
+.agent-chat-bubble {
+  padding: 14px 18px !important;
+  border-radius: 18px !important;
+  box-shadow: none !important;
+}
+
+.agent-message-sources {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+}
+
+.agent-message-sources-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  margin-bottom: 6px;
+}
+
+.agent-message-sources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-message-source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-message-source-link {
+  color: var(--primary);
+  font-size: 12px;
+  text-decoration: none;
+  line-height: 1.3;
+}
+
+.agent-message-source-link:hover {
+  text-decoration: underline;
+}
+
+.agent-message-source-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px;
+  color: var(--muted-foreground);
+}
+
+.agent-message-source-copy:hover {
+  border-color: rgba(59, 130, 246, 0.35);
+  color: var(--foreground);
+}
+
+.composer-card {
+  min-height: 144px;
+  border-radius: 18px !important;
+}
+
+.composer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground);
+}
+
+.composer-footer {
+  padding: 8px 10px;
+}
+
+.composer-reply {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-footer {
+  border-top: 1px solid var(--border);
+}
+
+.premium-input-container {
+  position: relative;
+  border: 1px solid var(--border); /* Softened border color */
+  border-radius: 12px; /* Slightly more rounded for modern feel */
+  outline: none !important;
+  box-shadow: none !important;
+  transition: all 0.3s ease-in-out;
+  overflow: hidden; /* Ensure the toolbar stays within the container */
+  display: flex;
+  flex-direction: column;
+  background-color: var(--card); /* Consistent background */
+  min-height: 120px; /* Increased minimum height for more space */
+}
+
+.premium-input-container:focus-within {
+  border: 1px solid rgba(59, 130, 246, 0.35); /* Slightly more visible on focus */
+  outline: none !important; /* Ensure no additional outline */
+  box-shadow:
+    0 0 0 1px rgba(59, 130, 246, 0.2),
+    0 0 20px rgba(15, 23, 42, 0.15) !important; /* Soft, subtle glow effect */
+}
+
+.premium-input-container.internal-note {
+  background-color: rgba(246, 195, 86, 0.14) !important; /* Single source of truth for background */
+  border: 1px solid rgba(246, 195, 86, 0.35) !important; /* Amber border */
+}
+
+.premium-input-container.internal-note:focus-within {
+  border: 1px solid rgba(246, 195, 86, 0.45) !important;
+  box-shadow:
+    0 0 0 1px rgba(246, 195, 86, 0.2),
+    0 0 20px rgba(246, 195, 86, 0.1) !important;
+}
+
+/* RESET: Remove all backgrounds, borders, shadows from child elements */
+.premium-input-container.internal-note *,
+.premium-input-container.internal-note .tiptap-toolbar,
+.premium-input-container.internal-note .tiptap,
+.premium-input-container.internal-note .chat-mode,
+.premium-input-container.internal-note .compact-chat-editor > div:last-child {
+  background-color: transparent !important;
+  background: none !important;
+  border: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  box-shadow: none !important;
+  -webkit-box-shadow: none !important;
+}
+
+/* APPLY: Consistent amber background to all structural elements */
+.premium-input-container.internal-note .tiptap-toolbar,
+.premium-input-container.internal-note .tiptap,
+.premium-input-container.internal-note .chat-mode,
+.premium-input-container.internal-note .compact-chat-editor > div:last-child {
+  background-color: rgba(246, 195, 86, 0.14) !important;
+}
+
+/* OVERRIDE TipTapEditor's conflicting internal note styling with maximum specificity */
+.premium-input-container.internal-note .internal-note .tiptap,
+.premium-input-container.internal-note div.internal-note .tiptap,
+.premium-input-container.internal-note .tiptap {
+  background-color: rgba(246, 195, 86, 0.14) !important;
+}
+
+/* CRITICAL FIX: Remove the toolbar border and fix min-height issues */
+.chat-mode.internal-note > .border-b.border-border,
+.chat-mode.internal-note > div.border-b.border-border,
+.chat-mode > .border-b.border-border,
+.chat-mode > div.border-b.border-border {
+  border-bottom: none !important;
+  border-bottom-width: 0 !important;
+}
+
+/* Fix height consistency without causing toolbar visibility issues */
+.chat-mode,
+.chat-mode.internal-note {
+  min-height: 40px !important; /* Minimal height to prevent collapse */
+}
+
+.chat-mode .editor-content-chat,
+.chat-mode.internal-note .editor-content-chat {
+  min-height: 20px !important; /* Flexible content area */
+}
+
+.chat-mode .ProseMirror,
+.chat-mode.internal-note .ProseMirror {
+  min-height: 40px !important; /* Maintain editor usability */
+}
+
+/* Remove the toolbar background in internal notes to blend with editor */
+.premium-input-container.internal-note .chat-mode > div:first-child {
+  background-color: rgba(246, 195, 86, 0.14) !important;
+  border-bottom: none !important;
+}
+
+/* Make toolbar blend in normal mode too */
+.premium-input-container.normal-note .chat-mode > div:first-child {
+  background-color: var(--card) !important;
+}
+
+.premium-input-container.normal-note {
+  background-color: var(--card);
+}
+
+/* Ensure the TipTap editor fits properly within the container */
+.premium-input-container .tiptap-wrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+/* Ensure the toolbar stays at the top */
+.premium-input-container .tiptap-toolbar {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Remove toolbar border in internal notes */
+.premium-input-container.internal-note .tiptap-toolbar {
+  border-bottom: none !important;
+}
+
+/* Ensure the editor content area fills the remaining space */
+.premium-input-container .tiptap-content {
+  flex-grow: 1;
+  min-height: 0px;
+  overflow-y: auto;
+}
+
+/* Compact chat editor styles */
+.compact-chat-editor {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%; /* Changed from fixed 870px to 100% */
+  margin: 0 auto; /* Center the editor when it's not at full width */
+  transition: width 0.3s ease, max-width 0.3s ease; /* Smooth transition when expanding */
+}
+
+.compact-chat-editor .tiptap {
+  min-height: 40px !important;
+}
+
+.compact-chat-editor .ProseMirror {
+  padding-top: 0.25rem !important;
+  padding-bottom: 0.25rem !important;
+  min-height: 40px !important;
+}
+
+.iconButton:hover {
+  color: var(--foreground) !important;
+}
+
+.iconButton.filled svg {
+  fill: currentColor; /* Fill the SVG icon with the current text color */
+}
+
+/* System message styling - reduce prominence */
+.system-message {
+  font-size: 11px !important; /* Smaller font size */
+  opacity: 0.7; /* Reduce opacity */
+  padding: 2px 8px !important; /* Smaller padding */
+  text-align: center; /* Center align */
+  margin: 4px 0 !important; /* Reduce margins */
+  background-color: var(--muted) !important; /* Subtle background */
+}
+
+.automation-events {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.automation-message {
+  letter-spacing: 0.01em;
+}
+
+.automation-time {
+  margin-left: 6px;
+  opacity: 0.6;
+}
+
+/* Send button improvements for better affordance */
+.send-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px !important;
+  border-radius: 999px !important;
+  background-color: var(--muted) !important;
+  transition: all 0.2s ease !important;
+}
+
+.send-button:hover:not(:disabled) {
+  background-color: rgba(59, 130, 246, 0.12) !important;
+  transform: none;
+}
+
+.send-button.filled {
+  background-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+}
+
+.send-button.filled:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.send-button.internal-filled {
+  background-color: #F6C356 !important;
+  color: var(--primary-foreground) !important;
+}
+
+.send-button.internal-filled:hover:not(:disabled) {
+  background-color: #E9B94B !important;
+}
+
+.send-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}

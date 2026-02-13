@@ -1,0 +1,131 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "database": {
+    "rules": "database.rules.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "hosting": [
+    {
+      "target": "platform",
+      "public": "dist",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "cleanUrls": true,
+      "rewrites": [
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ]
+    },
+    {
+      "target": "landing",
+      "public": "landing-dist",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "cleanUrls": true,
+      "rewrites": [
+        {
+          "source": "/((?!api/|\\.js$|\\.css$|\\.png$|\\.jpg$|\\.jpeg$|\\.gif$|\\.svg$|\\.ico$|\\.json$|\\.txt$|\\.xml$|\\.pdf$|\\.csv$|\\.woff$|\\.woff2$|\\.ttf$|\\.eot$).)*",
+          "destination": "/index.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "/dist/widget.min.js",
+          "headers": [
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://us-central1-adealo-ce238.cloudfunctions.net https://adealo-ce238-default-rtdb.firebaseio.com; img-src 'self' https://via.placeholder.com https://images.unsplash.com data:; frame-src 'self' https://calendly.com;"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "1; mode=block"
+            }
+          ]
+        }
+      ],
+      "pages": {
+        "404": "/404.html"
+      }
+    },
+    {
+      "target": "helpdesk",
+      "public": "help-dist",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "cleanUrls": true,
+      "rewrites": [
+        {
+          "source": "**",
+          "destination": "/help-index.html"
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs24"
+    }
+  ],
+  "emulators": {
+    "auth": {
+      "port": 9093,
+      "host": "127.0.0.1"
+    },
+    "firestore": {
+      "port": 8085,
+      "host": "127.0.0.1"
+    },
+    "functions": {
+      "port": 5009,
+      "host": "127.0.0.1"
+    },
+    "storage": {
+      "port": 9193,
+      "host": "127.0.0.1"
+    },
+    "ui": {
+      "enabled": true,
+      "port": 4005,
+      "host": "127.0.0.1"
+    },
+    "hosting": {
+      "port": 5010,
+      "host": "127.0.0.1"
+    },
+    "hub": {
+      "port": 4404,
+      "host": "127.0.0.1"
+    },
+    "logging": {
+      "port": 4504,
+      "host": "127.0.0.1"
+    },
+    "singleProjectMode": true
+  }
+}
