@@ -1,17 +1,19 @@
 import crypto from 'node:crypto';
 import { getAdminServices } from '../utils/firebaseAdmin.mjs';
 import { httpRequest } from '../utils/http.mjs';
+import { getAppCheckToken } from '../utils/appCheck.mjs';
 
 const normalizeEmail = (value = '') => value.trim().toLowerCase();
 const hashEmail = (email) => crypto.createHash('sha256').update(email).digest('hex');
 
-const callCallable = async ({ baseUrl, fnName, idToken, data }) => {
+const callCallable = async ({ baseUrl, fnName, idToken, data, headers = {} }) => {
   const res = await httpRequest({
     method: 'POST',
     url: `${baseUrl}/${fnName}`,
     json: true,
     headers: {
-      Authorization: `Bearer ${idToken}`
+      Authorization: `Bearer ${idToken}`,
+      ...headers
     },
     body: { data }
   });
@@ -30,6 +32,15 @@ export const run = async (context) => {
   const checks = [];
   const baseUrl = context.env.baseUrl.replace(/\/$/, '');
   const { firestore, rtdb } = getAdminServices();
+  let appCheckHeaders = {};
+  try {
+    const appCheckToken = await getAppCheckToken();
+    if (appCheckToken) {
+      appCheckHeaders = { 'x-firebase-appcheck': appCheckToken };
+    }
+  } catch {
+    appCheckHeaders = {};
+  }
   const teamId = context.teams.a;
   const widgetId = context.sessions.widgetA.widgetId;
   const sessionId = context.sessions.widgetA.sessionId;
@@ -76,6 +87,7 @@ export const run = async (context) => {
     baseUrl,
     fnName: 'exportConversation',
     idToken: context.sessions.aAdmin.idToken,
+    headers: appCheckHeaders,
     data: { teamId, widgetId, sessionId }
   });
   const exportOk = exportRes.status >= 200 && exportRes.status < 300;
@@ -91,6 +103,7 @@ export const run = async (context) => {
     baseUrl,
     fnName: 'exportConversation',
     idToken: context.sessions.bAdmin.idToken,
+    headers: appCheckHeaders,
     data: { teamId, widgetId, sessionId }
   });
   const exportDenied = exportDeniedRes.status === 403 || exportDeniedRes.status === 401;
@@ -106,6 +119,7 @@ export const run = async (context) => {
     baseUrl,
     fnName: 'deleteUserData',
     idToken: context.sessions.aAdmin.idToken,
+    headers: appCheckHeaders,
     data: { teamId, email: emailNorm }
   });
   const deleteOk = deleteRes.status >= 200 && deleteRes.status < 300;

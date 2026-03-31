@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { AlertTriangle } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -35,6 +34,7 @@ export function AIUsageLimits({ teamId }: { teamId: string | null }) {
   const [usage, setUsage] = useState<{ aiRequests?: number; aiTokens?: number }>({});
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [lastSavedSnapshot, setLastSavedSnapshot] = useState<string | null>(null);
 
   useEffect(() => {
     if (!teamId) return;
@@ -47,12 +47,14 @@ export function AIUsageLimits({ teamId }: { teamId: string | null }) {
         const teamData = teamSnap.exists() ? teamSnap.data() || {} : {};
         const existing = (teamData.aiUsageLimits || {}) as AiUsageLimits;
         if (active) {
-          setLimits({
+          const nextLimits = {
             enabled: existing.enabled ?? false,
             dailyRequestLimit: existing.dailyRequestLimit ?? 1000,
             dailyTokenLimit: existing.dailyTokenLimit ?? 0,
             action: (existing.action as "handoff" | "message") || "handoff",
-          });
+          };
+          setLimits(nextLimits);
+          setLastSavedSnapshot(JSON.stringify(nextLimits));
         }
 
         const usageSnap = await getDoc(doc(db, "teamUsageDaily", `${teamId}_${getDateKey()}`));
@@ -65,7 +67,7 @@ export function AIUsageLimits({ teamId }: { teamId: string | null }) {
         } else if (active) {
           setUsage({ aiRequests: 0, aiTokens: 0 });
         }
-      } catch (err: any) {
+      } catch {
         if (active) {
           setError("Unable to load AI usage limits.");
         }
@@ -94,26 +96,38 @@ export function AIUsageLimits({ teamId }: { teamId: string | null }) {
     };
   }, [limits.dailyRequestLimit, limits.dailyTokenLimit, usage]);
 
-  const handleSave = async () => {
-    if (!teamId) return;
-    setSaving(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      const payload: AiUsageLimits = {
-        enabled: Boolean(limits.enabled),
-        dailyRequestLimit: Number(limits.dailyRequestLimit || 0),
-        dailyTokenLimit: Number(limits.dailyTokenLimit || 0),
-        action: limits.action || "handoff",
-      };
-      await setDoc(doc(db, "teams", teamId), { aiUsageLimits: payload }, { merge: true });
-      setSuccess("AI usage limits updated.");
-    } catch (err: any) {
-      setError("Failed to save AI usage limits.");
-    } finally {
-      setSaving(false);
-    }
-  };
+  const normalizedLimits = useMemo<AiUsageLimits>(
+    () => ({
+      enabled: Boolean(limits.enabled),
+      dailyRequestLimit: Number(limits.dailyRequestLimit || 0),
+      dailyTokenLimit: Number(limits.dailyTokenLimit || 0),
+      action: limits.action || "handoff",
+    }),
+    [limits]
+  );
+
+  useEffect(() => {
+    if (!teamId || loading || saving) return;
+    const snapshot = JSON.stringify(normalizedLimits);
+    if (lastSavedSnapshot === null || snapshot === lastSavedSnapshot) return;
+
+    const timeoutId = window.setTimeout(async () => {
+      setSaving(true);
+      setError(null);
+      setSuccess(null);
+      try {
+        await setDoc(doc(db, "teams", teamId), { aiUsageLimits: normalizedLimits }, { merge: true });
+        setLastSavedSnapshot(snapshot);
+        setSuccess("AI usage limits updated.");
+      } catch {
+        setError("Failed to save AI usage limits.");
+      } finally {
+        setSaving(false);
+      }
+    }, 400);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [teamId, loading, saving, normalizedLimits, lastSavedSnapshot]);
 
   if (!teamId) {
     return <div className="text-sm text-slate-400">Select a workspace to configure AI usage limits.</div>;
@@ -197,10 +211,7 @@ export function AIUsageLimits({ teamId }: { teamId: string | null }) {
 
       {error && <div className="text-xs text-red-400">{error}</div>}
       {success && <div className="text-xs text-emerald-300">{success}</div>}
-
-      <Button onClick={handleSave} disabled={saving}>
-        {saving ? "Saving…" : "Save limits"}
-      </Button>
+      {saving && <div className="text-xs text-slate-400">Saving…</div>}
     </div>
   );
 }

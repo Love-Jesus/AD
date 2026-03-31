@@ -20,7 +20,7 @@ interface FormData {
   password: string;
   jobRole: string;
   signedUpWithGoogle: boolean;
-  trialType: 'team_support' | 'assist_automate';
+  trialType: 'core' | 'autonomous';
 }
 
 const SignUpPage: React.FC = () => {
@@ -34,7 +34,7 @@ const SignUpPage: React.FC = () => {
     password: '',
     jobRole: '',
     signedUpWithGoogle: false,
-    trialType: 'team_support',
+    trialType: 'core',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -63,7 +63,7 @@ const SignUpPage: React.FC = () => {
   };
 
   useEffect(() => {
-    const state = location.state as { trialPlan?: 'team_support' | 'assist_automate' } | null;
+    const state = location.state as { trialPlan?: 'core' | 'autonomous' } | null;
     if (state?.trialPlan) {
       setFormData(prev => ({ ...prev, trialType: state.trialPlan! }));
     }
@@ -201,12 +201,21 @@ const SignUpPage: React.FC = () => {
           }
 
           if (!isInvitationFlow() || !shouldSkipEmailVerification()) {
-            await sendEmailVerification(userCredential.user);
-            toast({
-              title: "Account Created!",
-              description: "Check your email to verify your account.",
-              duration: 5000,
-            });
+            try {
+              await sendEmailVerification(userCredential.user);
+              toast({
+                title: "Account Created!",
+                description: "Check your email to verify your account.",
+                duration: 5000,
+              });
+            } catch (verificationError) {
+              console.error("Failed to send verification email:", verificationError);
+              toast({
+                title: "Account created, email verification needs attention",
+                description: "We could not send a verification email. Open login and resend verification.",
+                duration: 7000,
+              });
+            }
           } else {
             toast({
               title: "Account Created!",
@@ -473,20 +482,20 @@ const SignUpPage: React.FC = () => {
                 <div className="grid gap-3">
                   <Label>Choose your plan focus</Label>
                   <div
-                    className={`trial-option ${formData.trialType === 'team_support' ? 'selected' : ''}`}
-                    onClick={() => setFormData({ ...formData, trialType: 'team_support' })}
+                    className={`trial-option ${formData.trialType === 'core' ? 'selected' : ''}`}
+                    onClick={() => setFormData({ ...formData, trialType: 'core' })}
                   >
                     <label>
-                      <span className="font-semibold">Team Support</span>
-                      <span className="text-sm">Human-first support with everything you need to go live.</span>
+                      <span className="font-semibold">Core</span>
+                      <span className="text-sm">Base workspace with everything you need to go live.</span>
                     </label>
                   </div>
                   <div
-                    className={`trial-option ${formData.trialType === 'assist_automate' ? 'selected' : ''}`}
-                    onClick={() => setFormData({ ...formData, trialType: 'assist_automate' })}
+                    className={`trial-option ${formData.trialType === 'autonomous' ? 'selected' : ''}`}
+                    onClick={() => setFormData({ ...formData, trialType: 'autonomous' })}
                   >
                     <label>
-                      <span className="font-semibold">Assist + Automate</span>
+                      <span className="font-semibold">Autonomous</span>
                       <span className="text-sm">AI-first coverage with human handoff controls.</span>
                     </label>
                   </div>

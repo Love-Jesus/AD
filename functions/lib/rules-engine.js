@@ -13,6 +13,8 @@ const database_1 = require("firebase-admin/database");
 const node_fetch_1 = __importDefault(require("node-fetch"));
 const logger_1 = require("./utils/logger");
 const ops_events_1 = require("./ops-events");
+const lifecycle_transitions_1 = require("./lifecycle-transitions");
+const lifecycle_contract_1 = require("./lifecycle-contract");
 try {
     (0, app_1.initializeApp)();
 }
@@ -32,6 +34,26 @@ const DEFAULT_PRIORITY = 100;
 const AUTOMATION_TTL_MS = 60 * 1000;
 const AUTOMATION_ACTOR_ID = 'automation';
 const normalizeString = (value) => String(value || '').trim().toLowerCase();
+const normalizeRuleLifecycleStatus = (value) => {
+    const normalized = normalizeString(value);
+    if (!normalized)
+        return '';
+    if (normalized === 'open' || normalized === 'active' || normalized === 'new')
+        return 'open';
+    if (normalized === 'waiting_on_customer' || normalized === 'waiting_customer')
+        return 'waiting_on_customer';
+    if (normalized === 'waiting_on_team' ||
+        normalized === 'waiting_internal' ||
+        normalized === 'pending' ||
+        normalized === 'agent_requested' ||
+        normalized === 'in_queue' ||
+        normalized === 'assigned_pending') {
+        return 'waiting_on_team';
+    }
+    if (normalized === 'resolved' || normalized === 'closed' || normalized === 'ended')
+        return 'resolved';
+    return '';
+};
 const getSlackTokenForTeam = async (teamId, teamData) => {
     if (teamData?.slack_connection_id) {
         const connSnap = await db.collection('connections').doc(teamData.slack_connection_id).get();
@@ -226,15 +248,19 @@ const evaluateRuleCondition = async (condition, context) => {
         }
         case 'lifecycle_status_is': {
             const sessionData = await getSessionData();
-            const status = normalizeString(sessionData?.lifecycleStatus || conversation?.lifecycleStatus);
-            const expected = normalizeString(value);
-            return status.length > 0 && status === expected;
+            const canonicalStatus = sessionData
+                ? (0, lifecycle_contract_1.normalizeCanonicalSessionState)(sessionData).status
+                : normalizeRuleLifecycleStatus(conversation?.status || conversation?.lifecycleStatus);
+            const expected = normalizeRuleLifecycleStatus(value);
+            return canonicalStatus.length > 0 && expected.length > 0 && canonicalStatus === expected;
         }
         case 'status_is': {
             const sessionData = await getSessionData();
-            const status = normalizeString(sessionData?.status || conversation?.status);
-            const expected = normalizeString(value);
-            return status.length > 0 && status === expected;
+            const canonicalStatus = sessionData
+                ? (0, lifecycle_contract_1.normalizeCanonicalSessionState)(sessionData).status
+                : normalizeRuleLifecycleStatus(conversation?.status || conversation?.lifecycleStatus);
+            const expected = normalizeRuleLifecycleStatus(value);
+            return canonicalStatus.length > 0 && expected.length > 0 && canonicalStatus === expected;
         }
         default:
             logger.warn('Unknown rule condition type', { teamId, type });
@@ -248,6 +274,7 @@ const buildRuleActionPlan = async (context, ruleId, rule) => {
     const updatedFields = new Set();
     const noteMessages = [];
     const slackAlerts = [];
+    const transitions = [];
     if (!widgetId || !sessionId) {
         return {
             actions: (rule.actions || []).map((action) => ({
@@ -259,6 +286,7 @@ const buildRuleActionPlan = async (context, ruleId, rule) => {
             updatedFields,
             noteMessages,
             slackAlerts,
+            transitions,
             sessionData: null
         };
     }
@@ -278,24 +306,33 @@ const buildRuleActionPlan = async (context, ruleId, rule) => {
                     break;
                 }
                 const alreadyAssigned = sessionData?.assignedUserId === userId &&
-                    sessionData?.status === 'assigned_pending' &&
-                    sessionData?.assignmentPending === true;
+                    sessionData?.assignmentPending === true &&
+                    (sessionData?.ownerId === userId || sessionData?.agentId === userId || sessionData?.ownerType === 'agent');
                 if (alreadyAssigned) {
                     actions.push({ type: actionType, willRun: false, reason: 'already assigned' });
                     break;
                 }
-                updates[sessionPath('status')] = 'assigned_pending';
-                updates[sessionPath('assignedUserId')] = userId;
-                updates[sessionPath('assignedBy')] = AUTOMATION_ACTOR_ID;
-                updates[sessionPath('assignedByName')] = 'Automation';
-                updates[sessionPath('assignedByAI')] = true;
-                updates[sessionPath('assignmentReason')] =
-                    action.value?.reason || rule.name || 'Rule automation';
-                updates[sessionPath('assignmentPending')] = true;
-                updates[sessionPath('assignedAt')] = database_1.ServerValue.TIMESTAMP;
-                updates[sessionPath('lastAssignmentRequestId')] = `rule:${ruleId}:${eventId}`;
-                updatedFields.add('assignedUserId');
-                updatedFields.add('status');
+                const assignmentReason = action.value?.reason || rule.name || 'Rule automation';
+                transitions.push({
+                    action: 'assign_agent',
+                    actorType: 'system',
+                    actorId: AUTOMATION_ACTOR_ID,
+                    source: 'rules_engine.assign_user',
+                    reason: assignmentReason,
+                    idempotencyKey: `rule_assign:${teamId}:${widgetId}:${sessionId}:${ruleId}:${eventId}:${userId}`,
+                    payload: { assigneeUserId: userId },
+                    postUpdates: {
+                        [sessionPath('assignedUserId')]: userId,
+                        [sessionPath('assignedBy')]: AUTOMATION_ACTOR_ID,
+                        [sessionPath('assignedByName')]: 'Automation',
+                        [sessionPath('assignedByAI')]: true,
+                        [sessionPath('assignmentReason')]: assignmentReason,
+                        [sessionPath('assignmentPending')]: true,
+                        [sessionPath('assignedAt')]: database_1.ServerValue.TIMESTAMP,
+                        [sessionPath('lastAssignmentRequestId')]: `rule:${ruleId}:${eventId}`
+                    },
+                    postUpdatedFields: ['assignedUserId', 'assignmentPending']
+                });
                 actions.push({ type: actionType, willRun: true });
                 break;
             }
@@ -319,22 +356,51 @@ const buildRuleActionPlan = async (context, ruleId, rule) => {
                 break;
             }
             case 'set_lifecycle_status': {
-                const nextStatus = action.value?.status ||
+                const requestedStatus = action.value?.status ||
                     action.value?.lifecycleStatus ||
                     action.value ||
                     null;
-                if (!nextStatus) {
+                const canonicalTarget = normalizeRuleLifecycleStatus(requestedStatus);
+                if (!canonicalTarget) {
                     actions.push({ type: actionType, willRun: false, reason: 'missing status' });
                     break;
                 }
-                if (sessionData?.lifecycleStatus === nextStatus) {
+                const currentCanonical = (0, lifecycle_contract_1.normalizeCanonicalSessionState)(sessionData || {}).status;
+                if (currentCanonical === canonicalTarget) {
                     actions.push({ type: actionType, willRun: false, reason: 'already set' });
                     break;
                 }
-                updates[sessionPath('lifecycleStatus')] = nextStatus;
-                updates[sessionPath('statusChangedBy')] = AUTOMATION_ACTOR_ID;
-                updates[sessionPath('statusChangedAt')] = database_1.ServerValue.TIMESTAMP;
-                updatedFields.add('lifecycleStatus');
+                let transitionAction = null;
+                if (canonicalTarget === 'waiting_on_customer') {
+                    transitionAction = 'set_waiting_on_customer';
+                }
+                else if (canonicalTarget === 'waiting_on_team') {
+                    transitionAction = 'set_waiting_on_team';
+                }
+                else if (canonicalTarget === 'resolved') {
+                    transitionAction = 'resolve';
+                }
+                else if (canonicalTarget === 'open' && currentCanonical === 'resolved') {
+                    transitionAction = 'reopen';
+                }
+                if (!transitionAction) {
+                    actions.push({ type: actionType, willRun: false, reason: 'unsupported status transition' });
+                    break;
+                }
+                transitions.push({
+                    action: transitionAction,
+                    actorType: 'system',
+                    actorId: AUTOMATION_ACTOR_ID,
+                    source: 'rules_engine.set_lifecycle_status',
+                    reason: `rule_set_status:${canonicalTarget}`,
+                    idempotencyKey: `rule_status:${teamId}:${widgetId}:${sessionId}:${ruleId}:${eventId}:${canonicalTarget}`,
+                    payload: {},
+                    postUpdates: {
+                        [sessionPath('statusChangedBy')]: AUTOMATION_ACTOR_ID,
+                        [sessionPath('statusChangedAt')]: database_1.ServerValue.TIMESTAMP
+                    },
+                    postUpdatedFields: ['statusChangedBy', 'statusChangedAt']
+                });
                 actions.push({ type: actionType, willRun: true });
                 break;
             }
@@ -414,6 +480,7 @@ const buildRuleActionPlan = async (context, ruleId, rule) => {
         updatedFields,
         noteMessages,
         slackAlerts,
+        transitions,
         sessionData
     };
 };
@@ -568,8 +635,39 @@ exports.runConversationRules = (0, firestore_1.onDocumentCreated)('teams/{teamId
             return { updated: false };
         }
         const plan = await buildRuleActionPlan(ruleContext, ruleId, rule);
-        const { updates, updatedFields, noteMessages, slackAlerts, sessionData } = plan;
+        const { updates, updatedFields, noteMessages, slackAlerts, transitions, sessionData } = plan;
         const sessionPath = (suffix) => `widget_sessions/${widgetId}/${sessionId}/${suffix}`;
+        let transitionApplied = false;
+        for (const transition of transitions) {
+            const result = await (0, lifecycle_transitions_1.applySessionTransition)({
+                widgetId,
+                sessionId,
+                action: transition.action,
+                actorType: transition.actorType,
+                actorId: transition.actorId,
+                source: transition.source,
+                reason: transition.reason,
+                idempotencyKey: transition.idempotencyKey,
+                payload: transition.payload
+            });
+            if (result.requestStatus === 'rejected') {
+                logger.warn('Rules engine transition rejected', {
+                    teamId,
+                    widgetId,
+                    sessionId,
+                    ruleId,
+                    action: transition.action,
+                    errorCode: result.errorCode,
+                    errorMessage: result.errorMessage
+                });
+                continue;
+            }
+            transitionApplied = true;
+            Object.assign(updates, transition.postUpdates);
+            for (const field of transition.postUpdatedFields) {
+                updatedFields.add(field);
+            }
+        }
         if (Object.keys(updates).length > 0 || noteMessages.length > 0) {
             updates[sessionPath('automation')] = {
                 runId: `${eventId}:${ruleId}`,
@@ -660,7 +758,9 @@ exports.runConversationRules = (0, firestore_1.onDocumentCreated)('teams/{teamId
                 });
             }
         }
-        return { updated: Object.keys(updates).length > 0 || slackAlerts.length > 0 };
+        return {
+            updated: Object.keys(updates).length > 0 || slackAlerts.length > 0 || transitionApplied
+        };
     };
     for (const rule of rules) {
         const ruleId = rule.id;

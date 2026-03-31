@@ -1,5 +1,7 @@
+import { normalizePlanId } from '@/lib/plan-normalization';
+
 // Subscription plan types
-export type PlanId = 'team_support' | 'assist_automate';
+export type PlanId = 'core' | 'autonomous' | 'agency';
 
 // Subscription status types
 export type SubscriptionStatus = 
@@ -80,9 +82,9 @@ export interface Plan {
 // Predefined plans with your actual Stripe pricing - Workspace model
 export const PLANS: Plan[] = [
   {
-    id: 'team_support',
-    name: 'Team Support',
-    description: 'Human-led support with modern collaboration.',
+    id: 'core',
+    name: 'Core',
+    description: 'Base workspace plan with manual support workflows. No autonomous AI resolutions included.',
     priceMonthly: 49,
     priceYearly: 468,
     priceIdMonthly: 'price_1SwmW4EBIUk1LmiVIlQPRYRd',
@@ -104,17 +106,17 @@ export const PLANS: Plan[] = [
     gradient: 'from-slate-800 to-slate-900'
   },
   {
-    id: 'assist_automate',
-    name: 'Assist + Automate',
-    description: 'Human-led support, powered by AI automation.',
+    id: 'autonomous',
+    name: 'Autonomous',
+    description: 'Runs itself with autonomous AI resolutions built in.',
     priceMonthly: 79,
     priceYearly: 756,
     priceIdMonthly: 'price_1SwmZoEBIUk1LmiVgqj30UTb',
     priceIdYearly: 'price_1SwmZoEBIUk1LmiVzghekL5I',
     features: [
-      { name: 'Everything in Team Support', included: true },
-      { name: 'AI Agent + proactive automation', included: true },
-      { name: 'AI-resolved conversations (1,000 / month)', included: true },
+      { name: 'Everything in Core', included: true },
+      { name: 'Autonomous AI resolutions', included: true },
+      { name: '500 AI resolutions included each billing period', included: true },
       { name: 'Customizable AI persona & tone', included: true },
       { name: 'Knowledge Builder (train AI on your content)', included: true },
       { name: 'Skill-based routing', included: true },
@@ -122,8 +124,8 @@ export const PLANS: Plan[] = [
       { name: 'Voice AI (customers can switch from chat to voice)', included: true },
       { name: 'Copilot (included, capped)', included: true },
       { name: 'AI-drafted replies, summaries, tone suggestions', included: true },
-      { name: '€15 per additional 500 AI resolutions', included: true },
-      { name: 'Usage resets monthly (no rollover)', included: true }
+      { name: '€0.49 per additional AI resolution after 500', included: true },
+      { name: 'Usage tracked by Stripe billing period', included: true }
     ],
     popular: true,
     color: '#0f766e',
@@ -131,9 +133,27 @@ export const PLANS: Plan[] = [
   }
 ];
 
+const AGENCY_FALLBACK_PLAN: Plan = {
+  id: 'agency',
+  name: 'Agency',
+  description: 'Agency plan with autonomous AI resolutions included.',
+  priceMonthly: 0,
+  priceYearly: 0,
+  priceIdMonthly: '',
+  priceIdYearly: '',
+  features: [
+    { name: 'Everything in Autonomous', included: true },
+    { name: '500 AI resolutions included each billing period', included: true },
+    { name: '€0.49 per additional AI resolution after 500', included: true }
+  ]
+};
+
 // Get plan by ID
-export function getPlanById(planId: PlanId): Plan | undefined {
-  return PLANS.find(plan => plan.id === planId);
+export function getPlanById(planId?: string | null): Plan | undefined {
+  const normalized = normalizePlanId(planId);
+  if (!normalized) return undefined;
+  if (normalized === 'agency') return AGENCY_FALLBACK_PLAN;
+  return PLANS.find(plan => plan.id === normalized);
 }
 
 // Get plan by Stripe price ID (monthly or yearly)
@@ -145,7 +165,8 @@ export function getPlanByPriceId(priceId: string): Plan | undefined {
 export function getPriceId(planId: PlanId, isYearly: boolean = false): string | undefined {
   const plan = getPlanById(planId);
   if (!plan) return undefined;
-  return isYearly ? plan.priceIdYearly : plan.priceIdMonthly;
+  const priceId = isYearly ? plan.priceIdYearly : plan.priceIdMonthly;
+  return priceId || undefined;
 }
 
 // Helper function to calculate total price for workspace billing

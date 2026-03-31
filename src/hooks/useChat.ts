@@ -1,11 +1,10 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   AgentSession,
   AgentMessage,
   getAgentSessions,
   getAgentSessionMessages,
   sendAgentMessage,
-  markMessagesAsRead,
   listenToSessionMessages,
   listenToSessionStatus
 } from '@/services/agentHandover';
@@ -34,6 +33,7 @@ export interface ChatMessage {
 
 export interface ChatConversation {
   id: string;
+  widgetId?: string;
   title?: string;
   participants: ChatParticipant[];
   messages: ChatMessage[];
@@ -50,11 +50,16 @@ export const useChat = () => {
   const [selectedConversation, setSelectedConversation] = useState<ChatConversation | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<Record<string, AgentMessage[]>>({});
-  const [messageListeners, setMessageListeners] = useState<Record<string, () => void>>({});
-  const [statusListeners, setStatusListeners] = useState<Record<string, () => void>>({});
+  const messageListenersRef = useRef<Record<string, () => void>>({});
+  const statusListenersRef = useRef<Record<string, () => void>>({});
   
   // Helper function to convert AgentSession to ChatConversation
   const convertSessionToConversation = useCallback((session: AgentSession, sessionMessages: AgentMessage[] = []): ChatConversation => {
+    const visitor = session?.visitor || {};
+    const visitorName = (typeof visitor.name === 'string' && visitor.name.trim()) ? visitor.name.trim() : 'Visitor';
+    const visitorEmail = typeof visitor.email === 'string' ? visitor.email : undefined;
+    const visitorId = (typeof session.visitorUid === 'string' && session.visitorUid.trim()) ? session.visitorUid : 'visitor';
+
     // Extract the last message if available
     const lastMsg = sessionMessages.length > 0 ? sessionMessages[sessionMessages.length - 1] : null;
     
@@ -64,7 +69,7 @@ export const useChat = () => {
     // Convert messages to ChatMessage format
     const chatMessages: ChatMessage[] = sessionMessages.map(msg => ({
       id: msg.id,
-      senderId: msg.isUser ? session.visitorUid : (msg.sender === 'bot' ? 'system' : session.agentId || 'agent'),
+      senderId: msg.isUser ? visitorId : (msg.sender === 'bot' ? 'system' : session.agentId || 'agent'),
       content: msg.text,
       timestamp: msg.timestamp,
       attachments: msg.fileUrl ? [{
@@ -80,9 +85,9 @@ export const useChat = () => {
     const participants: ChatParticipant[] = [
       // Visitor
       {
-        id: session.visitorUid,
-        name: session.visitor.name || 'Visitor',
-        email: session.visitor.email
+        id: visitorId,
+        name: visitorName,
+        email: visitorEmail
       }
     ];
     
@@ -98,12 +103,13 @@ export const useChat = () => {
     
     return {
       id: session.id,
-      title: session.visitor.name || `Visitor (${session.visitor.email || 'Anonymous'})`,
+      widgetId: session.widgetId,
+      title: visitorName || `Visitor (${visitorEmail || 'Anonymous'})`,
       participants,
       messages: chatMessages,
       lastMessage: lastMsg ? {
         id: lastMsg.id,
-        senderId: lastMsg.isUser ? session.visitorUid : (lastMsg.sender === 'bot' ? 'system' : session.agentId || 'agent'),
+        senderId: lastMsg.isUser ? visitorId : (lastMsg.sender === 'bot' ? 'system' : session.agentId || 'agent'),
         content: lastMsg.text,
         timestamp: lastMsg.timestamp
       } : undefined,
@@ -118,17 +124,18 @@ export const useChat = () => {
     try {
       setIsLoading(true);
       const sessions = await getAgentSessions('all');
+      const validSessions = sessions.filter(session => !!session.widgetId && !!session.id);
       
       // Clean up existing listeners
-      Object.values(messageListeners).forEach(unsubscribe => unsubscribe());
-      Object.values(statusListeners).forEach(unsubscribe => unsubscribe());
+      Object.values(messageListenersRef.current).forEach(unsubscribe => unsubscribe());
+      Object.values(statusListenersRef.current).forEach(unsubscribe => unsubscribe());
       
       const newMessageListeners: Record<string, () => void> = {};
       const newStatusListeners: Record<string, () => void> = {};
       const newMessages: Record<string, AgentMessage[]> = {};
       
       // Set up listeners for each session
-      for (const session of sessions) {
+      for (const session of validSessions) {
         // Get initial messages
         const sessionMessages = await getAgentSessionMessages(session.widgetId, session.id);
         newMessages[session.id] = sessionMessages;
@@ -172,12 +179,12 @@ export const useChat = () => {
       }
       
       // Update state
-      setMessageListeners(newMessageListeners);
-      setStatusListeners(newStatusListeners);
+      messageListenersRef.current = newMessageListeners;
+      statusListenersRef.current = newStatusListeners;
       setMessages(newMessages);
       
       // Convert sessions to conversations
-      const chatConversations = sessions.map(session => 
+      const chatConversations = validSessions.map(session => 
         convertSessionToConversation(session, newMessages[session.id] || [])
       );
       
@@ -195,8 +202,8 @@ export const useChat = () => {
     
     // Clean up listeners on unmount
     return () => {
-      Object.values(messageListeners).forEach(unsubscribe => unsubscribe());
-      Object.values(statusListeners).forEach(unsubscribe => unsubscribe());
+      Object.values(messageListenersRef.current).forEach(unsubscribe => unsubscribe());
+      Object.values(statusListenersRef.current).forEach(unsubscribe => unsubscribe());
     };
   }, [loadConversations]);
   
@@ -211,9 +218,12 @@ export const useChat = () => {
     
     // Find the original session data
     const sessionId = conversation.id;
-    // Extract widget ID from session ID - format can be either widgetId_sessionId or just sessionId
-    const parts = sessionId.split('_');
-    const widgetId = parts.length > 1 ? parts[0] : sessionId.substring(0, 8); // Use first part or first 8 chars as fallback
+    const widgetId = conversation.widgetId;
+
+    if (!widgetId) {
+      console.warn('Cannot select conversation without widgetId', { sessionId });
+      return;
+    }
     
     // Load messages for this conversation if not already loaded
     if (!messages[sessionId] || messages[sessionId].length === 0) {
@@ -229,11 +239,8 @@ export const useChat = () => {
         });
     }
     
-    // Mark messages as read
+    // Update local unread state only (agent dashboard does not have write access to message read status in RTDB rules)
     if (conversation.unread) {
-      markMessagesAsRead(widgetId, sessionId).catch(console.error);
-      
-      // Update local state
       setConversations(prev => 
         prev.map(c => 
           c.id === conversation.id ? { ...c, unread: false } : c
@@ -259,7 +266,11 @@ export const useChat = () => {
       }
       
       const sessionId = selectedConversation.id;
-      const widgetId = sessionId.split('_')[1]; // Extract widget ID from session ID
+      const widgetId = selectedConversation.widgetId;
+      if (!widgetId) {
+        console.error('No widgetId available for selected conversation');
+        return false;
+      }
       
       // Send message
       await sendAgentMessage(widgetId, sessionId, content);

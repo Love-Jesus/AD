@@ -12,7 +12,6 @@ setGlobalOptions({
   secrets: [
     'WEB_API_KEY',
     'AUTH_DOMAIN',
-    'DATABASE_URL',
     'PROJECT_ID',
     'STORAGE_BUCKET',
     'MESSAGING_SENDER_ID',
@@ -27,8 +26,9 @@ setGlobalOptions({
     'STRIPE_SECRET_KEY',
     'STRIPE_WEBHOOK_SECRET',
     'STRIPE_PUBLISHABLE_KEY',
-    'STRIPE_PRICE_TEAM_SUPPORT',
-    'STRIPE_PRICE_ASSIST_AUTOMATE',
+    'STRIPE_PRICE_CORE',
+    'STRIPE_PRICE_AUTONOMOUS',
+    'STRIPE_PRICE_AI_RESOLUTION_METERED',
     'MICROSOFT_CLIENT_ID',
     'MICROSOFT_CLIENT_SECRET'
   ]
@@ -68,12 +68,14 @@ export {
   getMicrosoftAuthUrl,
   createMicrosoftAuthURL,
   testMicrosoftMailbox,
+  validateMicrosoftSenderAlias,
   getMicrosoftConversations,
   getMicrosoftConversationMessages,
   sendMicrosoftMailboxMessage,
   markMicrosoftMessageRead,
   deleteMicrosoftMessage
 } from "./microsoftGraph";
+export { updateTeamInboxConfiguration } from "./inbox-config";
 
 
 // --------------------
@@ -124,6 +126,12 @@ export {
 // Agent notification functions
 // --------------------
 export { notifyAgentsOnRequest, notifyAssignedAgentOnAssignedUserChange, notifyMentionsOnMessageCreate, assignChatSession, handleAgentAssignment, reopenChatSession, endChatSession } from './agent-notification';
+export { onAgentStatusChange, handleFallback, onChatSessionEnd } from './queue-manager';
+export {
+  consumeTransitionRequests,
+  recoverStaleTransitionRequests,
+  reconcileLifecycleCapacity
+} from './lifecycle-transitions';
 
 // --------------------
 // Session summary sync
@@ -146,7 +154,7 @@ export { submitLeadHttp, getLeadCaptureConfig } from './lead-capture';
 // --------------------
 // Team member auth mirror (Firestore -> RTDB)
 // --------------------
-export { mirrorTeamMemberCreated, mirrorTeamMemberUpdated, mirrorTeamMemberDeleted } from './team-auth-mirror';
+export { mirrorTeamMemberCreated, mirrorTeamMemberUpdated, mirrorTeamMemberDeleted, ensureTeamAuthMirror } from './team-auth-mirror';
 
 // --------------------
 // Help Center
@@ -171,6 +179,9 @@ export {
 // --------------------
 export { sendInvitationEmail, checkExpiredInvitations, getInvitationByTokenHttp } from './invitations';
 export { sendInstallEmail } from './widgets/install-email';
+export { verifyEmailDeliverability } from './emails/deliverability';
+export { resendWebhookHttp } from './emails/webhooks';
+export { opsGetMinimumSnapshot, opsGetTeamDrilldown, opsSetTeamAiMode } from './ops-minimum';
 
 // --------------------
 // Copilot AI functions
@@ -181,12 +192,12 @@ export { generateCopilotResponse, parseCopilotCommand, cleanupCopilotCache } fro
 // Knowledge base functions
 // --------------------
 export { runKnowledgeHealthCheck } from './knowledge-base';
-export { onKnowledgeBaseUploadCreated } from './knowledge-ingest';
+export { onKnowledgeBaseUploadCreated, onKnowledgeBaseUploadDeleted } from './knowledge-ingest';
 
 // --------------------
 // Privacy + Compliance
 // --------------------
-export { updatePrivacySettings, deleteUserData, exportConversation, cleanupRetentionData } from './privacy';
+export { updatePrivacySettings, deleteUserData, deleteOwnAccount, exportConversation, cleanupRetentionData } from './privacy';
 
 // --------------------
 // Stripe functions
@@ -208,4 +219,9 @@ export {
   downloadInvoice,
   createSetupIntent
 } from './services/stripe/additional-functions';
-export { stripeWebhookHttp } from './services/stripe/webhooks';
+export { stripeWebhookHttp, trialLifecycleEmailSweep } from './services/stripe/webhooks';
+export {
+  recordAiResolutionUsageFromTransitionAudit,
+  processAiResolutionUsageReporting,
+  sendAiUsageThresholdAlerts
+} from './ai-resolution-metering';

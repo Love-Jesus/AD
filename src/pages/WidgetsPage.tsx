@@ -57,6 +57,9 @@ export default function WidgetsPage() {
   const [isBillingAdmin, setIsBillingAdmin] = useState(false);
   const [trialGateOpen, setTrialGateOpen] = useState(false);
   const [pendingActivationWidget, setPendingActivationWidget] = useState<Widget | null>(null);
+  const isAgencyPlan =
+    (teamData?.planType === "agency" || teamData?.subscriptionTier === "enterprise") &&
+    (teamData?.subscriptionStatus === "active" || teamData?.subscriptionStatus === "trialing");
   
   // Load widgets from Firestore
   useEffect(() => {
@@ -122,6 +125,13 @@ export default function WidgetsPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!teamData) return;
+    if (!isAgencyPlan) {
+      navigate("/settings?section=channels-messenger", { replace: true });
+    }
+  }, [isAgencyPlan, navigate, teamData]);
+
   // Filter widgets based on search query
   const filteredWidgets = widgets;
 
@@ -163,7 +173,7 @@ export default function WidgetsPage() {
       if (!teamData?.id) return;
       try {
         const result = await createTrialSubscription({
-          planType: teamData?.planType === "assist_automate" ? "assist_automate" : "team_support",
+          planType: teamData?.planType === "autonomous" ? "autonomous" : "core",
           trialStartTrigger: "published",
           widgetId: pendingActivationWidget?.id
         });
@@ -358,7 +368,7 @@ export default function WidgetsPage() {
             }
           }
         : {
-            firstResponder: "ai",
+            firstResponder: "ai_first",
             aiState: mode === "ai_test" ? "test" : "live",
             talkToHumanEnabled: true,
             handoffPolicy: {
@@ -616,6 +626,10 @@ export default function WidgetsPage() {
       setError("Failed to update widget status. Please try again.");
     }
   };
+
+  if (teamData && !isAgencyPlan) {
+    return null;
+  }
 
   return (
     <div

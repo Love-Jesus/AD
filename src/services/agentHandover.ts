@@ -19,6 +19,7 @@ import { getCurrentUserId } from './permissions';
 import { getWidgets } from './widgets';
 import { getUserTeams } from './getUserTeams';
 import { logger } from '@/utils/logger';
+import { normalizeConversationStatus } from '@/lib/conversationLifecycle';
 
 // Types
 interface WidgetInfo {
@@ -27,11 +28,66 @@ interface WidgetInfo {
   [key: string]: unknown;
 }
 
+const isPermissionDeniedError = (error: unknown): boolean => {
+  const asAny = error as { code?: string; message?: string };
+  if (
+    typeof asAny?.code === 'string' &&
+    (asAny.code.includes('permission-denied') || asAny.code.includes('permission_denied'))
+  ) {
+    return true;
+  }
+  const message = typeof asAny?.message === 'string' ? asAny.message.toLowerCase() : '';
+  return (
+    message.includes('permission denied') ||
+    message.includes('permission_denied') ||
+    message.includes('insufficient permissions')
+  );
+};
+
+const hasValidSessionRef = (widgetId: string, sessionId: string): boolean => {
+  return (
+    typeof widgetId === 'string' &&
+    widgetId.trim().length > 0 &&
+    typeof sessionId === 'string' &&
+    sessionId.trim().length > 0
+  );
+};
+
 export interface AgentSession {
   id: string;
   widgetId: string;
   teamId: string;
-  status: 'new' | 'open' | 'closed' | 'agent_requested' | 'pending' | 'agent_connected' | 'active' | 'assigned' | 'in_queue' | 'resolved' | 'ended' | 'assigned_pending';
+  status:
+    | 'open'
+    | 'waiting_on_customer'
+    | 'waiting_on_team'
+    | 'resolved'
+    // temporary legacy-read compatibility:
+    | 'new'
+    | 'closed'
+    | 'agent_requested'
+    | 'pending'
+    | 'agent_connected'
+    | 'active'
+    | 'assigned'
+    | 'in_queue'
+    | 'ended'
+    | 'assigned_pending';
+  ownerType?: 'ai' | 'queue' | 'agent' | 'none';
+  ownerId?: string | null;
+  handoverState?: 'none' | 'requested' | 'queued_for_human' | 'human_engaged';
+  modeAtCreation?: 'human' | 'hybrid' | 'ai_first';
+  allowAIAtCreation?: boolean;
+  humanFollowUpRequired?: boolean;
+  routingSnapshot?: {
+    firstResponder: 'human' | 'hybrid' | 'ai_first';
+    aiState: string;
+    routingAllowsAI: boolean;
+    availabilityDecision?: 'human_available' | 'human_unavailable' | 'unknown';
+    evaluatedAt: number;
+  } | null;
+  ownershipUpdatedAt?: number;
+  statusUpdatedAt?: number;
   lifecycleStatus?: 'open' | 'waiting_customer' | 'waiting_internal' | 'closed';
   snoozeUntil?: number; // Separate snooze mechanism
   snoozedBy?: string | null;
@@ -66,6 +122,19 @@ export interface AgentSession {
   lastAssignmentRequestId?: string;
   lastNotifiedAssignmentRequestId?: string;
   chatType?: string;
+  channelType?: 'email' | 'chat' | string;
+  mailboxId?: string;
+  mailboxAddress?: string;
+  mailboxDisplayName?: string;
+  teamInboxId?: string;
+  routingMode?: 'manual' | 'default_owner' | 'round_robin';
+  assigneeUserId?: string | null;
+  sourceMailboxId?: string | null;
+  sourceMailboxAddress?: string | null;
+  sourceMailboxType?: 'shared' | 'personal' | null;
+  sourceTeamInboxId?: string | null;
+  routingModeAtIngest?: 'manual' | 'default_owner' | 'round_robin' | null;
+  ownershipModeAtIngest?: 'team_inbox' | 'team_visible' | 'personal_only' | null;
   conversationId?: string;
   canonicalConversationId?: string;
   mergedIntoConversationId?: string;
@@ -101,6 +170,26 @@ export interface AgentSession {
   };
 }
 
+type SessionQueryStatus =
+  | 'all'
+  | 'open'
+  | 'waiting_on_customer'
+  | 'waiting_on_team'
+  | 'resolved'
+  // legacy query aliases (read-only compatibility):
+  | 'active'
+  | 'agent_requested'
+  | 'agent_connected'
+  | 'ended';
+
+const normalizeQueryStatus = (status: SessionQueryStatus): 'all' | 'open' | 'waiting_on_customer' | 'waiting_on_team' | 'resolved' => {
+  if (status === 'all') return 'all';
+  if (status === 'active' || status === 'agent_connected') return 'open';
+  if (status === 'agent_requested') return 'waiting_on_team';
+  if (status === 'ended') return 'resolved';
+  return status;
+};
+
 export interface AgentMessage {
   id: string;
   text: string;
@@ -128,7 +217,7 @@ export interface AgentMessage {
  * Now accepts userTeams as parameter to avoid duplicate getUserTeams calls
  */
 export const getAgentSessions = async (
-  status: 'active' | 'agent_requested' | 'agent_connected' | 'ended' | 'all' = 'all',
+  status: SessionQueryStatus = 'all',
   providedUserTeams?: string[]
 ): Promise<AgentSession[]> => {
   try {
@@ -174,8 +263,17 @@ export const getAgentSessions = async (
       return [];
     }
 
+    // Guard against stale/cross-team widgets to avoid unnecessary RTDB permission-denied reads.
+    widgets = widgets.filter((widget) => widget.teamId && userTeams.includes(widget.teamId));
+    if (widgets.length === 0) {
+      logger.debug('No widgets matched current user team memberships');
+      return [];
+    }
+
     const rtdb = getDatabase();
     const allSessions: AgentSession[] = [];
+
+    const canonicalQueryStatus = normalizeQueryStatus(status);
 
     // Get sessions for each widget
     for (const widget of widgets) {
@@ -215,8 +313,8 @@ export const getAgentSessions = async (
             continue;
           }
 
-          // Filter by status if specified
-          if (status !== 'all' && session.status !== status) {
+          // Filter by canonical status if specified.
+          if (canonicalQueryStatus !== 'all' && normalizeConversationStatus(session.status) !== canonicalQueryStatus) {
             continue;
           }
 
@@ -227,7 +325,11 @@ export const getAgentSessions = async (
           });
         }
       } catch (error) {
-        logger.error(`Error fetching sessions for widget ${widget.id}:`, error);
+        if (isPermissionDeniedError(error)) {
+          logger.warn(`Skipping widget ${widget.id} session query due to permission rules`);
+        } else {
+          logger.error(`Error fetching sessions for widget ${widget.id}:`, error);
+        }
         // Continue with other widgets even if one fails
       }
     }
@@ -248,7 +350,7 @@ export const getAgentSessions = async (
  * Get sessions with agent requested status
  */
 export const getAgentRequestedSessions = async (): Promise<AgentSession[]> => {
-  return getAgentSessions('agent_requested');
+  return getAgentSessions('waiting_on_team');
 };
 
 // ============================================================
@@ -262,6 +364,11 @@ export const getAgentSessionMessages = async (
   widgetId: string,
   sessionId: string
 ): Promise<AgentMessage[]> => {
+  if (!hasValidSessionRef(widgetId, sessionId)) {
+    logger.warn('Skipping getAgentSessionMessages with invalid session reference', { widgetId, sessionId });
+    return [];
+  }
+
   try {
     const rtdb = getDatabase();
     const messagesRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/messages`);
@@ -284,6 +391,10 @@ export const getAgentSessionMessages = async (
     // Sort by timestamp (ascending)
     return messages.sort((a, b) => a.timestamp - b.timestamp);
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      logger.warn('Permission denied loading session messages', { widgetId, sessionId });
+      return [];
+    }
     console.error('Error getting session messages:', error);
     throw error;
   }
@@ -297,6 +408,12 @@ export const listenToSessionMessages = (
   sessionId: string,
   callback: (messages: AgentMessage[]) => void
 ): (() => void) => {
+  if (!hasValidSessionRef(widgetId, sessionId)) {
+    logger.warn('Skipping listenToSessionMessages with invalid session reference', { widgetId, sessionId });
+    callback([]);
+    return () => {};
+  }
+
   const rtdb = getDatabase();
   const messagesRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/messages`);
   
@@ -320,7 +437,16 @@ export const listenToSessionMessages = (
     callback(messages.sort((a, b) => a.timestamp - b.timestamp));
   };
 
-  onValue(messagesRef, handleMessages);
+  const handleReadError = (error: unknown) => {
+    if (isPermissionDeniedError(error)) {
+      logger.warn('Permission denied listening to session messages', { widgetId, sessionId });
+      callback([]);
+      return;
+    }
+    logger.error('Error listening to session messages', error);
+  };
+
+  onValue(messagesRef, handleMessages, handleReadError);
 
   // Return unsubscribe function
   return () => off(messagesRef, 'value', handleMessages);
@@ -335,6 +461,10 @@ export const sendAgentMessage = async (
   text: string,
   isInternal: boolean = false
 ): Promise<string> => {
+  if (!hasValidSessionRef(widgetId, sessionId)) {
+    throw new Error('Invalid session reference for sendAgentMessage');
+  }
+
   const debugId = `${widgetId}:${sessionId}:${getCurrentUserId()}`;
 
   try {
@@ -403,8 +533,25 @@ export const markMessagesAsRead = async (
   widgetId: string,
   sessionId: string
 ): Promise<void> => {
+  if (!hasValidSessionRef(widgetId, sessionId)) {
+    return;
+  }
+
   try {
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
+
     const rtdb = getDatabase();
+    const sessionRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}`);
+    const sessionSnapshot = await get(sessionRef);
+    if (!sessionSnapshot.exists()) return;
+
+    const sessionData = sessionSnapshot.val() || {};
+    if (sessionData.visitorUid !== currentUser.uid) {
+      // RTDB rules only allow the visitor to write message status.
+      return;
+    }
+
     const messagesRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/messages`);
     const snapshot = await get(messagesRef);
 
@@ -426,6 +573,10 @@ export const markMessagesAsRead = async (
       await update(messagesRef, updates);
     }
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      logger.warn('Permission denied marking messages as read', { widgetId, sessionId });
+      return;
+    }
     console.error('Error marking messages as read:', error);
     throw error;
   }
@@ -463,6 +614,11 @@ export const listenToAgentTyping = (
   sessionId: string,
   callback: (isTyping: boolean) => void
 ): (() => void) => {
+  if (!hasValidSessionRef(widgetId, sessionId)) {
+    callback(false);
+    return () => {};
+  }
+
   const rtdb = getDatabase();
   const typingRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/agentTyping`);
   
@@ -493,6 +649,10 @@ export const listenToSessionStatus = (
   sessionId: string,
   callback: (status: string) => void
 ): (() => void) => {
+  if (!hasValidSessionRef(widgetId, sessionId)) {
+    return () => {};
+  }
+
   const rtdb = getDatabase();
   const statusRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/status`);
 
@@ -504,7 +664,15 @@ export const listenToSessionStatus = (
     callback(snapshot.val());
   };
 
-  onValue(statusRef, handleStatus);
+  const handleReadError = (error: unknown) => {
+    if (isPermissionDeniedError(error)) {
+      logger.warn('Permission denied listening to session status', { widgetId, sessionId });
+      return;
+    }
+    logger.error('Error listening to session status', error);
+  };
+
+  onValue(statusRef, handleStatus, handleReadError);
 
   // Return unsubscribe function
   return () => off(statusRef, 'value', handleStatus);
@@ -519,12 +687,15 @@ export const listenToSessionUpdates = (
   sessionId: string,
   callback: (updates: Partial<AgentSession>) => void
 ): (() => void) => {
+  if (!hasValidSessionRef(widgetId, sessionId)) {
+    return () => {};
+  }
+
   const rtdb = getDatabase();
 
   // Fields that affect UI state and need real-time updates
   const uiFields = [
     'status',
-    'lifecycleStatus',
     'reminderAt',
     'statusChangedBy',
     'statusChangedAt',
@@ -598,14 +769,130 @@ export const updateAgentSession = async (
   sessionId: string,
   data: Partial<AgentSession>
 ): Promise<void> => {
+  if (!hasValidSessionRef(widgetId, sessionId)) {
+    throw new Error('Invalid session reference for updateAgentSession');
+  }
+
   try {
+    const forbiddenLifecycleKeys: Array<keyof AgentSession> = [
+      'status',
+      'ownerType',
+      'ownerId',
+      'handoverState',
+      'humanFollowUpRequired'
+    ];
+    const sanitizedData = { ...data } as Partial<AgentSession>;
+    let strippedKeyCount = 0;
+    forbiddenLifecycleKeys.forEach((key) => {
+      if (key in sanitizedData) {
+        delete sanitizedData[key];
+        strippedKeyCount += 1;
+      }
+    });
+    if (strippedKeyCount > 0) {
+      logger.warn('Blocked direct lifecycle write in updateAgentSession; use transition request/callables instead.', {
+        widgetId,
+        sessionId,
+        strippedKeyCount
+      });
+    }
+
     const rtdb = getDatabase();
     const sessionRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}`);
-    await update(sessionRef, data);
+    await update(sessionRef, sanitizedData);
   } catch (error) {
     console.error('Error updating agent session:', error);
     throw error;
   }
+};
+
+type AgentTransitionRequest = {
+  action:
+    | 'request_human'
+    | 'queue_for_human'
+    | 'assign_agent'
+    | 'accept_agent'
+    | 'set_waiting_on_customer'
+    | 'set_waiting_on_team'
+    | 'resolve'
+    | 'reopen'
+    | 'release_to_queue'
+    | 'ai_resume'
+    | 'set_human_follow_up_required';
+  reason?: string;
+  source?: string;
+  idempotencyKey?: string;
+  payload?: Record<string, unknown>;
+};
+
+const waitForTransitionOutcome = async (
+  widgetId: string,
+  sessionId: string,
+  requestId: string
+): Promise<void> => {
+  const rtdb = getDatabase();
+  const outcomeRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/transitionRequests/${requestId}`);
+  const maxAttempts = 32;
+  const pollDelayMs = 250;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const snap = await get(outcomeRef);
+    const data = (snap.exists() ? snap.val() : null) as { requestStatus?: string; errorMessage?: string } | null;
+    const requestStatus = String(data?.requestStatus || '').trim().toLowerCase();
+    if (requestStatus === 'applied') return;
+    if (requestStatus === 'rejected') {
+      throw new Error(data?.errorMessage || 'Lifecycle transition request was rejected.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
+  }
+
+  throw new Error('Lifecycle transition request timed out before completion.');
+};
+
+export const submitAgentTransitionRequest = async (
+  widgetId: string,
+  sessionId: string,
+  request: AgentTransitionRequest
+): Promise<string> => {
+  const userId = getCurrentUserId();
+  if (!userId) {
+    throw new Error('User not authenticated');
+  }
+  if (!widgetId || !sessionId) {
+    throw new Error('widgetId and sessionId are required');
+  }
+
+  const rtdb = getDatabase();
+  const transitionRef = push(ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/transitionRequests`));
+  const requestId = transitionRef.key;
+  if (!requestId) {
+    throw new Error('Failed to allocate transition request id');
+  }
+
+  const idempotencyKey =
+    request.idempotencyKey ||
+    `${request.action}:${widgetId}:${sessionId}:${userId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+
+  await set(transitionRef, {
+    action: request.action,
+    actorType: 'agent',
+    actorId: userId,
+    source: request.source || 'dashboard.agentHandover',
+    reason: request.reason || null,
+    idempotencyKey,
+    payload: request.payload || null,
+    createdAt: Date.now(),
+    requestStatus: 'pending',
+    resultType: null,
+    processedAt: null,
+    processedBy: null,
+    errorCode: null,
+    errorMessage: null,
+    appliedTransitionId: null
+  });
+
+  await waitForTransitionOutcome(widgetId, sessionId, requestId);
+  return requestId;
 };
 
 /**
@@ -757,38 +1044,18 @@ export const assignAgentToSession = async (
   widgetId: string,
   sessionId: string,
   agentId: string,
-  agentName: string,
-  agentAvatarUrl: string
+  _agentName: string,
+  _agentAvatarUrl: string
 ): Promise<void> => {
   logger.warn('assignAgentToSession is deprecated. Use acceptAgentSession() instead.');
-  
-  try {
-    const rtdb = getDatabase();
-    const sessionRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}`);
-    
-    await update(sessionRef, {
-      status: 'agent_connected',
-      agentId,
-      agentName,
-      agentAvatarUrl,
-      agentConnectedAt: serverTimestamp()
-    });
+  const functions = getFunctions();
+  const handleAgentAssignment = httpsCallable(functions, 'handleAgentAssignment');
 
-    // Add system message about agent joining
-    const messagesRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/messages`);
-    const newMessageRef = push(messagesRef);
-    
-    await set(newMessageRef, {
-      text: `${agentName} has joined the chat.`,
-      isUser: false,
-      timestamp: Date.now(),
-      sender: 'bot',
-      visitorUid: sessionId.split('_')[0]
-    });
-  } catch (error) {
-    console.error('Error assigning agent to session:', error);
-    throw error;
-  }
+  await handleAgentAssignment({
+    widgetId,
+    sessionId,
+    agentId
+  });
 };
 
 /**
@@ -801,35 +1068,6 @@ export const endChatSession = async (
   sessionId: string
 ): Promise<void> => {
   logger.warn('endChatSession is deprecated. Use endAgentSession() instead.');
-  
-  try {
-    const user = auth.currentUser;
-    if (!user) {
-      throw new Error('User not authenticated');
-    }
 
-    const rtdb = getDatabase();
-    const sessionRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}`);
-    
-    await update(sessionRef, {
-      status: 'ended',
-      endedAt: serverTimestamp(),
-      endedBy: user.uid
-    });
-
-    // Add system message about ending the chat
-    const messagesRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/messages`);
-    const newMessageRef = push(messagesRef);
-    
-    await set(newMessageRef, {
-      text: 'The agent has ended the chat.',
-      isUser: false,
-      timestamp: Date.now(),
-      sender: 'bot',
-      visitorUid: sessionId.split('_')[0]
-    });
-  } catch (error) {
-    console.error('Error ending chat session:', error);
-    throw error;
-  }
+  await endAgentSession(widgetId, sessionId);
 };

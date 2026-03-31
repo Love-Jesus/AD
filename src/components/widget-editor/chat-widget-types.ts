@@ -8,6 +8,7 @@ export const defaultChatWidget: Widget = {
   name: "New MultiWidget",
   type: "MultiWidget",
   status: "draft",
+  teamMembers: [],
   routing: {
     firstResponder: "human",
     aiState: "off",
@@ -58,7 +59,9 @@ export const defaultChatWidget: Widget = {
     thankYouMessage: "Thanks for reaching out!",
     hostName: "Support Team",
     hostTitle: "Customer Support",
-    welcomeMessage: "👋 Hi there! How can we help you today?",
+    welcomeMessage: "Hey there\nHow can we help?",
+    welcomeMessagePrimary: "Hey there",
+    welcomeMessageSecondary: "How can we help?",
     quickResponses: [
       "Book a demo",
       "Chat with an expert",
@@ -73,6 +76,7 @@ export const defaultChatWidget: Widget = {
   },
   integration: {
     calendlyUrl: "",
+    calendarSource: "calendly",
     collectLeadData: true,
     requiredFields: ["email", "name"],
     supportTeamId: "",

@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useEffect, FormEvent, useMemo } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +37,7 @@ import { getStripePromise } from "@/services/stripe";
 import { Elements, CardNumberElement, CardExpiryElement, CardCvcElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { Input } from "@/components/ui/input";
 import { CreditUsageView } from "@/components/settings/credit-usage-view";
+import { normalizePlanId } from "@/lib/plan-normalization";
 
 // Initialize Stripe
 const stripePromise = getStripePromise();
@@ -62,24 +63,6 @@ interface StripeInvoice {
   hosted_invoice_url?: string;
 }
 
-const cardElementStyle = {
-  style: {
-    base: {
-      fontSize: '16px',
-      color: '#ffffff',
-      backgroundColor: 'transparent',
-      fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-      '::placeholder': {
-        color: '#9ca3af',
-      },
-    },
-    invalid: {
-      color: '#ef4444',
-      iconColor: '#ef4444',
-    },
-  },
-};
-
 function PaymentMethodSetupForm(props: { onComplete: () => void }) {
   const { onComplete } = props;
   const stripe = useStripe();
@@ -87,6 +70,41 @@ function PaymentMethodSetupForm(props: { onComplete: () => void }) {
   const [name, setName] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isDarkMode, setIsDarkMode] = useState(
+    () => typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      setIsDarkMode(root.classList.contains("dark"));
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  const cardElementOptions = useMemo(
+    () => ({
+      style: {
+        base: {
+          fontSize: "16px",
+          color: isDarkMode ? "#f8fafc" : "#0f172a",
+          backgroundColor: "transparent",
+          iconColor: isDarkMode ? "#94a3b8" : "#64748b",
+          fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          "::placeholder": {
+            color: isDarkMode ? "#94a3b8" : "#64748b",
+          },
+        },
+        invalid: {
+          color: "#ef4444",
+          iconColor: "#ef4444",
+        },
+      },
+    }),
+    [isDarkMode]
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -134,44 +152,48 @@ function PaymentMethodSetupForm(props: { onComplete: () => void }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="block text-sm font-medium text-gray-300 mb-2">Card number</label>
-        <div className="bg-gray-800 border border-gray-600 rounded-lg p-4 focus-within:border-orange-500 focus-within:ring-1 focus-within:ring-orange-500">
-          <CardNumberElement options={cardElementStyle} />
+        <label className="mb-2 block text-sm font-medium text-foreground">Card number</label>
+        <div className="rounded-lg border border-border bg-card p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+          <CardNumberElement options={cardElementOptions} />
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">Expiration date</label>
-          <div className="bg-gray-800 border border-gray-600 rounded-lg p-4 focus-within:border-orange-500 focus-within:ring-1 focus-within:ring-orange-500">
-            <CardExpiryElement options={cardElementStyle} />
+          <label className="mb-2 block text-sm font-medium text-foreground">Expiration date</label>
+          <div className="rounded-lg border border-border bg-card p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+            <CardExpiryElement options={cardElementOptions} />
           </div>
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">Security code</label>
-          <div className="bg-gray-800 border border-gray-600 rounded-lg p-4 focus-within:border-orange-500 focus-within:ring-1 focus-within:ring-orange-500">
-            <CardCvcElement options={cardElementStyle} />
+          <label className="mb-2 block text-sm font-medium text-foreground">Security code</label>
+          <div className="rounded-lg border border-border bg-card p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+            <CardCvcElement options={cardElementOptions} />
           </div>
         </div>
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-300 mb-2">Full name</label>
+        <label className="mb-2 block text-sm font-medium text-foreground">Full name</label>
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Enter your full name"
-          className="bg-gray-800 border-gray-600 text-white placeholder-gray-400 focus:border-orange-500 focus:ring-orange-500"
+          className="border-border bg-card text-foreground placeholder:text-muted-foreground focus-visible:ring-ring"
         />
       </div>
 
       {errorMessage && (
-        <div className="rounded-lg border border-red-500 bg-red-900/20 p-3 text-sm text-red-400">
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           {errorMessage}
         </div>
       )}
 
-      <Button type="submit" className="w-full" disabled={isProcessing || !stripe}>
+      <Button
+        type="submit"
+        className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+        disabled={isProcessing || !stripe}
+      >
         {isProcessing ? (
           <>
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -218,6 +240,8 @@ export function BillingSettings({ showUsage = false }: { showUsage?: boolean } =
         ]);
 
         setSubscription(subscriptionData);
+        const normalizedPlan = normalizePlanId((subscriptionData as any)?.planId ?? null);
+        setSelectedPlan(normalizedPlan === 'core' || normalizedPlan === 'autonomous' ? normalizedPlan : '');
         setRenewalDate(renewalDateValue);
         setWillCancel(willCancelValue);
         setIsTrialUser(isTrialPeriod);
@@ -431,6 +455,12 @@ export function BillingSettings({ showUsage = false }: { showUsage?: boolean } =
     return { price: plan?.priceMonthly || 0, cycle: 'month' };
   };
 
+  const replaceLegacyPlanLabels = (text: string): string =>
+    text
+      .replace(/assist\s*\+\s*automate/gi, 'Autonomous')
+      .replace(/team\s*support/gi, 'Core')
+      .replace(/\bhuman\b/gi, 'Core');
+
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -533,9 +563,9 @@ export function BillingSettings({ showUsage = false }: { showUsage?: boolean } =
                 {subscription?.status === 'trialing' && (
                   <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                     You’re currently on a free trial of {planName}. {trialDaysRemaining} days left.
-                    {subscription.planId === 'team_support' && (
+                    {subscription.planId === 'core' && (
                       <div className="mt-1">
-                        Upgrade to Assist + Automate to unlock AI features like Copilot, AI analytics, and the Knowledge Builder.
+                        Upgrade to Autonomous to unlock autonomous AI resolutions (500 included per billing period, then €0.49 per resolution).
                       </div>
                     )}
                   </div>
@@ -669,7 +699,9 @@ export function BillingSettings({ showUsage = false }: { showUsage?: boolean } =
                           <Calendar className="h-5 w-5" />
                         </div>
                         <div>
-                          <h4 className="font-medium">{invoice.description || 'Subscription Payment'}</h4>
+                          <h4 className="font-medium">
+                            {replaceLegacyPlanLabels(invoice.description || 'Subscription Payment')}
+                          </h4>
                           <p className="text-sm text-muted-foreground">
                             {formatDate(invoice.created)}
                           </p>
@@ -732,10 +764,10 @@ export function BillingSettings({ showUsage = false }: { showUsage?: boolean } =
                   Add Payment Method
                 </Button>
               </DialogTrigger>
-              <DialogContent className="bg-gray-900 text-white">
+              <DialogContent className="border-border bg-card text-foreground">
                 <DialogHeader>
                   <DialogTitle>Add payment method</DialogTitle>
-                  <DialogDescription className="text-gray-400">
+                  <DialogDescription className="text-muted-foreground">
                     Save a card for future billing and renewals.
                   </DialogDescription>
                 </DialogHeader>

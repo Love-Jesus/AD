@@ -5,6 +5,7 @@ import { EmailList } from './EmailList';
 import { EmailThread } from './EmailThread';
 import { EmailComposer } from './EmailComposer';
 import { useEmailIntegration } from '@/hooks/useEmailIntegration';
+import { toUserFacingEmailSendMessage } from '@/services/email-error-map';
 
 export const EmailPanel = () => {
   const [activeFolder, setActiveFolder] = useState<'inbox' | 'sent' | 'starred' | 'trash'>('inbox');
@@ -32,6 +33,9 @@ export const EmailPanel = () => {
     fromAlias?: string;
   }) => {
     const success = await emailIntegration.sendEmail(emailData);
+    if (!success) {
+      throw new Error(emailIntegration.error || toUserFacingEmailSendMessage(undefined));
+    }
     if (success) {
       setIsComposing(false);
     }
@@ -116,6 +120,7 @@ export const EmailPanel = () => {
               onClose={handleCloseCompose} 
               onSend={handleSendEmail}
               initialData={emailIntegration.draftEmail}
+              mailboxId={emailIntegration.mailboxId}
             />
           ) : emailIntegration.selectedEmail ? (
             <EmailThread 

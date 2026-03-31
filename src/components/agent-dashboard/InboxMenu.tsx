@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Inbox,
   AtSign,
@@ -6,12 +6,13 @@ import {
   ChevronDown,
   ChevronUp,
   User,
-  Sparkles,
-  DollarSign,
-  Code2,
+  Bot,
+  CheckCircle2,
   Route,
 } from 'lucide-react';
 import { AgentSession } from '@/services/agentHandover';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import './InboxMenu.css';
 
 interface InboxMenuProps {
@@ -25,8 +26,9 @@ interface InboxMenuProps {
     unassigned: number;
     snoozed: number;
     closed: number;
-    messenger: number;
-    email: number;
+    aiActive: number;
+    aiRouted: number;
+    aiResolved: number;
     whatsapp: number;
     phone: number;
     tickets: number;
@@ -37,16 +39,57 @@ interface InboxMenuProps {
   sessions?: AgentSession[]; // Optional sessions for calculating real counts
   teamId?: string; // Optional team ID for filtering
   userId?: string; // Optional user ID for filtering
+  onManageTeamInboxes?: () => void;
+  onInviteTeammates?: () => void;
 }
 
 export const InboxMenu: React.FC<InboxMenuProps> = ({
   activeSection,
   onSectionChange,
   showAIAgentSection = true,
-  unreadCounts
+  unreadCounts,
+  teamId,
+  onManageTeamInboxes,
+  onInviteTeammates
 }) => {
   const [isAiAgentCollapsed, setIsAiAgentCollapsed] = useState(false);
   const [isTeamInboxesCollapsed, setIsTeamInboxesCollapsed] = useState(false);
+  const [teamInboxes, setTeamInboxes] = useState<Array<{ id: string; name: string }>>([]);
+  const hasTeamInboxes = teamInboxes.length > 0;
+
+  useEffect(() => {
+    if (!teamId) {
+      setTeamInboxes([]);
+      return;
+    }
+
+    const teamRef = doc(db, "teams", teamId);
+    const unsubscribe = onSnapshot(
+      teamRef,
+      (snapshot) => {
+        if (!snapshot.exists()) {
+          setTeamInboxes([]);
+          return;
+        }
+
+        const data = snapshot.data() as {
+          teamInboxes?: Array<{ id?: string; name?: string; status?: string }>;
+        };
+        const nextInboxes = (data.teamInboxes || [])
+          .filter(
+            (inbox): inbox is { id: string; name: string; status?: string } =>
+              Boolean(inbox?.id && inbox?.name) && inbox?.status !== "invalid"
+          )
+          .map((inbox) => ({ id: inbox.id, name: inbox.name }));
+        setTeamInboxes(nextInboxes);
+      },
+      () => {
+        setTeamInboxes([]);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [teamId]);
 
   return (
     <div className="inbox-menu-container agent-panel flex flex-col overflow-x-hidden">
@@ -86,7 +129,7 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
 
       <div className="flex-1 overflow-y-auto bg-transparent">
         <nav className="space-y-1 p-2 bg-transparent">
-          <div className="inbox-group">
+	          <div className="inbox-group">
             <button
               className={`w-full flex items-center gap-0.1 px-3 py-2 text-sm rounded-md intercom-sidebar-nav-link ${
                 activeSection === 'inbox' ? 'active' : ''
@@ -126,52 +169,21 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
               )}
             </button>
 
-            <button
-              className={`w-full flex items-center gap-0.1 px-3 py-2 text-sm rounded-md intercom-sidebar-nav-link ${
-                activeSection === 'mentions' ? 'active' : ''
-              }`}
-              onClick={() => onSectionChange('mentions')}
-            >
-              <AtSign className="h-[15px] w-[15px] intercom-sidebar-nav-icon" />
-              <span className="intercom-sidebar-nav-text">Mentions</span>
-              {unreadCounts.mentions > 0 && (
-                <span className="inbox-count ml-auto">{unreadCounts.mentions}</span>
-              )}
-            </button>
-          </div>
+	            <button
+	              className={`w-full flex items-center gap-0.1 px-3 py-2 text-sm rounded-md intercom-sidebar-nav-link ${
+	                activeSection === 'mentions' ? 'active' : ''
+	              }`}
+	              onClick={() => onSectionChange('mentions')}
+	            >
+	              <AtSign className="h-[15px] w-[15px] intercom-sidebar-nav-icon" />
+	              <span className="intercom-sidebar-nav-text">Mentions</span>
+	              {unreadCounts.mentions > 0 && (
+	                <span className="inbox-count ml-auto">{unreadCounts.mentions}</span>
+	              )}
+	            </button>
+	          </div>
 
-          {/* Snoozed/Resolved moved to the Open filter in list header */}
-
-          <div
-            className="section-label-row"
-            onClick={() => setIsTeamInboxesCollapsed(!isTeamInboxesCollapsed)}
-          >
-            <span>Team inboxes</span>
-            <div className="transition-transform duration-200">
-              {isTeamInboxesCollapsed ? (
-                <ChevronDown size={12} color="var(--muted-foreground)" />
-              ) : (
-                <ChevronUp size={12} color="var(--muted-foreground)" />
-              )}
-            </div>
-          </div>
-
-          {!isTeamInboxesCollapsed && (
-            <>
-              <div className="inbox-row static">
-                <Sparkles className="h-[16px] w-[16px]" />
-                <span>Customer success</span>
-              </div>
-              <div className="inbox-row static">
-                <DollarSign className="h-[16px] w-[16px]" />
-                <span>Sales</span>
-              </div>
-              <div className="inbox-row static">
-                <Code2 className="h-[16px] w-[16px]" />
-                <span>Developers</span>
-              </div>
-            </>
-          )}
+	          {/* Snoozed/Resolved moved to the Open filter in list header */}
 
           {/* BETA: Sales Section disabled for beta version */}
           {/*
@@ -194,7 +206,7 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
             <>
               {/* AI Agent Section */}
               <div
-                className="section-label-row"
+                className="section-label-row is-collapsible"
                 onClick={() => setIsAiAgentCollapsed(!isAiAgentCollapsed)}
               >
                 <span>AI Agent</span>
@@ -211,12 +223,15 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
                 <>
                   <button
                     className={`w-full flex items-center gap-0.1 px-3 py-2 text-sm rounded-md intercom-sidebar-nav-link ${
-                      activeSection === 'ai-inbox' ? 'active' : ''
+                      activeSection === 'ai-active' ? 'active' : ''
                     }`}
-                    onClick={() => onSectionChange('ai-inbox')}
+                    onClick={() => onSectionChange('ai-active')}
                   >
-                    <Inbox className="h-[15px] w-[15px] intercom-sidebar-nav-icon" />
-                    <span className="intercom-sidebar-nav-text">Resolved by AI</span>
+                    <Bot className="h-[15px] w-[15px] intercom-sidebar-nav-icon" />
+                    <span className="intercom-sidebar-nav-text">Active AI chats</span>
+                    {unreadCounts.aiActive > 0 && (
+                      <span className="inbox-count ml-auto">{unreadCounts.aiActive}</span>
+                    )}
                   </button>
                   <button
                     className={`w-full flex items-center gap-0.1 px-3 py-2 text-sm rounded-md intercom-sidebar-nav-link ${
@@ -225,11 +240,109 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
                     onClick={() => onSectionChange('ai-routed')}
                   >
                     <Route className="h-[15px] w-[15px] intercom-sidebar-nav-icon" />
-                    <span className="intercom-sidebar-nav-text">Routed</span>
+                    <span className="intercom-sidebar-nav-text">Routed by AI</span>
+                    {unreadCounts.aiRouted > 0 && (
+                      <span className="inbox-count ml-auto">{unreadCounts.aiRouted}</span>
+                    )}
+                  </button>
+                  <button
+                    className={`w-full flex items-center gap-0.1 px-3 py-2 text-sm rounded-md intercom-sidebar-nav-link ${
+                      activeSection === 'ai-resolved' ? 'active' : ''
+                    }`}
+                    onClick={() => onSectionChange('ai-resolved')}
+                  >
+                    <CheckCircle2 className="h-[15px] w-[15px] intercom-sidebar-nav-icon" />
+                    <span className="intercom-sidebar-nav-text">Resolved by AI</span>
+                    {unreadCounts.aiResolved > 0 && (
+                      <span className="inbox-count ml-auto">{unreadCounts.aiResolved}</span>
+                    )}
                   </button>
                 </>
               )}
             </>
+          )}
+
+          <div
+            className={`section-label-row ${hasTeamInboxes ? 'is-collapsible' : ''}`}
+            onClick={hasTeamInboxes ? () => setIsTeamInboxesCollapsed(!isTeamInboxesCollapsed) : undefined}
+          >
+            <span>Team Inboxes</span>
+            <div className="section-label-actions">
+              <span
+                role="button"
+                tabIndex={0}
+                className="team-inbox-add-btn"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onManageTeamInboxes?.();
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onManageTeamInboxes?.();
+                  }
+                }}
+                aria-label="Manage Team Inboxes"
+                title="Manage Team Inboxes"
+              >
+                <span className="team-inbox-plus" aria-hidden="true">+</span>
+              </span>
+              {hasTeamInboxes &&
+                (isTeamInboxesCollapsed ? (
+                  <ChevronDown size={12} color="var(--muted-foreground)" />
+                ) : (
+                  <ChevronUp size={12} color="var(--muted-foreground)" />
+                ))}
+            </div>
+          </div>
+
+          {hasTeamInboxes && !isTeamInboxesCollapsed && (
+            teamInboxes.length > 0 ? (
+              teamInboxes.map((inbox) => (
+                <button
+                  key={inbox.id}
+                  type="button"
+                  className={`w-full flex items-center gap-0.1 px-3 py-2 text-sm rounded-md intercom-sidebar-nav-link ${
+                    activeSection === `team-inbox:${inbox.id}` ? 'active' : ''
+                  }`}
+                  onClick={() => onSectionChange(`team-inbox:${inbox.id}`)}
+                >
+                  <Inbox className="h-[15px] w-[15px] intercom-sidebar-nav-icon" />
+                  <span className="intercom-sidebar-nav-text">{inbox.name}</span>
+                </button>
+              ))
+            ) : null
+          )}
+
+          {onInviteTeammates && (
+            <div className="section-label-row">
+              <span>Teammates</span>
+              <div className="section-label-actions">
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="team-inbox-add-btn"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onInviteTeammates();
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onInviteTeammates();
+                    }
+                  }}
+                  aria-label="Invite teammate"
+                  title="Invite teammate"
+                >
+                  <span className="team-inbox-plus" aria-hidden="true">+</span>
+                </span>
+              </div>
+            </div>
           )}
 
         </nav>

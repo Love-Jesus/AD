@@ -45,6 +45,10 @@ export const mapConversationToSession = (conversation: any, docId: string): Agen
   const teamId = conversation?.teamId || '';
   const conversationId = conversation?.conversationId || docId;
   const sessionId = conversation?.sessionId || conversation?.lastSessionId || conversationId;
+  const widgetId =
+    conversation?.widgetId ||
+    conversation?.lastWidgetId ||
+    '';
   const createdAt =
     toMillis(conversation?.createdAt) ||
     toMillis(conversation?.lastMessageAt) ||
@@ -75,12 +79,50 @@ export const mapConversationToSession = (conversation: any, docId: string): Agen
         ? 'pending'
         : 'breached'
       : undefined);
+  const explicitChannelType =
+    typeof conversation?.channelType === 'string' ? conversation.channelType.trim().toLowerCase() : '';
+  const hasEmailRoutingMetadata = Boolean(
+    conversation?.sourceMailboxId ||
+      conversation?.sourceMailboxAddress ||
+      conversation?.sourceMailboxType ||
+      conversation?.sourceTeamInboxId ||
+      conversation?.mailboxId ||
+      conversation?.mailboxAddress ||
+      conversation?.mailboxDisplayName ||
+      conversation?.teamInboxId ||
+      conversation?.ownershipModeAtIngest === 'team_inbox' ||
+      conversation?.ownershipModeAtIngest === 'team_visible' ||
+      conversation?.ownershipModeAtIngest === 'personal_only'
+  );
+  const inferredChannelType: 'email' | 'chat' =
+    explicitChannelType === 'email'
+      ? 'email'
+      : hasEmailRoutingMetadata
+      ? 'email'
+      : 'chat';
+  const sourceMailboxId = conversation?.sourceMailboxId || undefined;
+  const sourceMailboxAddress = conversation?.sourceMailboxAddress || undefined;
+  const sourceTeamInboxId = conversation?.sourceTeamInboxId || undefined;
+  const routingModeAtIngest = conversation?.routingModeAtIngest || undefined;
+  const mailboxId = sourceMailboxId || conversation?.mailboxId || undefined;
+  const mailboxAddress = sourceMailboxAddress || conversation?.mailboxAddress || undefined;
+  const teamInboxId = sourceTeamInboxId || conversation?.teamInboxId || undefined;
+  const routingMode = routingModeAtIngest || conversation?.routingMode || undefined;
 
   return {
     id: sessionId,
-    widgetId: conversation?.widgetId || '',
+    widgetId,
     teamId,
-    status: conversation?.status || 'active',
+    status: conversation?.status || 'open',
+    ownerType: conversation?.ownerType || undefined,
+    ownerId: conversation?.ownerId || undefined,
+    handoverState: conversation?.handoverState || undefined,
+    modeAtCreation: conversation?.modeAtCreation || undefined,
+    allowAIAtCreation: conversation?.allowAIAtCreation === true,
+    humanFollowUpRequired: conversation?.humanFollowUpRequired === true,
+    routingSnapshot: conversation?.routingSnapshot || undefined,
+    ownershipUpdatedAt: toMillis(conversation?.ownershipUpdatedAt) || undefined,
+    statusUpdatedAt: toMillis(conversation?.statusUpdatedAt) || undefined,
     lifecycleStatus: conversation?.lifecycleStatus || undefined,
     createdAt,
     lastMessageTimestamp: lastMessageAt,
@@ -110,6 +152,19 @@ export const mapConversationToSession = (conversation: any, docId: string): Agen
     lastAssignmentRequestId: conversation?.lastAssignmentRequestId || undefined,
     lastNotifiedAssignmentRequestId: conversation?.lastNotifiedAssignmentRequestId || undefined,
     chatType: conversation?.chatType || undefined,
+    channelType: inferredChannelType,
+    mailboxId,
+    mailboxAddress,
+    mailboxDisplayName: conversation?.mailboxDisplayName || undefined,
+    teamInboxId,
+    routingMode,
+    assigneeUserId: conversation?.assigneeUserId || undefined,
+    sourceMailboxId,
+    sourceMailboxAddress,
+    sourceMailboxType: conversation?.sourceMailboxType || undefined,
+    sourceTeamInboxId,
+    routingModeAtIngest,
+    ownershipModeAtIngest: conversation?.ownershipModeAtIngest || undefined,
     snoozeUntil: toMillis(conversation?.snoozeUntil) || undefined,
     snoozedBy: conversation?.snoozedBy || undefined,
     reminderAt: toMillis(conversation?.reminderAt) || undefined,

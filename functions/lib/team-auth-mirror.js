@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.mirrorTeamMemberDeleted = exports.mirrorTeamMemberUpdated = exports.mirrorTeamMemberCreated = void 0;
+exports.ensureTeamAuthMirror = exports.mirrorTeamMemberDeleted = exports.mirrorTeamMemberUpdated = exports.mirrorTeamMemberCreated = void 0;
 const firestore_1 = require("firebase-functions/v2/firestore");
+const https_1 = require("firebase-functions/v2/https");
+const firestore_2 = require("firebase-admin/firestore");
 const database_1 = require("firebase-admin/database");
 const v2_1 = require("firebase-functions/v2");
 const isActiveTeamMemberStatus = (status) => {
@@ -16,6 +18,14 @@ function toMirrorPayload(m) {
         mirroredAt: Date.now(),
     };
 }
+const upsertMirrorEntry = async (teamId, userId, role, status) => {
+    const db = (0, database_1.getDatabase)();
+    await db.ref(`team_auth/${teamId}/members/${userId}`).set({
+        role: role || "member",
+        isActive: isActiveTeamMemberStatus(status),
+        mirroredAt: Date.now(),
+    });
+};
 // CREATED: event.data is the created DocumentSnapshot
 exports.mirrorTeamMemberCreated = (0, firestore_1.onDocumentCreated)("teamMembers/{memberId}", async (event) => {
     const snap = event.data; // ✅ snapshot
@@ -57,5 +67,60 @@ exports.mirrorTeamMemberDeleted = (0, firestore_1.onDocumentDeleted)("teamMember
     const db = (0, database_1.getDatabase)();
     await db.ref(`team_auth/${data.teamId}/members/${data.userId}`).remove();
     v2_1.logger.info("Removed team member from mirror", { teamId: data.teamId, userId: data.userId });
+});
+exports.ensureTeamAuthMirror = (0, https_1.onCall)({ enforceAppCheck: true, cors: true, region: "us-central1" }, async (request) => {
+    if (!request.auth?.uid) {
+        throw new https_1.HttpsError("unauthenticated", "Authentication required");
+    }
+    const uid = request.auth.uid;
+    const requestedTeamId = typeof request.data?.teamId === "string" ? request.data.teamId.trim() : "";
+    const fs = (0, firestore_2.getFirestore)();
+    const memberQuerySnap = await fs
+        .collection("teamMembers")
+        .where("userId", "==", uid)
+        .get();
+    const memberDocs = [...memberQuerySnap.docs];
+    if (memberDocs.length === 0) {
+        const directDoc = await fs.collection("teamMembers").doc(uid).get();
+        if (directDoc.exists) {
+            memberDocs.push(directDoc);
+        }
+    }
+    const mirroredTeams = [];
+    for (const docSnap of memberDocs) {
+        const data = docSnap.data();
+        if (!data?.teamId || !data?.userId)
+            continue;
+        if (data.userId !== uid)
+            continue;
+        if (requestedTeamId && data.teamId !== requestedTeamId)
+            continue;
+        if (!isActiveTeamMemberStatus(data.status))
+            continue;
+        await upsertMirrorEntry(data.teamId, uid, data.role || "member", data.status);
+        mirroredTeams.push(data.teamId);
+    }
+    if (mirroredTeams.length === 0 && requestedTeamId) {
+        const ownerTeamSnap = await fs.collection("teams").doc(requestedTeamId).get();
+        if (ownerTeamSnap.exists) {
+            const ownerData = ownerTeamSnap.data();
+            if (ownerData?.ownerId === uid) {
+                await upsertMirrorEntry(requestedTeamId, uid, "admin", "active");
+                mirroredTeams.push(requestedTeamId);
+            }
+        }
+    }
+    if (mirroredTeams.length === 0) {
+        throw new https_1.HttpsError("permission-denied", "No active team membership found for team_auth mirror.");
+    }
+    v2_1.logger.info("Ensured team_auth mirror membership", {
+        uid,
+        requestedTeamId: requestedTeamId || null,
+        mirroredTeams
+    });
+    return {
+        ok: true,
+        mirroredTeams
+    };
 });
 //# sourceMappingURL=team-auth-mirror.js.map

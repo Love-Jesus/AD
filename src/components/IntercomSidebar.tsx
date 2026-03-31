@@ -6,13 +6,12 @@ import {
   BarChart3,
   Inbox,
   User,
+  Mail,
   Plus,
   Settings,
   CreditCard,
   Bot,
-  Sun,
   Moon,
-  Monitor,
   ChevronDown,
   ChevronLeft,
   LogOut
@@ -26,6 +25,7 @@ import "./intercom-sidebar.css";
 import { setAgentAway, getAgentAwayStatus, listenToAgentAwayStatus } from "@/services/agentStatus";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useTheme } from "@/components/theme-provider";
+import { getCurrentUserTeam } from "@/services/teams";
 
 // Type definitions
 type NavItem = {
@@ -50,7 +50,12 @@ type UserData = {
 };
 
 // Function to get navigation items based on user role
-const getNavigationData = (isAdmin: boolean, hasTeam: boolean, isPremium: boolean) => {
+const getNavigationData = (
+  isAdmin: boolean,
+  hasTeam: boolean,
+  isPremium: boolean,
+  isAgencyPlan: boolean
+) => {
   // Common data for all users
   const currentUser = auth.currentUser;
   const userData: UserData = {
@@ -80,22 +85,26 @@ const getNavigationData = (isAdmin: boolean, hasTeam: boolean, isPremium: boolea
   if (isAdmin) {
     coreNav.items.push({
       title: "Widgets",
-      url: "/widget",
+      url: isAgencyPlan ? "/widget" : "/settings?section=channels-messenger",
       icon: Plus,
-      description: "Create and manage widgets for your website",
+      description: isAgencyPlan
+        ? "Create and manage widgets for your website"
+        : "Edit your messenger and install it on your site",
     });
     coreNav.items.push({
       title: "AI Agents",
-      url: "/agents",
+      url: isAgencyPlan ? "/agents" : "/settings?section=channels-agents",
       icon: Bot,
-      description: "Create and manage AI agents",
+      description: isAgencyPlan
+        ? "Create and manage AI agents"
+        : "Edit your AI agent configuration",
     });
   } else {
     coreNav.items.push({
       title: "Widgets",
-      url: "/widget",
+      url: "/settings?section=channels-messenger",
       icon: Bot,
-      description: "View and manage widgets",
+      description: "Edit your messenger and install it on your site",
     });
   }
   
@@ -128,12 +137,15 @@ const NavLink: React.FC<{
 
   // Determine if the current item or any of its sub-items are active
   const isActive = React.useMemo(() => {
-    if (item.url && location.pathname === item.url) return true;
+    if (item.url) {
+      const currentLocation = `${location.pathname}${location.search}`;
+      if (currentLocation === item.url || location.pathname === item.url) return true;
+    }
     if (hasSubItems) {
       return item.items?.some(subItem => location.pathname.startsWith(subItem.url || '')) || false;
     }
     return false;
-  }, [location.pathname, item.url, hasSubItems, item.items]);
+  }, [location.pathname, location.search, item.url, hasSubItems, item.items]);
 
   // Expand parent if any sub-item is active, or collapse if sidebar is collapsed
   React.useEffect(() => {
@@ -227,12 +239,7 @@ const ProfileHoverMenu: React.FC<{
   const [menuPosition, setMenuPosition] = React.useState({ top: 0, left: 0 });
   const triggerRef = React.useRef<HTMLDivElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
-
-  const themeOptions = [
-    { value: 'light', label: 'Light', icon: Sun },
-    { value: 'dark', label: 'Dark', icon: Moon },
-    { value: 'system', label: 'System', icon: Monitor }
-  ];
+  const isDarkMode = theme === "dark";
 
   // Load initial away status and set up real-time listener when component mounts
   React.useEffect(() => {
@@ -266,7 +273,7 @@ const ProfileHoverMenu: React.FC<{
   const calculateMenuPosition = () => {
     if (triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
-      const menuWidth = 280;
+      const menuWidth = 296;
       
       // Use actual menu height if available, otherwise fallback to estimate
       let menuHeight = 400; // Default estimate
@@ -343,16 +350,15 @@ const ProfileHoverMenu: React.FC<{
         top: menuPosition.top,
         left: menuPosition.left,
         zIndex: 999999,
-        width: '280px',
+        width: '296px',
         overflow: 'hidden',
         animation: 'profileMenuSlideIn 0.2s ease-out',
-        borderRadius: '12px'
+        borderRadius: '14px'
       }}
     >
-      {/* User Info Section */}
-      <div className="profile-menu-section user-info-section">
-        <Link to="/settings" className="user-info-link">
-          <div className="user-info-header">
+      <div className="profile-menu-section profile-menu-user">
+        <Link to="/settings?section=profile" className="user-info-link">
+          <div className="user-info-header profile-user-header">
             <div className="user-avatar-large">
               {user.avatar ? (
                 <img src={user.avatar} alt="Profile" />
@@ -362,48 +368,60 @@ const ProfileHoverMenu: React.FC<{
               <span className={`status-indicator-large ${awayMode ? 'away' : 'online'}`}></span>
             </div>
             <div className="user-details">
-              <div className="user-name">Junior Hallberg</div>
+              <div className="user-name">{user.name}</div>
               <div className="user-email">{user.email}</div>
             </div>
           </div>
         </Link>
       </div>
 
-      {/* Status Section */}
-      <div className="profile-menu-section status-section">
-        <div className="status-item away-toggle">
-          <span className="status-label">Away mode</span>
-          <button 
-            className={`toggle-switch ${awayMode ? 'active' : ''}`}
-            onClick={handleAwayToggle}
-          >
+      <div className="profile-menu-divider" />
+
+      <div className="profile-menu-section profile-menu-actions">
+        <button
+          type="button"
+          className="profile-plain-row profile-action-row-button"
+          onClick={handleAwayToggle}
+          aria-pressed={awayMode}
+        >
+          <span className="profile-action-left">
+            <span>Away mode</span>
+          </span>
+          <span className={`toggle-switch ${awayMode ? 'active' : ''}`} aria-hidden="true">
             <span className="toggle-slider"></span>
-          </button>
-        </div>
+          </span>
+        </button>
+
+        <Link to="/settings?section=preferences" className="profile-action-row" onClick={() => setShowMenu(false)}>
+          <span className="profile-action-left">
+            <Mail className="w-4 h-4" />
+            <span>Email Preferences</span>
+          </span>
+        </Link>
+
+        <button
+          type="button"
+          className="profile-plain-row profile-action-row-button"
+          onClick={() => setTheme(isDarkMode ? "light" : "dark")}
+          aria-pressed={isDarkMode}
+        >
+          <span className="profile-action-left">
+            <Moon className="w-4 h-4" />
+            <span>{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
+          </span>
+          <span className={`toggle-switch ${isDarkMode ? 'active' : ''}`} aria-hidden="true">
+            <span className="toggle-slider"></span>
+          </span>
+        </button>
       </div>
 
-      {/* Theme Section */}
-      <div className="profile-menu-section theme-section">
-        <div className="theme-item">
-          <span className="theme-label">Theme</span>
-          <select 
-            value={theme} 
-            onChange={(e) => setTheme(e.target.value as "light" | "dark" | "system")}
-            className="theme-dropdown"
-          >
-            {themeOptions.map(({ value, label }) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <div className="profile-menu-divider" />
 
-      {/* Logout Section */}
       <div className="profile-menu-section logout-section">
-          <button className="logout-button" onClick={onLogout}>
-            <LogOut className="w-4 h-4" />
-            <span>Log out</span>
-          </button>
+        <button className="logout-button" onClick={onLogout} type="button">
+          <LogOut className="w-4 h-4" />
+          <span>Log out</span>
+        </button>
       </div>
     </div>
   ) : null;
@@ -470,6 +488,7 @@ export const IntercomSidebar: React.FC = () => {
     }
   }, []);
   const [notificationMenuOpen, setNotificationMenuOpen] = React.useState(false);
+  const [isAgencyPlan, setIsAgencyPlan] = React.useState(false);
   const notificationMenuOpenRef = React.useRef(false);
   const scheduleCollapse = React.useCallback(() => {
     if (notificationMenuOpenRef.current) {
@@ -517,6 +536,32 @@ export const IntercomSidebar: React.FC = () => {
   
   // Determine if user has premium features
   const isPremium = false;
+
+  React.useEffect(() => {
+    let isMounted = true;
+
+    const loadTeamContext = async () => {
+      const userId = auth.currentUser?.uid;
+      if (!userId) return;
+
+      try {
+        const team = await getCurrentUserTeam(userId);
+        if (!isMounted) return;
+        const canManageMultiple =
+          (team?.planType === "agency" || team?.subscriptionTier === "enterprise") &&
+          (team?.subscriptionStatus === "active" || team?.subscriptionStatus === "trialing");
+        setIsAgencyPlan(Boolean(canManageMultiple));
+      } catch (error) {
+        console.error("Failed to load sidebar team context:", error);
+      }
+    };
+
+    void loadTeamContext();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
   
   // Get current location for active state
   const location = useLocation();
@@ -524,18 +569,19 @@ export const IntercomSidebar: React.FC = () => {
   // Get navigation data based on user role
   const data = React.useMemo(
     () => {
-      const navData = getNavigationData(isAdmin, hasTeam, isPremium);
+      const navData = getNavigationData(isAdmin, hasTeam, isPremium, isAgencyPlan);
       
       // Update isActive based on current location
       navData.sections.forEach(section => {
         section.items.forEach(item => {
-          item.isActive = location.pathname === item.url;
+          const currentLocation = `${location.pathname}${location.search}`;
+          item.isActive = currentLocation === item.url || location.pathname === item.url;
         });
       });
       
       return navData;
     },
-    [isAdmin, hasTeam, isPremium, location.pathname]
+    [isAdmin, hasTeam, isPremium, isAgencyPlan, location.pathname, location.search]
   );
   
   // State to prevent hover expansion right after collapsing

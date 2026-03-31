@@ -1,22 +1,92 @@
-import { onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import * as admin from 'firebase-admin';
 import { getStripe } from './stripe';
 import { getBillingContext } from './billing-auth';
 import { writeAuditEvent } from '../../audit';
+import { hasAiIncludedPlan, normalizePlanType } from '../../utils/plan-normalization';
 
 const stripePublishableKey = defineSecret('STRIPE_PUBLISHABLE_KEY');
-const stripePriceTeamSupport = defineSecret('STRIPE_PRICE_TEAM_SUPPORT');
-const stripePriceAssistAutomate = defineSecret('STRIPE_PRICE_ASSIST_AUTOMATE');
+const stripePriceCore = defineSecret('STRIPE_PRICE_CORE');
+const stripePriceAutonomous = defineSecret('STRIPE_PRICE_AUTONOMOUS');
+const stripePriceAiResolutionMetered = defineSecret('STRIPE_PRICE_AI_RESOLUTION_METERED');
 const stripeSecretKey = defineSecret('STRIPE_SECRET_KEY');
 
 const PLAN_BY_PRICE_ID: Record<string, { planId: string; planName: string; isYearly: boolean }> = {
-  // Team Support
-  'price_1SwmW4EBIUk1LmiVIlQPRYRd': { planId: 'team_support', planName: 'Team Support', isYearly: false },
-  'price_1SwmW4EBIUk1LmiVFgdQcFW5': { planId: 'team_support', planName: 'Team Support', isYearly: true },
-  // Assist + Automate
-  'price_1SwmZoEBIUk1LmiVgqj30UTb': { planId: 'assist_automate', planName: 'Assist + Automate', isYearly: false },
-  'price_1SwmZoEBIUk1LmiVzghekL5I': { planId: 'assist_automate', planName: 'Assist + Automate', isYearly: true }
+  // Core
+  'price_1SwmW4EBIUk1LmiVIlQPRYRd': { planId: 'core', planName: 'Core', isYearly: false },
+  'price_1SwmW4EBIUk1LmiVFgdQcFW5': { planId: 'core', planName: 'Core', isYearly: true },
+  // Autonomous
+  'price_1SwmZoEBIUk1LmiVgqj30UTb': { planId: 'autonomous', planName: 'Autonomous', isYearly: false },
+  'price_1SwmZoEBIUk1LmiVzghekL5I': { planId: 'autonomous', planName: 'Autonomous', isYearly: true }
+};
+
+const resolvePlanInfoFromPrice = (
+  priceId: string
+): { planId: string; planName: string; isYearly: boolean } | null => {
+  if (PLAN_BY_PRICE_ID[priceId]) return PLAN_BY_PRICE_ID[priceId];
+
+  const agencyMonthly = process.env.STRIPE_PRICE_AGENCY || '';
+  const agencyYearly = process.env.STRIPE_PRICE_AGENCY_YEARLY || '';
+  if (agencyMonthly && priceId === agencyMonthly) {
+    return { planId: 'agency', planName: 'Agency', isYearly: false };
+  }
+  if (agencyYearly && priceId === agencyYearly) {
+    return { planId: 'agency', planName: 'Agency', isYearly: true };
+  }
+
+  return null;
+};
+
+const toHttpsError = (error: unknown, fallbackMessage: string): HttpsError => {
+  if (error instanceof HttpsError) return error;
+  const message = (error as { message?: string })?.message;
+  return new HttpsError('internal', message || fallbackMessage);
+};
+
+const planIncludesMeteredUsage = (planId?: string | null) => hasAiIncludedPlan(planId);
+
+const resolveStripeItemIds = (
+  subscription: any,
+  meteredPriceId: string | null
+): {
+  planPriceId: string | null;
+  planItemId: string | null;
+  meteredItemId: string | null;
+  currentPeriodStart: number | null;
+  currentPeriodEnd: number | null;
+} => {
+  const items = Array.isArray(subscription?.items?.data) ? subscription.items.data : [];
+  const metered = meteredPriceId
+    ? items.find((item: any) => item?.price?.id === meteredPriceId) || null
+    : null;
+  const planItem =
+    items.find((item: any) => {
+      const itemPriceId = item?.price?.id;
+      return Boolean(itemPriceId && resolvePlanInfoFromPrice(itemPriceId));
+    }) ||
+    (items.length > 0 ? items[0] : null);
+
+  const currentPeriodStart =
+    planItem?.current_period_start ??
+    subscription?.current_period_start ??
+    subscription?.start_date ??
+    subscription?.created ??
+    null;
+  const currentPeriodEnd =
+    planItem?.current_period_end ??
+    subscription?.current_period_end ??
+    subscription?.trial_end ??
+    subscription?.created ??
+    null;
+
+  return {
+    planPriceId: planItem?.price?.id || null,
+    planItemId: planItem?.id || null,
+    meteredItemId: metered?.id || null,
+    currentPeriodStart,
+    currentPeriodEnd
+  };
 };
 
 export const getStripePublishableKey = onCall(
@@ -25,7 +95,7 @@ export const getStripePublishableKey = onCall(
     const key = stripePublishableKey.value();
 
     if (!key) {
-      throw new Error('Stripe publishable key is not configured.');
+      throw new HttpsError('failed-precondition', 'Stripe publishable key is not configured.');
     }
 
     return { publishableKey: key };
@@ -36,12 +106,15 @@ export const getStripePublishableKey = onCall(
  * Create a subscription for a user
  */
 export const createSubscription = onCall(
-  { enforceAppCheck: true, secrets: [stripePriceTeamSupport, stripePriceAssistAutomate, stripeSecretKey] },
+  {
+    enforceAppCheck: true,
+    secrets: [stripePriceCore, stripePriceAutonomous, stripePriceAiResolutionMetered, stripeSecretKey]
+  },
   async (request) => {
   const stripe = getStripe();
   // Check if the user is authenticated
   if (!request.auth) {
-    throw new Error('The function must be called while authenticated.');
+    throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
   }
 
   const {
@@ -59,7 +132,7 @@ export const createSubscription = onCall(
   } = request.data;
 
   if (!priceId) {
-    throw new Error('The function must be called with priceId.');
+    throw new HttpsError('invalid-argument', 'The function must be called with priceId.');
   }
 
   try {
@@ -74,7 +147,7 @@ export const createSubscription = onCall(
       teamData.subscriptionId &&
       ['trialing', 'active', 'past_due', 'unpaid', 'incomplete'].includes(existingStatus)
     ) {
-      throw new Error('This workspace already has an active subscription.');
+      throw new HttpsError('failed-precondition', 'This workspace already has an active subscription.');
     }
 
     // Get the user from Firestore
@@ -84,15 +157,15 @@ export const createSubscription = onCall(
       .get();
 
     if (!userDoc.exists) {
-      throw new Error('User not found.');
+      throw new HttpsError('not-found', 'User not found.');
     }
 
     const userData = userDoc.data();
     let customerId = userData?.stripeCustomerId;
 
-    const planInfo = PLAN_BY_PRICE_ID[priceId];
+    const planInfo = resolvePlanInfoFromPrice(priceId);
     if (!planInfo) {
-      throw new Error('Unknown Stripe price ID.');
+      throw new HttpsError('invalid-argument', 'Unknown Stripe price ID.');
     }
 
     // Prepare customer data with additional information
@@ -178,20 +251,34 @@ export const createSubscription = onCall(
     }
 
     // Prepare subscription creation parameters
+    const meteredPriceId =
+      stripePriceAiResolutionMetered.value() || process.env.STRIPE_PRICE_AI_RESOLUTION_METERED || '';
+    const shouldAttachMetered = planIncludesMeteredUsage(planInfo.planId) && Boolean(meteredPriceId);
+    const subscriptionItems = [
+      {
+        price: priceId,
+        quantity: 1
+      },
+      ...(shouldAttachMetered
+        ? [
+            {
+              price: meteredPriceId,
+              quantity: 1
+            }
+          ]
+        : [])
+    ];
+
     const subscriptionParams: any = {
       customer: customerId,
-      items: [
-        {
-          price: priceId,
-          quantity: 1
-        }
-      ],
+      items: subscriptionItems,
       metadata: {
         firebaseUID: userId,
         teamId,
         planType: planInfo.planId,
         planName: planInfo.planName,
-        billing_cycle: planInfo.isYearly ? 'yearly' : 'monthly'
+        billing_cycle: planInfo.isYearly ? 'yearly' : 'monthly',
+        ai_usage_metered_price_id: shouldAttachMetered ? meteredPriceId : ''
       }
     };
 
@@ -236,17 +323,22 @@ export const createSubscription = onCall(
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
       });
 
-    const subscriptionItemId = subscription.items?.data?.[0]?.id || null;
+    const itemRefs = resolveStripeItemIds(subscription, shouldAttachMetered ? meteredPriceId : null);
     await db.collection('teams').doc(teamId).set(
       {
         subscriptionId: subscription.id,
         subscriptionStatus: subscription.status,
-        subscriptionItemId,
+        stripeCustomerId: customerId,
+        subscriptionItemId: itemRefs.planItemId,
+        aiUsageSubscriptionItemId: itemRefs.meteredItemId,
         trialEnd: subscription.trial_end,
         trialStatus: subscription.status === 'trialing' ? 'active' : 'ended',
         trialGateCompleted: true,
         planType: planInfo.planId,
         isYearlyBilling: planInfo.isYearly,
+        currentPeriodStart: itemRefs.currentPeriodStart,
+        currentPeriodEnd: itemRefs.currentPeriodEnd,
+        includedResolutions: planIncludesMeteredUsage(planInfo.planId) ? 500 : 0,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
       },
       { merge: true }
@@ -269,7 +361,7 @@ export const createSubscription = onCall(
     };
   } catch (error: any) {
     console.error('Error creating subscription:', error);
-    throw new Error(error.message || 'An error occurred while creating the subscription');
+    throw toHttpsError(error, 'An error occurred while creating the subscription');
   }
 });
 
@@ -277,11 +369,14 @@ export const createSubscription = onCall(
  * Create a trial subscription for new users (14-day trial)
  */
 export const createTrialSubscription = onCall(
-  { enforceAppCheck: true, secrets: [stripePriceTeamSupport, stripePriceAssistAutomate, stripeSecretKey] },
+  {
+    enforceAppCheck: true,
+    secrets: [stripePriceCore, stripePriceAutonomous, stripePriceAiResolutionMetered, stripeSecretKey]
+  },
   async (request) => {
   const stripe = getStripe();
   if (!request.auth) {
-    throw new Error('The function must be called while authenticated.');
+    throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
   }
 
   const { planType, trialStartTrigger, widgetId } = request.data || {};
@@ -298,43 +393,44 @@ export const createTrialSubscription = onCall(
       teamData.subscriptionId &&
       ['trialing', 'active', 'past_due', 'unpaid', 'incomplete'].includes(existingStatus)
     ) {
-      throw new Error('This workspace already has an active subscription.');
+      throw new HttpsError('failed-precondition', 'This workspace already has an active subscription.');
     }
 
-    if (teamData.subscriptionId) {
-      if (trialStartTrigger && !teamData.trialStartTrigger) {
-        await teamRef.update({
-          trialStartTrigger,
-          trialStartedAt: admin.firestore.FieldValue.serverTimestamp(),
-          trialGateCompleted: true,
-          updatedAt: admin.firestore.FieldValue.serverTimestamp()
-        });
-      }
+	    if (teamData.subscriptionId) {
+	      // Stale/canceled subscriptions should not block creating a fresh trial.
+	      await teamRef.update({
+	        subscriptionId: null,
+	        subscriptionItemId: null,
+	        aiUsageSubscriptionItemId: null,
+	        subscriptionStatus: 'inactive',
+	        trialStatus: 'ended',
+	        updatedAt: admin.firestore.FieldValue.serverTimestamp()
+	      });
+	    }
 
-      return {
-        subscriptionId: teamData.subscriptionId,
-        trialEnd: teamData.trialEnd || null,
-        status: teamData.subscriptionStatus || 'trialing'
-      };
-    }
+    const normalizedTeamPlan = normalizePlanType(teamData.planType);
+    const normalizedRequestedPlan = normalizePlanType(typeof planType === 'string' ? planType : null);
+    const resolvedPlanType = normalizedTeamPlan || normalizedRequestedPlan || 'core';
 
-    const resolvedPlanType =
-      teamData.planType === 'assist_automate' || teamData.planType === 'team_support'
-        ? teamData.planType
-        : planType === 'assist_automate'
-          ? 'assist_automate'
-          : 'team_support';
+    const corePriceId =
+      stripePriceCore.value() || process.env.STRIPE_PRICE_CORE || 'price_1SwmW4EBIUk1LmiVIlQPRYRd';
+    const autonomousPriceId =
+      stripePriceAutonomous.value() || process.env.STRIPE_PRICE_AUTONOMOUS || 'price_1SwmZoEBIUk1LmiVgqj30UTb';
+    const agencyPriceId = process.env.STRIPE_PRICE_AGENCY || autonomousPriceId;
+    const meteredPriceId =
+      stripePriceAiResolutionMetered.value() || process.env.STRIPE_PRICE_AI_RESOLUTION_METERED || '';
 
-    const teamSupportPriceId =
-      stripePriceTeamSupport.value() || process.env.STRIPE_PRICE_TEAM_SUPPORT || 'price_1SwmW4EBIUk1LmiVIlQPRYRd';
-    const assistAutomatePriceId =
-      stripePriceAssistAutomate.value() || process.env.STRIPE_PRICE_ASSIST_AUTOMATE || 'price_1SwmZoEBIUk1LmiVgqj30UTb';
-
-    const priceId = resolvedPlanType === 'assist_automate' ? assistAutomatePriceId : teamSupportPriceId;
+    const priceId =
+      resolvedPlanType === 'core'
+        ? corePriceId
+        : resolvedPlanType === 'agency'
+          ? agencyPriceId
+          : autonomousPriceId;
+    const shouldAttachMetered = planIncludesMeteredUsage(resolvedPlanType) && Boolean(meteredPriceId);
 
     const userDoc = await db.collection('users').doc(userId).get();
     if (!userDoc.exists) {
-      throw new Error('User not found.');
+      throw new HttpsError('not-found', 'User not found.');
     }
 
     const userData = userDoc.data() || {};
@@ -386,7 +482,15 @@ export const createTrialSubscription = onCall(
           {
             price: priceId,
             quantity: 1
-          }
+          },
+          ...(shouldAttachMetered
+            ? [
+                {
+                  price: meteredPriceId,
+                  quantity: 1
+                }
+              ]
+            : [])
         ],
         trial_period_days: 14,
         payment_behavior: 'allow_incomplete',
@@ -395,13 +499,16 @@ export const createTrialSubscription = onCall(
           teamId,
           planType: resolvedPlanType,
           widgetId: widgetId || '',
-          trial_start_trigger: trialStartTrigger || ''
+          trial_start_trigger: trialStartTrigger || '',
+          ai_usage_metered_price_id: shouldAttachMetered ? meteredPriceId : ''
         }
       },
       { idempotencyKey }
     );
 
-    const subscriptionItemId = subscription.items?.data?.[0]?.id || null;
+    const itemRefs = resolveStripeItemIds(subscription, shouldAttachMetered ? meteredPriceId : null);
+    const currentPeriodStart = itemRefs.currentPeriodStart;
+    const currentPeriodEnd = itemRefs.currentPeriodEnd;
 
     await db.collection('subscriptions').doc(subscription.id).set({
       id: subscription.id,
@@ -413,9 +520,10 @@ export const createTrialSubscription = onCall(
       priceId,
       planType: resolvedPlanType,
       widgetId: widgetId || null,
-      subscriptionItemId,
-      currentPeriodStart: subscription.current_period_start,
-      currentPeriodEnd: subscription.current_period_end,
+      subscriptionItemId: itemRefs.planItemId,
+      aiUsageSubscriptionItemId: itemRefs.meteredItemId,
+      currentPeriodStart,
+      currentPeriodEnd,
       cancelAtPeriodEnd: subscription.cancel_at_period_end,
       trialEnd: subscription.trial_end,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -425,12 +533,16 @@ export const createTrialSubscription = onCall(
     await teamRef.update({
       subscriptionId: subscription.id,
       subscriptionStatus: subscription.status,
-      subscriptionItemId,
+      subscriptionItemId: itemRefs.planItemId,
+      aiUsageSubscriptionItemId: itemRefs.meteredItemId,
       trialEnd: subscription.trial_end,
       trialGateCompleted: true,
       planType: resolvedPlanType,
       stripeCustomerId: customerId,
       trialStatus: subscription.status === 'trialing' ? 'active' : 'pending',
+      currentPeriodStart,
+      currentPeriodEnd,
+      includedResolutions: planIncludesMeteredUsage(resolvedPlanType) ? 500 : 0,
       trialStartTrigger: trialStartTrigger || teamData.trialStartTrigger || null,
       trialStartedAt: trialStartTrigger
         ? admin.firestore.FieldValue.serverTimestamp()
@@ -445,7 +557,7 @@ export const createTrialSubscription = onCall(
     };
   } catch (error: any) {
     console.error('Error creating trial subscription:', error);
-    throw new Error(error.message || 'An error occurred while creating the trial subscription');
+    throw toHttpsError(error, 'An error occurred while creating the trial subscription');
   }
 });
 
@@ -458,13 +570,13 @@ export const createPaymentIntent = onCall(
   const stripe = getStripe();
   // Check if the user is authenticated
   if (!request.auth) {
-    throw new Error('The function must be called while authenticated.');
+    throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
   }
 
   const { amount, currency = 'usd' } = request.data;
 
   if (!amount) {
-    throw new Error('The function must be called with an amount.');
+    throw new HttpsError('invalid-argument', 'The function must be called with an amount.');
   }
 
   try {
@@ -476,7 +588,7 @@ export const createPaymentIntent = onCall(
       .get();
 
     if (!userDoc.exists) {
-      throw new Error('User not found.');
+      throw new HttpsError('not-found', 'User not found.');
     }
 
     const userData = userDoc.data();
@@ -516,7 +628,7 @@ export const createPaymentIntent = onCall(
     };
   } catch (error: any) {
     console.error('Error creating payment intent:', error);
-    throw new Error(error.message || 'An error occurred while creating the payment intent');
+    throw toHttpsError(error, 'An error occurred while creating the payment intent');
   }
 });
 
@@ -529,13 +641,13 @@ export const cancelSubscription = onCall(
   const stripe = getStripe();
   // Check if the user is authenticated
   if (!request.auth) {
-    throw new Error('The function must be called while authenticated.');
+    throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
   }
 
   const { subscriptionId } = request.data;
 
   if (!subscriptionId) {
-    throw new Error('The function must be called with a subscriptionId.');
+    throw new HttpsError('invalid-argument', 'The function must be called with a subscriptionId.');
   }
 
   try {
@@ -550,7 +662,7 @@ export const cancelSubscription = onCall(
       .get();
 
     if (!userDoc.exists) {
-      throw new Error('User not found.');
+      throw new HttpsError('not-found', 'User not found.');
     }
 
     const userData = userDoc.data();
@@ -558,7 +670,7 @@ export const cancelSubscription = onCall(
 
     // Check if the subscription belongs to the user
     if (subscription.customer !== customerId) {
-      throw new Error('The subscription does not belong to the authenticated user.');
+      throw new HttpsError('permission-denied', 'The subscription does not belong to the authenticated user.');
     }
 
     // Cancel the subscription at the end of the current period
@@ -586,7 +698,7 @@ export const cancelSubscription = onCall(
     return { success: true };
   } catch (error: any) {
     console.error('Error canceling subscription:', error);
-    throw new Error(error.message || 'An error occurred while canceling the subscription');
+    throw toHttpsError(error, 'An error occurred while canceling the subscription');
   }
 });
 
@@ -594,28 +706,28 @@ export const cancelSubscription = onCall(
  * Update a subscription
  */
 export const updateSubscription = onCall(
-  { enforceAppCheck: true, secrets: [stripeSecretKey] },
+  { enforceAppCheck: true, secrets: [stripeSecretKey, stripePriceAiResolutionMetered] },
   async (request) => {
   const stripe = getStripe();
   // Check if the user is authenticated
   if (!request.auth) {
-    throw new Error('The function must be called while authenticated.');
+    throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
   }
 
   const { subscriptionId, newPriceId } = request.data;
 
   if (!subscriptionId || !newPriceId) {
-    throw new Error('The function must be called with subscriptionId and newPriceId.');
+    throw new HttpsError('invalid-argument', 'The function must be called with subscriptionId and newPriceId.');
   }
 
   try {
     const { teamId } = await getBillingContext(request.auth.uid);
     // Get the subscription from Stripe
     const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-    const planInfo = PLAN_BY_PRICE_ID[newPriceId];
+    const planInfo = resolvePlanInfoFromPrice(newPriceId);
 
     if (!planInfo) {
-      throw new Error('Unknown Stripe price ID.');
+      throw new HttpsError('invalid-argument', 'Unknown Stripe price ID.');
     }
 
     // Get the user from Firestore
@@ -625,7 +737,7 @@ export const updateSubscription = onCall(
       .get();
 
     if (!userDoc.exists) {
-      throw new Error('User not found.');
+      throw new HttpsError('not-found', 'User not found.');
     }
 
     const userData = userDoc.data();
@@ -633,24 +745,85 @@ export const updateSubscription = onCall(
 
     // Check if the subscription belongs to the user
     if (subscription.customer !== customerId) {
-      throw new Error('The subscription does not belong to the authenticated user.');
+      throw new HttpsError('permission-denied', 'The subscription does not belong to the authenticated user.');
     }
 
-    // Update the subscription with the new price
-    await stripe.subscriptions.update(subscriptionId, {
-      items: [
-        {
-          id: subscription.items.data[0].id,
-          price: newPriceId
-        }
-      ],
+    const meteredPriceId =
+      stripePriceAiResolutionMetered.value() || process.env.STRIPE_PRICE_AI_RESOLUTION_METERED || '';
+    const itemRefs = resolveStripeItemIds(subscription, meteredPriceId || null);
+    const shouldUseMetered = planIncludesMeteredUsage(planInfo.planId) && Boolean(meteredPriceId);
+
+    const itemUpdates: any[] = [];
+    if (itemRefs.planItemId) {
+      itemUpdates.push({
+        id: itemRefs.planItemId,
+        price: newPriceId
+      });
+    } else {
+      itemUpdates.push({
+        price: newPriceId,
+        quantity: 1
+      });
+    }
+
+    if (shouldUseMetered) {
+      if (itemRefs.meteredItemId) {
+        itemUpdates.push({
+          id: itemRefs.meteredItemId,
+          price: meteredPriceId,
+          quantity: 1
+        });
+      } else {
+        itemUpdates.push({
+          price: meteredPriceId,
+          quantity: 1
+        });
+      }
+    } else if (itemRefs.meteredItemId) {
+      itemUpdates.push({
+        id: itemRefs.meteredItemId,
+        deleted: true
+      });
+    }
+
+    const updatedSubscription = await stripe.subscriptions.update(subscriptionId, {
+      items: itemUpdates,
       metadata: {
         ...subscription.metadata,
         planType: planInfo.planId,
         planName: planInfo.planName,
-        billing_cycle: planInfo.isYearly ? 'yearly' : 'monthly'
+        billing_cycle: planInfo.isYearly ? 'yearly' : 'monthly',
+        ai_usage_metered_price_id: shouldUseMetered ? meteredPriceId : ''
       }
     });
+
+    const updatedItems = resolveStripeItemIds(updatedSubscription, shouldUseMetered ? meteredPriceId : null);
+    await admin.firestore().collection('teams').doc(teamId).set(
+      {
+        planType: planInfo.planId,
+        subscriptionItemId: updatedItems.planItemId,
+        aiUsageSubscriptionItemId: updatedItems.meteredItemId,
+        currentPeriodStart: updatedItems.currentPeriodStart,
+        currentPeriodEnd: updatedItems.currentPeriodEnd,
+        includedResolutions: planIncludesMeteredUsage(planInfo.planId) ? 500 : 0,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp()
+      },
+      { merge: true }
+    );
+
+    await admin.firestore().collection('subscriptions').doc(subscriptionId).set(
+      {
+        planId: planInfo.planId,
+        planType: planInfo.planId,
+        priceId: newPriceId,
+        subscriptionItemId: updatedItems.planItemId,
+        aiUsageSubscriptionItemId: updatedItems.meteredItemId,
+        currentPeriodStart: updatedItems.currentPeriodStart,
+        currentPeriodEnd: updatedItems.currentPeriodEnd,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp()
+      },
+      { merge: true }
+    );
 
     await writeAuditEvent({
       teamId,
@@ -663,7 +836,7 @@ export const updateSubscription = onCall(
     return { success: true };
   } catch (error: any) {
     console.error('Error updating subscription:', error);
-    throw new Error(error.message || 'An error occurred while updating the subscription');
+    throw toHttpsError(error, 'An error occurred while updating the subscription');
   }
 });
 
@@ -676,7 +849,7 @@ export const getPaymentMethods = onCall(
   const stripe = getStripe();
   // Check if the user is authenticated
   if (!request.auth) {
-    throw new Error('The function must be called while authenticated.');
+    throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
   }
 
   try {
@@ -688,7 +861,7 @@ export const getPaymentMethods = onCall(
       .get();
 
     if (!userDoc.exists) {
-      throw new Error('User not found.');
+      throw new HttpsError('not-found', 'User not found.');
     }
 
     const userData = userDoc.data();
@@ -707,6 +880,6 @@ export const getPaymentMethods = onCall(
     return paymentMethods.data;
   } catch (error: any) {
     console.error('Error getting payment methods:', error);
-    throw new Error(error.message || 'An error occurred while getting payment methods');
+    throw toHttpsError(error, 'An error occurred while getting payment methods');
   }
 });

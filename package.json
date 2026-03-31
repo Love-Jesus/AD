@@ -11,7 +11,7 @@
     "build:functions": "npm --prefix functions run build",
     "build:all": "npm run build:platform && npm run build:functions && npm run build:landing && npm run build:help",
     "build": "tsc -b && vite build",
-    "build:landing": "vite build --config landing-vite.config.js",
+    "build:landing": "vite build --config landing-vite.config.js && cp landing-dist/landing-index.html landing-dist/index.html",
     "build:help": "vite build --config help-vite.config.js",
     "deploy:rules": "firebase deploy --project adealo-ce238 --only firestore:rules,storage",
     "deploy:functions": "npm run build:functions && firebase deploy --project adealo-ce238 --only functions",
@@ -22,9 +22,15 @@
     "deploy:platform": "npm run build:all && firebase deploy --project adealo-ce238 --only firestore:rules,storage,functions,hosting:platform,hosting:landing,hosting:helpdesk",
     "deploy:preview": "npm run build:platform && npm run build:landing && npm run build:help && firebase hosting:channel:deploy preview --project adealo-ce238 --only platform,landing,helpdesk --expires 7d",
     "lint": "eslint .",
+    "ops:inbox:migrate:dry-run": "node tools/migrations/backfill-inbox-integrity.mjs --dry-run",
+    "ops:inbox:migrate": "node tools/migrations/backfill-inbox-integrity.mjs",
+    "ops:sessions:repair:dry-run": "node tools/migrations/backfill-session-routing-integrity.mjs --dry-run --fix-mismatch",
+    "ops:sessions:repair": "node tools/migrations/backfill-session-routing-integrity.mjs --fix-mismatch",
     "preview": "vite preview",
     "minify": "node minify.js",
-    "secrets:scan": "bash ./tools/security/scan-secrets.sh"
+    "secrets:scan": "bash ./tools/security/scan-secrets.sh",
+    "build:widget": "npm --prefix ../chat-widget run build && mkdir -p widget-dist && cp ../chat-widget/dist/widget.js widget-dist/widget.js",
+    "deploy:hosting:widget": "npm run build:widget && firebase deploy --project adealo-ce238 --only hosting:widget"
   },
   "overrides": {
     "react-is": "^19.0.0-rc-69d4b800-20241021"

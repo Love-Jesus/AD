@@ -20,7 +20,10 @@ service cloud.firestore {
     function isAdmin() {
       return isAuthenticated()
         && exists(/databases/$(database)/documents/users/$(myUid()))
-        && get(/databases/$(database)/documents/users/$(myUid())).data.role == 'admin';
+        && (
+          get(/databases/$(database)/documents/users/$(myUid())).data.role == 'admin' ||
+          get(/databases/$(database)/documents/users/$(myUid())).data.role == 'super_admin'
+        );
     }
 
     // Current user's team member doc (exists check separated so we can reuse safely)
@@ -79,6 +82,16 @@ service cloud.firestore {
 
     function ownsDocument(userId) {
       return isAuthenticated() && myUid() == userId;
+    }
+
+    // Ingest routing identity for team conversations must remain immutable after create.
+    function conversationRoutingIdentityUnchanged() {
+      return request.resource.data.sourceMailboxId == resource.data.sourceMailboxId &&
+        request.resource.data.sourceMailboxAddress == resource.data.sourceMailboxAddress &&
+        request.resource.data.sourceMailboxType == resource.data.sourceMailboxType &&
+        request.resource.data.sourceTeamInboxId == resource.data.sourceTeamInboxId &&
+        request.resource.data.routingModeAtIngest == resource.data.routingModeAtIngest &&
+        request.resource.data.ownershipModeAtIngest == resource.data.ownershipModeAtIngest;
     }
 
     function safeUserProfileKeys() {
@@ -187,10 +200,16 @@ service cloud.firestore {
         isAdmin()
       );
 
-      allow create: if isAuthenticated() && (isTeamAdmin(request.resource.data.teamId) || isAdmin());
+      allow create: if isAuthenticated() && (
+        isAdmin() ||
+        (request.resource.data.teamId != null && isActiveMemberOf(request.resource.data.teamId)) ||
+        (request.resource.data.base.teamId != null && isActiveMemberOf(request.resource.data.base.teamId))
+      );
       allow update: if isAuthenticated() &&
         (
           isAdmin()
+          || (resource.data.teamId != null && isActiveMemberOf(resource.data.teamId))
+          || (resource.data.base.teamId != null && isActiveMemberOf(resource.data.base.teamId))
           || (resource.data.teamId != null && isTeamAdmin(resource.data.teamId))
           || (resource.data.base.teamId != null && isTeamAdmin(resource.data.base.teamId))
         );
@@ -349,7 +368,6 @@ service cloud.firestore {
           'slack_channel_id',
           'slack_channel_name',
           'slack_team_name',
-          'defaultMailboxId',
           'agent_name',
           'agent_personality',
           'company_name',
@@ -363,6 +381,7 @@ service cloud.firestore {
           'system_prompt_enabled',
           'handoff_settings',
           'aiUsageLimits',
+          'knowledge_health_questions',
           'updatedAt'
         ]) &&
         (
@@ -403,6 +422,22 @@ service cloud.firestore {
         allow create, update, delete: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
       }
 
+      // --- Agent Conversations ---
+      match /conversations/{conversationId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow update: if isAuthenticated() &&
+          (isTeamMember(teamId) || isAdmin()) &&
+          conversationRoutingIdentityUnchanged();
+        allow delete: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
+      }
+
+      // --- Lifecycle State ---
+      match /lifecycle/{docId} {
+        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow create, update, delete: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
+      }
+
       // --- Help Center (Admin-managed) ---
       match /help_articles/{articleId} {
         allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
@@ -427,7 +462,7 @@ service cloud.firestore {
       }
 
       match /audit_events/{eventId} {
-        allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
+        allow get, read, list: if isAuthenticated() && (isTeamAdmin(teamId) || isAdmin());
         allow create, update, delete: if false;
       }
 
@@ -435,6 +470,46 @@ service cloud.firestore {
         allow get, read, list: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
         allow create, update, delete: if false;
       }
+    }
+
+    // --- Knowledge Base Upload Queue ---
+    match /knowledgeBaseUploads/{uploadId} {
+      allow read: if isAuthenticated() && (
+        (resource.data.teamId is string && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.teamId is string &&
+        isActiveMemberOf(request.resource.data.teamId) &&
+        request.resource.data.userId == myUid() &&
+        request.resource.data.fileName is string &&
+        request.resource.data.fileUrl is string &&
+        (
+          !request.resource.data.keys().hasAny(['filePath']) ||
+          request.resource.data.filePath is string
+        ) &&
+        request.resource.data.status == 'uploaded' &&
+        request.resource.data.keys().hasOnly([
+          'teamId',
+          'userId',
+          'fileName',
+          'fileUrl',
+          'filePath',
+          'fileSize',
+          'contentType',
+          'docType',
+          'productArea',
+          'language',
+          'status',
+          'createdAt'
+        ]) &&
+        (
+          request.resource.data.createdAt is timestamp ||
+          isServerTimestampField(request.resource.data.createdAt)
+        );
+
+      allow update, delete: if false;
     }
 
     // --- Team Settings ---
@@ -457,6 +532,15 @@ service cloud.firestore {
 
     match /teamUsageDaily/{docId} {
       allow read: if isAuthenticated() && isTeamMember(resource.data.teamId);
+      allow write: if false;
+    }
+
+    match /teamAiUsagePeriods/{docId} {
+      allow read: if isAuthenticated() && (
+        isAdmin() ||
+        (resource != null && resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        (resource == null && hasMyMembership() && docId.matches('^' + myTeamId() + '_.*$'))
+      );
       allow write: if false;
     }
 
@@ -633,6 +717,20 @@ service cloud.firestore {
     match /templates/{templateId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
+    }
+
+    // --- Shared Mailboxes ---
+    // Used by inbox/email integration (team-scoped).
+    match /mailboxes/{mailboxId} {
+      allow get, read, list: if isAuthenticated() && (
+        (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||
+        isAdmin()
+      );
+      allow create, update, delete: if isAuthenticated() && (
+        (request.resource.data.teamId != null && isTeamAdmin(request.resource.data.teamId)) ||
+        (resource.data.teamId != null && isTeamAdmin(resource.data.teamId)) ||
+        isAdmin()
+      );
     }
 
     // --- Widget Sessions ---

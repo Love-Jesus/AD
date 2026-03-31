@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Loader2, Trash2, ShieldAlert } from "lucide-react";
+import { Loader2, Trash2, ShieldAlert, UserX } from "lucide-react";
 import { useAuth } from "@/lib/useAuth";
+import { auth } from "@/lib/firebase";
 import { isTeamAdmin } from "@/services/teamMembers";
 import { usePrivacySettings } from "@/hooks/usePrivacySettings";
-import { deleteUserData, updatePrivacySettings } from "@/services/privacy";
+import { deleteOwnAccount as deleteOwnAccountRequest, deleteUserData, updatePrivacySettings } from "@/services/privacy";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { signOut } from "firebase/auth";
 
 const RETENTION_OPTIONS = [30, 90, 180];
 const AUDIT_OPTIONS = [180, 365, 730];
@@ -27,6 +29,12 @@ export function PrivacySettings() {
   const [confirmText, setConfirmText] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteResult, setDeleteResult] = useState<string | null>(null);
+  const [accountConfirmText, setAccountConfirmText] = useState("");
+  const [accountEmailConfirm, setAccountEmailConfirm] = useState("");
+  const [accountDeleteBusy, setAccountDeleteBusy] = useState(false);
+  const [accountDeleteResult, setAccountDeleteResult] = useState<string | null>(null);
+
+  const currentUserEmail = (user?.email || "").trim().toLowerCase();
 
   useEffect(() => {
     setRetentionDays(String(settings.retentionDays || 90));
@@ -48,21 +56,33 @@ export function PrivacySettings() {
     };
   }, [teamId, user?.uid]);
 
-  const handleSave = async () => {
+  const saveRetentionSettings = async (nextRetentionDays: string, nextAuditRetentionDays: string) => {
     if (!teamId) return;
     setSaving(true);
     setMessage(null);
     try {
       await updatePrivacySettings(teamId, {
-        retentionDays: Number(retentionDays),
-        auditRetentionDays: Number(auditRetentionDays)
+        retentionDays: Number(nextRetentionDays),
+        auditRetentionDays: Number(nextAuditRetentionDays)
       });
-      setMessage("Privacy settings saved.");
+      setMessage("Retention settings saved.");
     } catch (err: any) {
       setMessage(err?.message || "Failed to save settings.");
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleRetentionDaysChange = (value: string) => {
+    setRetentionDays(value);
+    if (!isAdmin || !teamId) return;
+    void saveRetentionSettings(value, auditRetentionDays);
+  };
+
+  const handleAuditRetentionDaysChange = (value: string) => {
+    setAuditRetentionDays(value);
+    if (!isAdmin || !teamId) return;
+    void saveRetentionSettings(retentionDays, value);
   };
 
   const handleDelete = async () => {
@@ -88,6 +108,40 @@ export function PrivacySettings() {
       setDeleteResult(err?.message || "Failed to delete user data.");
     } finally {
       setDeleteBusy(false);
+    }
+  };
+
+  const handleDeleteOwnAccount = async () => {
+    if (!user) {
+      setAccountDeleteResult("You must be logged in to delete your account.");
+      return;
+    }
+    if (!currentUserEmail) {
+      setAccountDeleteResult("No account email found. Contact support to continue.");
+      return;
+    }
+    if (accountEmailConfirm.trim().toLowerCase() !== currentUserEmail) {
+      setAccountDeleteResult("Enter your account email exactly to confirm.");
+      return;
+    }
+    if (accountConfirmText.trim() !== "DELETE ACCOUNT") {
+      setAccountDeleteResult("Type DELETE ACCOUNT to confirm.");
+      return;
+    }
+
+    setAccountDeleteBusy(true);
+    setAccountDeleteResult(null);
+    try {
+      await deleteOwnAccountRequest();
+      await signOut(auth).catch(() => null);
+      setAccountDeleteResult("Account deleted. Redirecting to signup...");
+      window.setTimeout(() => {
+        window.location.assign("/signup");
+      }, 750);
+    } catch (err: any) {
+      setAccountDeleteResult(err?.message || "Failed to delete account.");
+    } finally {
+      setAccountDeleteBusy(false);
     }
   };
 
@@ -118,7 +172,7 @@ export function PrivacySettings() {
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label>Conversation retention</Label>
-              <Select value={retentionDays} onValueChange={setRetentionDays} disabled={!isAdmin}>
+              <Select value={retentionDays} onValueChange={handleRetentionDaysChange} disabled={!isAdmin || saving}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select retention window" />
                 </SelectTrigger>
@@ -134,7 +188,7 @@ export function PrivacySettings() {
             </div>
             <div className="space-y-2">
               <Label>Audit log retention</Label>
-              <Select value={auditRetentionDays} onValueChange={setAuditRetentionDays} disabled={!isAdmin}>
+              <Select value={auditRetentionDays} onValueChange={handleAuditRetentionDaysChange} disabled={!isAdmin || saving}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select audit retention" />
                 </SelectTrigger>
@@ -150,11 +204,8 @@ export function PrivacySettings() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {saving && <Loader2 className="h-4 w-4 animate-spin text-slate-300" />}
             {message && <span className="text-sm text-slate-300">{message}</span>}
-            <Button onClick={handleSave} disabled={!isAdmin || saving}>
-              {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Save retention
-            </Button>
           </div>
         </CardContent>
       </Card>
@@ -202,6 +253,57 @@ export function PrivacySettings() {
           </div>
           <Textarea
             value="This action deletes identity records, sessions, and messages tied to this email. It cannot be undone."
+            readOnly
+            className="text-xs text-slate-400"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-destructive">
+            <UserX className="h-4 w-4" />
+            Delete my account
+          </CardTitle>
+          <CardDescription>
+            Permanently delete your login account and remove your workspace membership.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="account-delete-email">Confirm your email</Label>
+            <Input
+              id="account-delete-email"
+              placeholder={currentUserEmail || "you@company.com"}
+              value={accountEmailConfirm}
+              onChange={(event) => setAccountEmailConfirm(event.target.value)}
+              disabled={accountDeleteBusy}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="account-delete-confirm">Type DELETE ACCOUNT to confirm</Label>
+            <Input
+              id="account-delete-confirm"
+              placeholder="DELETE ACCOUNT"
+              value={accountConfirmText}
+              onChange={(event) => setAccountConfirmText(event.target.value)}
+              disabled={accountDeleteBusy}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="destructive"
+              onClick={handleDeleteOwnAccount}
+              disabled={accountDeleteBusy}
+            >
+              {accountDeleteBusy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              <UserX className="h-4 w-4 mr-2" />
+              Delete my account
+            </Button>
+            {accountDeleteResult && <Badge variant="secondary">{accountDeleteResult}</Badge>}
+          </div>
+          <Textarea
+            value="Workspace owners must transfer ownership before deleting their account."
             readOnly
             className="text-xs text-slate-400"
           />

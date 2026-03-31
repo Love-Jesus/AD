@@ -8,14 +8,14 @@ import { HubspotAuthConfig } from "@/services/crm/hubspotTypes";
 export const HUBSPOT_API_BASE_URL = "https://api.hubapi.com";
 export const HUBSPOT_AUTH_URL = "https://app.hubspot.com/oauth/authorize";
 export const HUBSPOT_TOKEN_URL = "https://api.hubapi.com/oauth/v1/token";
-export const HUBSPOT_API_KEY = import.meta.env.VITE_HUBSPOT_API_KEY || "eu1-ace1-298d-462a-9109-b5cae552d027";
+export const HUBSPOT_API_KEY = import.meta.env.VITE_HUBSPOT_API_KEY || "";
 
 // HubSpot OAuth configuration
 // These values should be stored in environment variables in production
 export const hubspotAuthConfig: HubspotAuthConfig = {
   clientId: import.meta.env.VITE_HUBSPOT_CLIENT_ID || "",
   clientSecret: import.meta.env.VITE_HUBSPOT_CLIENT_SECRET || "",
-  redirectUri: import.meta.env.VITE_HUBSPOT_REDIRECT_URI || "http://localhost:5173/auth/hubspot/callback",
+  redirectUri: import.meta.env.VITE_HUBSPOT_REDIRECT_URI || "",
   scopes: [
     "crm.objects.contacts.read",
     "crm.objects.contacts.write",

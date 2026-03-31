@@ -14,8 +14,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TipTapEditor } from "@/components/email/TipTapEditor";
+import { SlashCommands } from "@/components/email/SlashCommands";
 import { uploadFile, isAllowedFileType } from "@/services/fileUpload";
-import { getCannedResponses, incrementUsageCount, initializeDefaultCannedResponses, CannedResponse as CannedResponseType } from "@/services/cannedResponses";
+import {
+  getCannedResponses,
+  incrementUsageCount,
+  initializeDefaultCannedResponses,
+  createCannedResponse,
+  updateCannedResponse,
+  deleteCannedResponse,
+  CannedResponse as CannedResponseType
+} from "@/services/cannedResponses";
 import DOMPurify from "dompurify";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -24,7 +33,6 @@ import {
   Clock,
   MoreHorizontal,
   FileText,
-  Send,
   Trash,
   ChevronDown,
   ChevronUp,
@@ -41,6 +49,7 @@ import {
   Hexagon,
   Square,
   RotateCcw,
+  Zap,
 } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import { AgentSession, AgentMessage, assignChatSession, acceptAgentSession } from "@/services/agentHandover";
@@ -54,6 +63,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { exportConversation } from "@/services/privacy";
 import { formatDistanceToNow } from 'date-fns';
 import { Copy } from "lucide-react";
+import { normalizeConversationStatus, normalizeOwnerType } from "@/lib/conversationLifecycle";
 
 // Performance optimization: cache formatted message content
 const agentMessageCache = new Map(); // messageId -> { formattedContent, timestamp }
@@ -129,6 +139,20 @@ const ChatHeaderAvatar = ({ seed, label }: { seed: string; label: string }) => {
 };
 
 type LifecycleStatus = 'open' | 'waiting_customer' | 'waiting_internal' | 'closed';
+type RoutingSourceInput = {
+  sourceMailboxAddress?: string | null;
+  mailboxAddress?: string | null;
+  sourceMailboxType?: 'shared' | 'personal' | null;
+  ownershipModeAtIngest?: 'team_inbox' | 'team_visible' | 'personal_only' | null;
+  sourceTeamInboxId?: string | null;
+  teamInboxId?: string | null;
+};
+
+type RoutingContext = {
+  chip: string;
+  reason: string;
+  mailboxAddress: string;
+};
 
 const LIFECYCLE_STATUS_LABELS: Record<LifecycleStatus, string> = {
   open: 'Open',
@@ -159,6 +183,75 @@ const getDefaultReminder = () => {
   tomorrow.setDate(now.getDate() + 1);
   tomorrow.setHours(9, 0, 0, 0);
   return tomorrow;
+};
+
+const resolveRoutingContext = (
+  source: RoutingSourceInput,
+  teamInboxNameById: Record<string, string>
+): RoutingContext | null => {
+  const mailboxAddress = (
+    source.sourceMailboxAddress ||
+    source.mailboxAddress ||
+  ""
+  ).trim();
+  const sourceTeamInboxId = source.sourceTeamInboxId || source.teamInboxId || null;
+  const sourceTeamInboxName = sourceTeamInboxId ? teamInboxNameById[sourceTeamInboxId] : "";
+  const hasRoutingMetadata = Boolean(
+    mailboxAddress ||
+      sourceTeamInboxId ||
+      source.sourceMailboxType ||
+      source.ownershipModeAtIngest
+  );
+  if (!hasRoutingMetadata) return null;
+
+  const isPersonal =
+    source.ownershipModeAtIngest === "personal_only" || source.sourceMailboxType === "personal";
+  const isTeamInbox =
+    source.ownershipModeAtIngest === "team_inbox" ||
+    source.sourceMailboxType === "shared" ||
+    Boolean(sourceTeamInboxId);
+  const isTeamVisible = source.ownershipModeAtIngest === "team_visible";
+
+  if (isPersonal) {
+    return {
+      chip: "Personal Inbox",
+      reason: mailboxAddress
+        ? `This conversation is Personal only because it came from ${mailboxAddress}.`
+        : "This conversation is Personal only based on ingest routing.",
+      mailboxAddress
+    };
+  }
+
+  if (isTeamInbox) {
+    const label = sourceTeamInboxName ? `Team Inbox · ${sourceTeamInboxName}` : "Team Inbox";
+    return {
+      chip: label,
+      reason: mailboxAddress
+        ? `This conversation is in ${label} because it came from ${mailboxAddress}.`
+        : `This conversation is in ${label} based on ingest routing.`,
+      mailboxAddress
+    };
+  }
+
+  if (isTeamVisible) {
+    return {
+      chip: "Team visible",
+      reason: mailboxAddress
+        ? `This conversation is team-visible because it came from ${mailboxAddress}.`
+        : "This conversation is team-visible based on ingest routing.",
+      mailboxAddress
+    };
+  }
+
+  if (mailboxAddress) {
+    return {
+      chip: "Mailbox source",
+      reason: `This conversation is shown from mailbox source ${mailboxAddress}.`,
+      mailboxAddress
+    };
+  }
+
+  return null;
 };
 
 /**
@@ -229,6 +322,7 @@ interface AgentChatPanelProps {
   onStarEmail?: (emailId: string, starred: boolean) => Promise<void>;
   onDeleteEmail?: (emailId: string) => Promise<void>;
   onMarkEmailAsRead?: (emailId: string) => Promise<void>;
+  teamInboxNameById?: Record<string, string>;
 }
 
 export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
@@ -252,11 +346,14 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
   onStarEmail,
   onDeleteEmail,
   onMarkEmailAsRead,
+  teamInboxNameById = {},
 }) => {
   // Determine if we're showing an email or chat
   const isEmail = selectedUnifiedConversation?.type === 'email';
   const emailData = isEmail && selectedUnifiedConversation ? selectedUnifiedConversation.originalData as EmailType : null;
-  const { settings: emailSettings } = useEmailSettings();
+  const inboxMailboxId =
+    (emailData?.mailboxId || (selectedUnifiedConversation as { mailboxId?: string } | null)?.mailboxId || null);
+  const { settings: emailSettings } = useEmailSettings(inboxMailboxId);
   
   // When a unified conversation is selected, mark it as read if needed
   useEffect(() => {
@@ -304,8 +401,6 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
   // Email-specific state
   const [replyType, setReplyType] = useState<'reply' | 'replyAll' | 'forward' | null>(null);
   const [expandedEmails, setExpandedEmails] = useState<Record<string, boolean>>({});
-  const [showQuotedText, setShowQuotedText] = useState(false);
-  const [showCc, setShowCc] = useState(false);
   const [selectedAlias, setSelectedAlias] = useState("");
   const [exporting, setExporting] = useState(false);
 
@@ -319,16 +414,6 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
       setSelectedAlias(defaultAlias);
     }
   }, [emailSettings.allowedAliases, emailSettings.defaultAlias, selectedAlias]);
-  
-  // Handle email reply
-  const handleEmailReply = (type: 'reply' | 'replyAll' | 'forward') => {
-    if (emailData && onReplyEmail) {
-      setReplyType(type);
-      if (type === 'replyAll') {
-        setShowCc(true);
-      }
-    }
-  };
   
   // Handle email star
   const handleEmailStar = () => {
@@ -394,10 +479,10 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
   }, [isEmail, emailData, replyType]);
 
   useEffect(() => {
-    if (emailData) {
-      setShowQuotedText(false);
-      setShowCc(!!emailData.cc && emailData.cc.length > 0);
+    if (emailData?.id) {
       setNewMessage("");
+      setIsInternalNote(false);
+      setIsMessageEmpty(true);
     }
   }, [emailData?.id]);
 
@@ -408,6 +493,8 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
   const [isUploading, setIsUploading] = useState(false);
   const [isMessageEmpty, setIsMessageEmpty] = useState(true);
   const [cannedResponses, setCannedResponses] = useState<CannedResponseType[]>([]);
+  const [isCannedPickerOpen, setIsCannedPickerOpen] = useState(false);
+  const [cannedPickerPosition, setCannedPickerPosition] = useState<{ top: number; left: number } | undefined>(undefined);
   // Optimistic update states for seamless UX
   const [isResolving, setIsResolving] = useState(false);
   const [isReopening, setIsReopening] = useState(false);
@@ -464,23 +551,20 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
     };
   }, [selectedSession?.automation?.ruleId, selectedSession?.teamId]);
 
+  const refreshCannedResponses = async () => {
+    try {
+      await initializeDefaultCannedResponses();
+      const responses = await getCannedResponses();
+      logger.debug("Loaded canned responses:", responses.length);
+      setCannedResponses(responses);
+    } catch (error) {
+      logger.error("Failed to load canned responses:", error);
+    }
+  };
+
   // Load canned responses on component mount
   useEffect(() => {
-    const loadCannedResponses = async () => {
-      try {
-        // First, ensure default responses exist
-        await initializeDefaultCannedResponses();
-
-        // Then load all responses
-        const responses = await getCannedResponses();
-        logger.debug('Loaded canned responses:', responses.length);
-        setCannedResponses(responses);
-      } catch (error) {
-        logger.error('Failed to load canned responses:', error);
-      }
-    };
-
-    loadCannedResponses();
+    refreshCannedResponses();
   }, []);
 
   // Scroll to bottom when messages change
@@ -490,25 +574,39 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
     }
   }, [messages]);
 
-  // Helper function to check if session needs acceptance (handles both old and new status formats)
+  const toLifecycleStatus = (session?: AgentSession | null): LifecycleStatus => {
+    if (!session) return 'open';
+
+    const canonicalStatus = normalizeConversationStatus(session.status);
+    if (canonicalStatus === 'resolved') return 'closed';
+    if (canonicalStatus === 'waiting_on_customer') return 'waiting_customer';
+    if (canonicalStatus === 'waiting_on_team') return 'waiting_internal';
+    return 'open';
+  };
+
+  const getCanonicalOwner = (session?: AgentSession | null) => {
+    if (!session) return 'queue';
+    return normalizeOwnerType({
+      ownerType: session.ownerType,
+      ownerId: session.ownerId,
+      agentId: session.agentId,
+      assignedUserId: session.assignedUserId,
+      status: session.status,
+      allowAIAtCreation: session.allowAIAtCreation,
+      modeAtCreation: session.modeAtCreation
+    });
+  };
+
+  // Helper function to check if session needs acceptance.
   const needsAcceptance = (session: AgentSession): boolean => {
-    // NEW: Handle assigned-pending sessions
-    if (session.status === 'assigned_pending' && session.assignedUserId === currentUserId) {
-      return true; // Assigned to current user - needs acceptance
-    }
+    const canonicalStatus = normalizeConversationStatus(session.status);
+    if (canonicalStatus === 'resolved') return false;
 
-    // NEW: Handle AI-escalated queue sessions (any agent can join)
-    if (session.status === 'in_queue' || session.status === 'agent_requested') {
-      return true; // In queue - any agent can join
-    }
-
-    // Existing logic...
-    // New status system: check for 'new' status without agent
-    if (session.status === 'new' && !session.agentId) {
+    const ownerType = getCanonicalOwner(session);
+    if (ownerType === 'queue' && canonicalStatus === 'waiting_on_team') {
       return true;
     }
-    // Legacy status system: check for active without agent
-    if (session.status === 'active' && !session.agentId) {
+    if (session.assignmentPending === true && ownerType === 'agent' && session.assignedUserId === currentUserId) {
       return true;
     }
     return false;
@@ -516,8 +614,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
 
   // Get current user ID for needsAcceptance function
   const currentUserId = getCurrentUserId();
-  const effectiveLifecycleStatus: LifecycleStatus =
-    (selectedSession?.lifecycleStatus as LifecycleStatus) || 'open';
+  const effectiveLifecycleStatus: LifecycleStatus = toLifecycleStatus(selectedSession);
   const timezoneLabel = workspaceTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   const commitLifecycleUpdate = async (
@@ -575,8 +672,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
   };
 
   const isResolvedStatus = (status?: string | null): boolean => {
-    if (!status) return false;
-    return status === 'resolved' || status === 'closed' || status === 'ended';
+    return normalizeConversationStatus(status) === 'resolved';
   };
 
   // Check if message contains assignment keywords
@@ -602,33 +698,6 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
     }
     
     return taggedTeammates;
-  };
-
-  // Send notification to tagged teammate
-  const sendNotification = async (taggedUserId: string, sessionId: string, message: string, isAssignment: boolean = false) => {
-    try {
-      const userId = getCurrentUserId();
-      if (!userId) return;
-      
-      const user = auth.currentUser;
-      if (!user) return;
-      
-      // This function would need to be implemented in the parent component or as a service
-      // For now, we'll just log it
-      logger.debug(`Notification sent to ${taggedUserId}`, {
-        sessionId,
-        message: isAssignment ?
-          `Chat assigned to you by ${user.displayName || 'Agent'}` :
-          `${user.displayName || 'Agent'} tagged you in a chat: "${message.substring(0, 50)}${message.length > 50 ? '...' : ''}"`,
-        tagger: userId,
-        taggerName: user.displayName || 'Agent',
-        timestamp: Date.now(),
-        isAssignment,
-        read: false
-      });
-    } catch (error) {
-      logger.error('Error sending notification:', error);
-    }
   };
 
   // Handle file upload
@@ -663,6 +732,11 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
     // Check if we have a selected session
     if (!selectedSession) {
       logger.debug('Returning early - no selectedSession');
+      return;
+    }
+
+    if (isResolvedStatus(selectedSession.status)) {
+      logger.debug('Returning early - session is resolved');
       return;
     }
 
@@ -718,9 +792,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
               'manual_assign',
               'manual_assign'
             );
-            
-            await sendNotification(taggedTeammate.userId, selectedSession.id, newMessage, true);
-            
+
             toast({
               title: "Chat Assigned",
               description: `Chat assigned to ${taggedTeammate.name}`,
@@ -730,13 +802,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
       }
       
       await onSendMessage(messageToSend, isInternalNote);
-      
-      for (const taggedUserId of taggedTeammateIds) {
-        if (!isAssignment || taggedUserId !== taggedTeammateIds[0]) {
-          await sendNotification(taggedUserId, selectedSession.id, messageToSend);
-        }
-      }
-      
+
       // Clear the editor content completely
       setNewMessage("");
       
@@ -744,10 +810,13 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
         setIsInternalNote(false);
       }
     } catch (err) {
+      if ((err as { message?: string })?.message === 'trial_required') {
+        return;
+      }
       logger.error("Error sending message:", err);
       toast({
         title: "Error",
-        description: "Failed to send message. Please try again.",
+        description: "Could not send chat message. Please try again.",
       });
     }
   };
@@ -786,27 +855,40 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
   // Render function for email or chat header
   const renderHeader = () => {
     if (isEmail && emailData) {
-      const mailboxAddress = emailData.to?.[0]?.email || 'Shared inbox';
+      const routingContext = resolveRoutingContext(
+        {
+          sourceMailboxAddress: emailData.sourceMailboxAddress || emailData.mailboxAddress || emailData.to?.[0]?.email || null,
+          mailboxAddress: emailData.mailboxAddress || emailData.to?.[0]?.email || null,
+          sourceMailboxType: emailData.sourceMailboxType || null,
+          ownershipModeAtIngest: emailData.ownershipModeAtIngest || null,
+          sourceTeamInboxId: emailData.sourceTeamInboxId || null,
+          teamInboxId: emailData.teamInboxId || null
+        },
+        teamInboxNameById
+      );
       const senderLine = emailData.from?.name
         ? `${emailData.from.name} <${emailData.from.email}>`
         : emailData.from?.email || '';
       return (
-        <div className="chat-header border-b" style={{ borderColor: 'var(--panel-divider)' }}>
+        <div className="chat-header border-b" style={{ borderColor: 'var(--agent-inbox-divider)' }}>
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-3 min-w-0">
               {renderTypePill('email')}
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground bg-muted/60 px-2 py-1 rounded-full">
-                    Support · {mailboxAddress}
-                  </span>
-                </div>
+                {routingContext && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-muted-foreground bg-muted/60 px-2 py-1 rounded-full">
+                      {routingContext.chip}
+                    </span>
+                  </div>
+                )}
                 <h2 className="chat-title text-lg font-semibold truncate max-w-md mt-1">{emailData.subject || '(No subject)'}</h2>
                 {senderLine && (
                   <div className="chat-subtitle text-xs text-muted-foreground truncate">
                     From: {senderLine}
                   </div>
                 )}
+                {routingContext && <div className="chat-routing-note">{routingContext.reason}</div>}
               </div>
             </div>
             <div className="chat-header-actions flex items-center gap-2">
@@ -848,10 +930,15 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
         </div>
       );
     } else if (selectedSession) {
-      const isSessionOwner = selectedSession.agentId === currentUserId || selectedSession.assignedUserId === currentUserId;
+      const ownerType = getCanonicalOwner(selectedSession);
+      const isSessionOwner =
+        ownerType === 'agent' &&
+        (selectedSession.ownerId === currentUserId ||
+          selectedSession.agentId === currentUserId ||
+          selectedSession.assignedUserId === currentUserId);
       const shouldShowResolve = !needsAcceptance(selectedSession) && isSessionOwner;
       const isResolved = isResolvedStatus(selectedSession.status);
-      const isClosedStatus = ['closed', 'ended', 'resolved'].includes(selectedSession.status);
+      const isClosedStatus = isResolvedStatus(selectedSession.status);
       const hasRecentActivity = (() => {
         const lastActive = selectedSession.lastActivityAt || selectedSession.lastMessageTimestamp || selectedSession.createdAt;
         return Date.now() - lastActive < 5 * 60 * 1000;
@@ -885,11 +972,22 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
       };
 
       const displayName = getDisplayName();
+      const routingContext = resolveRoutingContext(
+        {
+          sourceMailboxAddress: selectedSession.sourceMailboxAddress || selectedSession.mailboxAddress || null,
+          mailboxAddress: selectedSession.mailboxAddress || null,
+          sourceMailboxType: selectedSession.sourceMailboxType || null,
+          ownershipModeAtIngest: selectedSession.ownershipModeAtIngest || null,
+          sourceTeamInboxId: selectedSession.sourceTeamInboxId || null,
+          teamInboxId: selectedSession.teamInboxId || null
+        },
+        teamInboxNameById
+      );
 
       return (
         <div
           className={`chat-header border-b ${showReminderPicker ? 'chat-header-stack' : ''}`}
-          style={{ borderColor: 'var(--panel-divider)' }}
+          style={{ borderColor: 'var(--agent-inbox-divider)' }}
         >
           <div className="chat-header-main flex justify-between items-center">
             <div className="flex items-center gap-3 min-w-0">
@@ -904,6 +1002,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
               <h2 className="chat-title text-lg font-semibold truncate">
                 {displayName}
               </h2>
+              {routingContext && <div className="chat-routing-note">{routingContext.reason}</div>}
             </div>
           </div>
           <div className="chat-header-actions flex items-center gap-2">
@@ -942,9 +1041,8 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="bg-muted border-border">
                 <DropdownMenuLabel className="text-foreground">Session Actions</DropdownMenuLabel>
-                {/* Debug: Show current status */}
                 <DropdownMenuItem disabled className="text-muted-foreground text-xs">
-                  Session: {selectedSession.status} · Lifecycle: {selectedSession.lifecycleStatus || 'open'}
+                  Session: {selectedSession.status}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="bg-muted" />
                 <DropdownMenuItem
@@ -1086,7 +1184,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                       <div className="text-xs text-muted-foreground">Resolve & send CSAT</div>
                       <Textarea
                         value={resolveNote}
-                        onChange={(event) => setResolveNote(event.target.value)}
+                        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setResolveNote(event.target.value)}
                         placeholder="Optional internal note"
                         rows={3}
                         className="bg-muted border-border text-sm text-foreground"
@@ -1429,12 +1527,12 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                   <div
                     className={`agent-chat-bubble p-3 rounded-lg shadow-md transition-all duration-200 ${
                       isUserMessage
-                        ? "bg-muted text-white"
+                        ? "bg-muted text-foreground dark:text-white"
                         : message.sender === "bot"
                         ? "bg-muted/50 text-foreground border border-border"
                         : message.isInternal
-                        ? "bg-amber-800/30 text-white border border-amber-700"
-                        : "bg-muted text-white"
+                        ? "bg-amber-800/30 text-foreground dark:text-amber-50 border border-amber-700"
+                        : "bg-muted text-foreground dark:text-white"
                     }`}
                   >
                     {message.isInternal && (
@@ -1534,7 +1632,16 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
 
   // Handle email reply submission
   const handleEmailReplySubmit = (content: string) => {
-    if (emailData && onReplyEmail && replyType) {
+    if (emailData && onReplyEmail) {
+      if (isInternalNote) {
+        toast({
+          title: "Internal notes for email",
+          description: "Email note sync is not enabled yet. Switch to Reply to send.",
+        });
+        return;
+      }
+
+      const activeReplyType = replyType || "reply";
       let finalContent = content;
       const signatureHtml = emailSettings.signatureHtml
         || (emailSettings.signatureText ? emailSettings.signatureText.replace(/\\n/g, "<br/>") : "")
@@ -1546,11 +1653,109 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
         finalContent += `<br/><br/><blockquote>${DOMPurify.sanitize(emailData.body)}</blockquote>`;
       }
       const fromAlias = selectedAlias || emailSettings.defaultAlias || undefined;
-      onReplyEmail(emailData.id, replyType, finalContent, fromAlias);
+      onReplyEmail(emailData.id, activeReplyType, finalContent, fromAlias);
       setNewMessage("");
-      setReplyType(null);
+      setReplyType("reply");
     }
   };
+
+  const applyCannedResponse = async (response: { id: string; title: string; content: string }) => {
+    try {
+      await incrementUsageCount(response.id);
+      setNewMessage(response.content);
+      setIsMessageEmpty(false);
+      setIsCannedPickerOpen(false);
+      toast({
+        title: "Response Applied",
+        description: `"${response.title}" has been inserted`,
+      });
+    } catch (error) {
+      logger.error("Failed to apply canned response", error);
+      toast({
+        title: "Could not apply response",
+        description: "Please try again.",
+      });
+    }
+  };
+
+  const openCannedPicker = (event: { currentTarget: HTMLElement }) => {
+    const triggerRect = event.currentTarget.getBoundingClientRect();
+    const popupWidth = 360;
+    const popupHeight = 420;
+    const left = Math.max(12, Math.min(triggerRect.left, window.innerWidth - popupWidth - 12));
+    const placeAbove = triggerRect.top > popupHeight + 16;
+    const top = placeAbove
+      ? triggerRect.top - popupHeight - 8
+      : Math.min(window.innerHeight - popupHeight - 12, triggerRect.bottom + 8);
+
+    setCannedPickerPosition({ top, left });
+    setIsCannedPickerOpen(true);
+  };
+
+  const handleCreateCannedResponse = async (title: string, content: string) => {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+    try {
+      await createCannedResponse(cleanTitle, content?.trim() || cleanTitle);
+      await refreshCannedResponses();
+      toast({
+        title: "Canned response created",
+        description: `"${cleanTitle}" is now available.`,
+      });
+    } catch (error) {
+      logger.error("Failed to create canned response", error);
+      toast({
+        title: "Create failed",
+        description: "Could not create canned response.",
+      });
+    }
+  };
+
+  const handleEditCannedResponse = async (response: CannedResponseType) => {
+    const nextTitle = window.prompt("Edit canned response title", response.title);
+    if (nextTitle === null) return;
+    const nextContent = window.prompt("Edit canned response content", response.content);
+    if (nextContent === null) return;
+    try {
+      await updateCannedResponse(response.id, {
+        title: nextTitle.trim() || response.title,
+        content: nextContent.trim() || response.content,
+      });
+      await refreshCannedResponses();
+      toast({
+        title: "Canned response updated",
+      });
+    } catch (error) {
+      logger.error("Failed to edit canned response", error);
+      toast({
+        title: "Update failed",
+        description: "Could not update canned response.",
+      });
+    }
+  };
+
+  const handleDeleteCannedResponse = async (response: CannedResponseType) => {
+    const confirmed = window.confirm(`Delete canned response "${response.title}"?`);
+    if (!confirmed) return;
+    try {
+      await deleteCannedResponse(response.id);
+      await refreshCannedResponses();
+      toast({
+        title: "Canned response deleted",
+      });
+    } catch (error) {
+      logger.error("Failed to delete canned response", error);
+      toast({
+        title: "Delete failed",
+        description: "Could not delete canned response.",
+      });
+    }
+  };
+  const isConversationResolved = isResolvedStatus(selectedSession?.status);
+  const composerMode: "reply" | "note" = isInternalNote ? "note" : "reply";
+  const canSubmitChat = !isMessageEmpty && !isConversationResolved && !isUploading;
+  const canSubmitEmail = !isMessageEmpty && !isUploading && !isInternalNote;
+  const composerActionLabel = isInternalNote ? "Add note" : "Send";
 
   return (
     <div className="agent-chat-panel flex flex-col h-full w-full min-w-0">
@@ -1570,83 +1775,100 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
       {!isEmail && selectedSession && (
         <div className="p-6">
           <div
-            className={`composer-card relative rounded-lg border overflow-hidden ${isInternalNote ? 'is-internal' : ''}`}
+            className={`composer-card relative rounded-lg border overflow-hidden ${isInternalNote ? 'is-internal' : ''} ${isConversationResolved ? 'is-resolved' : ''}`}
             style={{
               backgroundColor: isInternalNote ? 'rgba(246, 195, 86, 0.14)' : 'var(--card)',
               borderColor: isInternalNote ? 'rgba(246, 195, 86, 0.35)' : 'var(--border)'
             }}
           >
-            <div className="composer-head">
-              <div className="composer-reply">
-                Reply <ChevronDown className="h-3.5 w-3.5" />
+            <div className="flex flex-col relative">
+              <div className="composer-head composer-head-corner">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="composer-mode-trigger"
+                      disabled={isConversationResolved}
+                    >
+                      {composerMode === "reply" ? (
+                        <MessageSquare className="h-4 w-4" />
+                      ) : (
+                        <FileText className="h-4 w-4" />
+                      )}
+                      <span>{composerMode === "reply" ? "Reply" : "Note"}</span>
+                      <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="bg-muted border-border">
+                    <DropdownMenuItem
+                      onClick={() => setIsInternalNote(false)}
+                      className="composer-mode-item"
+                    >
+                      <MessageSquare className="h-4 w-4" />
+                      <span>Reply</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setIsInternalNote(true)}
+                      className="composer-mode-item"
+                    >
+                      <FileText className="h-4 w-4" />
+                      <span>Note</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
-            </div>
-            <div className="flex flex-col">
+              {isConversationResolved && (
+                <div className="composer-resolved-banner">
+                  This conversation has been resolved.
+                </div>
+              )}
               <TipTapEditor
                 content={newMessage}
-                onChange={setNewMessage}
+                onChange={isConversationResolved ? () => undefined : setNewMessage}
                 teammates={teammates}
                 mode="chat"
-                onSend={handleSendMessage}
+                toolbarVariant="none"
+                onSend={isConversationResolved ? undefined : handleSendMessage}
                 isInternal={isInternalNote}
-                onFileUpload={handleFileUpload}
-                onContentEmpty={setIsMessageEmpty}
-                cannedResponses={cannedResponses}
-                onCannedResponseSelect={async (response) => {
-                  // Increment usage count
-                  await incrementUsageCount(response.id);
-
-                  // Insert the response content
-                  setNewMessage(response.content);
-
-                  toast({
-                    title: "Response Applied",
-                    description: `"${response.title}" has been inserted`,
-                  });
-                }}
-                onMention={(userId, name) => {
-                  // When a user is mentioned in the editor, we can trigger notifications
-                  if (userId && name && selectedSession) {
-                    sendNotification(userId, selectedSession.id, `@${name} was mentioned in a message`);
-                  }
-                }}
-                className="w-full"
-                style={{ minHeight: '96px', maxHeight: '160px' }}
-              />
+	                onFileUpload={handleFileUpload}
+	                onContentEmpty={setIsMessageEmpty}
+	                cannedResponses={cannedResponses}
+	                onCannedResponseSelect={applyCannedResponse}
+	                className="w-full chat-composer-editor"
+	                style={{ minHeight: '96px', maxHeight: '160px' }}
+	              />
               <div
                 className="composer-footer flex justify-between items-center px-3 py-2"
                 style={{
                   backgroundColor: isInternalNote ? 'rgba(246, 195, 86, 0.14)' : 'transparent'
                 }}
               >
-                <div className="flex items-center">
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          className="flex-shrink-0 transition-colors duration-200 rounded-full p-2 iconButton"
-                          style={{ backgroundColor: 'transparent', color: 'var(--muted-foreground)' }}
-                          onClick={() => setIsInternalNote(!isInternalNote)}
-                          disabled={isResolvedStatus(selectedSession?.status)}
-                        >
-                          {isInternalNote ? <MessageSquare className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>{isInternalNote ? 'Switch to visitor message' : 'Switch to internal note'}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
+                <div className="flex items-center gap-2">
+                  {cannedResponses.length > 0 && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      className="composer-tool-icon"
+                      aria-label="Canned responses"
+                      onClick={(event) => openCannedPicker(event)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          openCannedPicker(event);
+                        }
+                      }}
+                    >
+                      <Zap className="h-4 w-4" />
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center">
                   <button
                     onClick={() => handleSendMessage()}
-                    disabled={isMessageEmpty || isResolvedStatus(selectedSession?.status) || isUploading}
-                    className={`send-button flex-shrink-0 iconButton ${!isMessageEmpty ? (isInternalNote ? 'internal-filled' : 'filled') : ''}`}
-                    style={{ color: !isMessageEmpty ? 'var(--foreground)' : 'var(--muted-foreground)' }}
+                    disabled={isMessageEmpty || isConversationResolved || isUploading}
+                    className={`send-button flex-shrink-0 ${canSubmitChat ? 'is-ready' : ''}`}
                   >
-                    <Send className="h-4 w-4" />
-                    <span className="send-label">Send</span>
+                    <span className="send-label">{composerActionLabel}</span>
                   </button>
                 </div>
               </div>
@@ -1657,113 +1879,140 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
 
       {isEmail && emailData && (
         <div className="p-6 border-t" style={{ borderColor: 'var(--border)' }}>
-          <div className="rounded-lg border border-border bg-muted/50 overflow-hidden">
-            <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-border">
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant={replyType === 'reply' ? 'default' : 'outline'}
-                  onClick={() => handleEmailReply('reply')}
-                >
-                  Reply
-                </Button>
-                {((emailData.cc && emailData.cc.length > 0) || (emailData.to && emailData.to.length > 1)) && (
-                  <Button
-                    size="sm"
-                    variant={replyType === 'replyAll' ? 'default' : 'outline'}
-                    onClick={() => handleEmailReply('replyAll')}
+          <div
+            className={`composer-card relative rounded-lg border overflow-hidden ${isInternalNote ? 'is-internal' : ''}`}
+            style={{
+              backgroundColor: isInternalNote ? 'rgba(246, 195, 86, 0.14)' : 'var(--card)',
+              borderColor: isInternalNote ? 'rgba(246, 195, 86, 0.35)' : 'var(--border)'
+            }}
+          >
+            <div className="composer-head">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className="composer-mode-trigger">
+                    {composerMode === "reply" ? (
+                      <MessageSquare className="h-4 w-4" />
+                    ) : (
+                      <FileText className="h-4 w-4" />
+                    )}
+                    <span>{composerMode === "reply" ? "Reply" : "Note"}</span>
+                    <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="bg-muted border-border">
+                  <DropdownMenuItem
+                    onClick={() => setIsInternalNote(false)}
+                    className="composer-mode-item"
                   >
-                    Reply all
-                  </Button>
+                    <MessageSquare className="h-4 w-4" />
+                    <span>Reply</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => setIsInternalNote(true)}
+                    className="composer-mode-item"
+                  >
+                    <FileText className="h-4 w-4" />
+                    <span>Note</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                <span>From:</span>
+                {aliasOptions.length > 0 ? (
+                  <Select value={selectedAlias || emailSettings.defaultAlias || aliasOptions[0]} onValueChange={setSelectedAlias}>
+                    <SelectTrigger className="h-7 min-w-[180px] border-border bg-muted/40 text-xs text-foreground">
+                      <SelectValue placeholder="Select from address" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {aliasOptions.map((alias) => (
+                        <SelectItem key={alias} value={alias}>
+                          {displayFromName} &lt;{alias}&gt;
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span>
+                    {displayFromName} &lt;
+                    {emailData.sourceMailboxAddress || emailData.mailboxAddress || emailData.to?.[0]?.email || "Connected inbox"}
+                    &gt;
+                  </span>
                 )}
-                <Button
-                  size="sm"
-                  variant={replyType === 'forward' ? 'default' : 'outline'}
-                  onClick={() => handleEmailReply('forward')}
-                >
-                  Forward
-                </Button>
-              </div>
-              <div className="ml-auto text-xs text-muted-foreground">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>From:</span>
-                  {aliasOptions.length > 0 ? (
-                    <Select value={selectedAlias || emailSettings.defaultAlias || aliasOptions[0]} onValueChange={setSelectedAlias}>
-                      <SelectTrigger className="h-7 min-w-[180px] border-border bg-muted/40 text-xs text-foreground">
-                        <SelectValue placeholder="Select alias" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {aliasOptions.map((alias) => (
-                          <SelectItem key={alias} value={alias}>
-                            {displayFromName} &lt;{alias}&gt;
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <span>{displayFromName} &lt;{emailData.to?.[0]?.email || "Shared inbox"}&gt;</span>
-                  )}
-                </div>
               </div>
             </div>
-            <div className="px-4 py-2 text-xs text-muted-foreground border-b border-border">
-              {replyType === 'forward' ? (
-                <span>To: (add recipients in reply)</span>
-              ) : (
-                <span>To: {emailData.from?.email || 'Recipient'}</span>
-              )}
-              {(showCc || (replyType === 'replyAll' && emailData.cc && emailData.cc.length > 0)) && (
-                <span className="ml-3">Cc: {emailData.cc?.map(r => r.email).join(', ') || '—'}</span>
-              )}
-              {!showCc && (!emailData.cc || emailData.cc.length === 0) && replyType !== 'forward' && (
-                <button
-                  className="ml-3 text-blue-300 hover:text-blue-200"
-                  onClick={() => setShowCc(true)}
-                >
-                  Add Cc
-                </button>
-              )}
-            </div>
+
             <div className="p-3">
               <TipTapEditor
                 content={newMessage}
                 onChange={setNewMessage}
                 teammates={teammates}
                 mode="email"
+                toolbarVariant="none"
                 onSend={(content) => handleEmailReplySubmit(content || newMessage)}
                 onEscape={() => {
                   setNewMessage("");
-                  setShowQuotedText(false);
                 }}
+                onContentEmpty={setIsMessageEmpty}
                 className="w-full"
+                style={{ minHeight: '120px', maxHeight: '220px' }}
               />
-              <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                <button
-                  className="hover:text-foreground"
-                  onClick={() => setShowQuotedText(prev => !prev)}
-                >
-                  {showQuotedText ? 'Hide quoted text' : 'Show quoted text'}
-                </button>
-                <span className="text-muted-foreground">Signature applied</span>
-                <span className="ml-auto">Cmd/Ctrl + Enter to send</span>
-              </div>
-              {showQuotedText && emailData.body && (
-                <div className="mt-3 border border-border rounded-md p-3 text-xs text-muted-foreground bg-muted/60">
-                  <div
-                    className="prose prose-invert max-w-none"
-                    dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(emailData.body) }}
-                  />
+              <div className="composer-footer mt-2 flex items-center justify-between px-1 py-1">
+                <div className="flex items-center gap-2">
+                  {cannedResponses.length > 0 && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      className="composer-tool-icon"
+                      aria-label="Canned responses"
+                      onClick={(event) => openCannedPicker(event)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          openCannedPicker(event);
+                        }
+                      }}
+                    >
+                      <Zap className="h-4 w-4" />
+                    </span>
+                  )}
+                  {isInternalNote && (
+                    <span className="text-xs text-muted-foreground">
+                      Email note sync is not enabled yet.
+                    </span>
+                  )}
                 </div>
-              )}
+                <button
+                  onClick={() => handleEmailReplySubmit(newMessage)}
+                  disabled={isMessageEmpty || isUploading || isInternalNote}
+                  className={`send-button flex-shrink-0 ${canSubmitEmail ? 'is-ready' : ''}`}
+                >
+                  <span className="send-label">{composerActionLabel}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
-      {isResolvedStatus(selectedSession?.status) && (
-        <div className="mt-2 text-center text-muted-foreground">
-          This conversation has been resolved.
-        </div>
-      )}
+
+      <SlashCommands
+        isOpen={isCannedPickerOpen}
+        onClose={() => setIsCannedPickerOpen(false)}
+        onSelectResponse={(response) => {
+          void applyCannedResponse(response);
+        }}
+        cannedResponses={cannedResponses}
+        onCreateNew={(title, content) => {
+          void handleCreateCannedResponse(title, content);
+        }}
+        onEditResponse={(response) => {
+          void handleEditCannedResponse(response as CannedResponseType);
+        }}
+        onDeleteResponse={(response) => {
+          void handleDeleteCannedResponse(response as CannedResponseType);
+        }}
+        position={cannedPickerPosition}
+      />
     </div>
   );
 });

@@ -1,168 +1,232 @@
-# Trial and Billing Flow (Workspace Pricing)
+# Trial and Billing Flow (v1.4)
 
-This document describes the current trial and billing system for Adealo, including data flow, triggers, and UI behavior.
+This document is the source of truth for Adealo pricing, Stripe setup, metered AI overage, and billing test coverage.
 
-## Summary
-- Pricing is per workspace (not per seat).
-- Plans:
-  - Team Support (manual)
-  - Assist + Automate (AI)
-- A trial starts when an admin attempts a live action (replying to a customer or activating AI live) and adds a card.
-- Only workspace admins/owners can manage billing.
-- AI features are controlled by `teams.planType` and are disabled if billing is past-due/unpaid.
+## Product and plans
+- Billing is per workspace (`team`), not per seat.
+- Public plan types:
+  - `core` = base plan (no autonomous AI resolutions included)
+  - `autonomous` = AI plan (500 included AI resolutions per billing period)
+  - `agency` = AI plan in v1 with same overage policy as `autonomous`
+- Overage policy for `autonomous` and `agency`:
+  - First 500 AI resolutions in Stripe period are included
+  - Above 500 is billed at `€0.49` per AI resolution
 
-## Key Concepts
-- **Workspace-based subscription**: One subscription per team.
-- **Trial gate**: Triggered after the first conversation. The gate appears in the agent dashboard, where the admin selects a plan and proceeds to checkout.
-- **AI access**:
-  - Enabled if `teams.planType === "assist_automate"`.
-  - Disabled if `subscriptionStatus` is `past_due` or `unpaid`.
-- **Usage**:
-  - AI Agent: tracked as AI resolutions.
-  - Copilot: tracked as token usage (informational, not a hard limit).
+## Stripe model (meter-based only)
+- Fixed recurring subscription item for plan price (`core`/`autonomous`/`agency`)
+- Metered recurring subscription item for AI overage price (`STRIPE_PRICE_AI_RESOLUTION_METERED`)
+- Meter event name: `ai_resolution`
+- Stripe API in code defaults to `2025-02-24.acacia`
+- We use `billing.meterEvents.create` (not legacy `usage_records`)
 
-## Data Model (Firestore)
+Relevant code:
+- `functions/src/services/stripe/stripe.ts`
+- `functions/src/services/stripe/functions.ts`
+- `functions/src/services/stripe/webhooks.ts`
+- `functions/src/ai-resolution-metering.ts`
+
+## Resolution counting contract
+An AI resolution is counted only when the conversation is fully resolved by AI without human intervention/escalation.
+
+Guard rails in code:
+- Transition must be an applied `resolve` from AI-owned state
+- Reject if handover/human-follow-up/agent intervention exists
+
+Entry point:
+- `recordAiResolutionUsageFromTransitionAudit` in `functions/src/ai-resolution-metering.ts`
+
+## Firestore data model
 
 ### teams
-Key fields used by billing/trial flow:
+Billing-critical fields:
+- `planType` (`core | autonomous | agency`)
 - `subscriptionId`
-- `subscriptionStatus` (trialing, active, past_due, unpaid, canceled, etc)
+- `subscriptionStatus`
 - `subscriptionItemId`
-- `trialEnd`
-- `trialGateTriggeredAt`
-- `firstConversationAt`
-- `trialStatus`
-- `planType` (team_support | assist_automate)
-- `isYearlyBilling`
+- `aiUsageSubscriptionItemId`
 - `stripeCustomerId`
+- `currentPeriodStart`
+- `currentPeriodEnd`
+- `includedResolutions`
+- `trialEnd`
+- `trialStatus`
 
 ### subscriptions
+Billing-critical fields:
 - `id`
 - `teamId`
 - `userId`
+- `customerId`
 - `status`
 - `planId`
-- `priceId`
+- `planType`
 - `subscriptionItemId`
+- `aiUsageSubscriptionItemId`
 - `currentPeriodStart`
 - `currentPeriodEnd`
-- `trialEnd`
+- `includedResolutions`
 
-### teamUsage
-Document ID: `${teamId}_${YYYY-MM}`
-- `aiResolutions` (count)
-- `copilotTokens` (count)
+### aiResolutionUsageEvents
+Collection: `aiResolutionUsageEvents`
+
+Lifecycle statuses:
+- `pending`
+- `reported`
+- `failed_retryable`
+- `failed_terminal`
+
+Important fields:
+- `idempotencyKey` (`teamId:conversationId:resolutionEventId`)
+- `teamId`, `conversationId`, `resolutionEventId`
+- `usageCounted`, `billableQuantity`, `usagePeriodId`
+- `reportAttempts`, `reportedQuantity`, `reportSkipReason`
+- Event-time eligibility snapshot:
+  - `billingEligibleAtEvent`
+  - `billingEligibilityReasonAtEvent`
+  - `subscriptionStatusAtEvent`
+  - `trialingAtEvent`
+  - `subscriptionIdAtEvent`
+  - `stripeCustomerIdAtEvent`
+  - `stripeSubscriptionItemIdAtEvent`
+  - `planTypeAtEvent`
+  - `includedResolutionsAtEvent`
+  - `periodStartAtEvent`, `periodEndAtEvent`
+
+### teamAiUsagePeriods
+Collection: `teamAiUsagePeriods`
+
+Document ID:
+- `${teamId}_${periodStart}_${periodEnd}`
+
+Fields:
+- `teamId`
+- `subscriptionId`
+- `planType`
 - `periodStart`, `periodEnd`
+- `totalResolutions`
+- `includedResolutions`
+- `billableResolutions`
+- `reportedBillableResolutions`
+- `alert80SentAt`, `alert100SentAt`
 
-## Trial Flow
+## Billing math and idempotency
+- `currentBillable = max(totalResolutions - includedResolutions, 0)`
+- `newBillable = currentBillable - reportedBillableResolutions`
+- Worker reports `quantityToReport = min(event.billableQuantity, newBillable)`
+- Stripe meter event identifier per logical event:
+  - `ai_resolution_usage_${eventDocId}`
 
-### 1) Live action triggers the gate
-Trigger:
-- Agent attempts to send a live reply in the inbox, or an admin tries to activate AI live.
-- If the team has no active/trial subscription, the system sets:
-  - `teams.firstConversationAt`
-  - `teams.trialGateTriggeredAt`
+Why no double billing:
+- Resolution event creation is transactionally idempotent (same event key -> same doc)
+- Period counters are updated in Firestore transactions
+- Reporting applies delta (`reportedBillableResolutions`) and caps each attempt
+- Duplicate Stripe meter event identifier is treated as already accepted and finalized idempotently
 
-Code:
-- `functions/src/adealo-assistant.ts`
+## Trial leakage prevention (launch blocker fix)
+- Each resolution event stores event-time billing eligibility snapshot.
+- Hard rule: if `billingEligibleAtEvent !== true`, event is finalized non-billable and never sent to Stripe.
+- Retry workers do not recompute old events from current active state.
 
-### 2) Gate shown to admins only
-UI:
-- `src/pages/AgentDashboardPage.tsx` (reply gate)
-- `src/pages/WidgetsPage.tsx` (AI live gate)
-Behavior:
-- If `trialGateTriggeredAt` exists and there is no active/trial subscription, a modal appears.
-- Only admins/owners can start trial (non-admins see a banner).
+This prevents trial-generated events from becoming billable after activation.
 
-### 3) Checkout starts trial
-Flow:
-- Gate -> `/checkout` with plan + billing cycle
-- `createSubscription` creates a Stripe subscription with 14-day trial and card on file
-- Team is updated with `planType`, `trialEnd`, etc.
+## Plan transitions
 
-## Billing Rules
+### core -> autonomous / agency
+- Webhook and update flows attach metered item (`aiUsageSubscriptionItemId`)
+- Team/subscription docs update period bounds + `includedResolutions = 500`
+- New qualifying resolutions count toward included 500 then overage
 
-### Admin-only billing
-All billing actions are restricted to admins/owners:
+### autonomous / agency -> core
+- Metered item removed from subscription
+- `aiUsageSubscriptionItemId` cleared in team/subscription state
+- `includedResolutions` becomes `0`
+- New events on core become non-billable
+
+### autonomous monthly -> autonomous yearly
+- Plan item is replaced by new interval price
+- Metered item is resolved by price ID and retained/replaced safely
+- Team/subscription period bounds refresh from Stripe period values
+
+### trialing autonomous -> active autonomous
+- Trial events remain non-billable because of `billingEligibleAtEvent` snapshot
+- Only events created as paid/non-trial eligible can be reported
+
+## Alerts (80% and 100%)
+- Scheduled function checks usage thresholds per period:
+  - `sendAiUsageThresholdAlerts` (every 30 minutes)
+- Recipients:
+  - workspace owner + active admins
+- Channels:
+  - in-app notification (doc-id dedupe key)
+  - email template `usage-threshold`
+- Threshold semantics:
+  - 80%: warning
+  - 100%: included quota exhausted, overage active
+
+## Required secrets and env
+
+Mandatory:
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `STRIPE_PUBLISHABLE_KEY`
+- `STRIPE_PRICE_CORE`
+- `STRIPE_PRICE_AUTONOMOUS`
+- `STRIPE_PRICE_AI_RESOLUTION_METERED`
+
+Optional (only if used):
+- `STRIPE_PRICE_AGENCY`
+- `STRIPE_PRICE_AGENCY_YEARLY`
+- `STRIPE_API_VERSION` (code has default)
+- `RESEND_API_KEY` (emails)
+
+## Functions to deploy for billing
 - `createSubscription`
 - `createTrialSubscription`
 - `updateSubscription`
 - `cancelSubscription`
-- payment methods
-- invoices
+- `getPaymentMethods`
+- `createSetupIntent`
+- `stripeWebhookHttp`
+- `recordAiResolutionUsageFromTransitionAudit`
+- `processAiResolutionUsageReporting`
+- `sendAiUsageThresholdAlerts`
+- `trialLifecycleEmailSweep`
 
-Server-side enforcement:
-- `functions/src/services/stripe/billing-auth.ts`
+Example deploy:
+```bash
+firebase deploy --only "functions:createSubscription,functions:createTrialSubscription,functions:updateSubscription,functions:cancelSubscription,functions:getPaymentMethods,functions:createSetupIntent,functions:stripeWebhookHttp,functions:recordAiResolutionUsageFromTransitionAudit,functions:processAiResolutionUsageReporting,functions:sendAiUsageThresholdAlerts,functions:trialLifecycleEmailSweep"
+```
 
-Client-side guard:
-- `src/pages/CheckoutPage.tsx`
+## Testing suite
 
-### One subscription per team
-If a workspace already has an active/trialing/past_due/unpaid subscription, creating another is blocked.
+### Compile check
+```bash
+npm --prefix functions run build
+```
 
-## Webhooks and Sync
-Stripe webhooks update Firestore and the team record:
-- `customer.subscription.created/updated/deleted`
-- `invoice.payment_succeeded`
-- `invoice.payment_failed`
+### Staging billing flow
+```bash
+cd testing
+node run.mjs --staging --only=billingFlows --cleanup --verbose --report=reports/billing-check.json
+```
 
-Code:
-- `functions/src/services/stripe/webhooks.ts`
+### Full certifier
+```bash
+cd testing
+npm run run:full
+```
 
-## AI Feature Gating
+### Billing prerequisites for test mode
+- `ALLOW_BILLING=1`
+- `BILLING_MODE=test`
+- `BILLING_TEST_TOKEN=<value>`
+- Stripe test env configured in staging
 
-AI is enabled when:
-- `teams.planType === "assist_automate"`
-
-AI is disabled when:
-- `teams.subscriptionStatus` is `past_due` or `unpaid`
-
-Places enforced:
-- AI agent responses: `functions/src/adealo-assistant.ts`
-- Widget config: `functions/src/widget-config.ts`
-- Copilot: `functions/src/copilotAssistant.ts`
-- UI screens: Agent builder, Knowledge base, Analytics, Customer panel
-
-## Usage Tracking
-
-### AI Agent
-- Incremented on each AI response.
-- Code: `functions/src/adealo-assistant.ts` -> `incrementTeamUsage`.
-
-### Copilot
-- Token usage measured via OpenAI response usage.
-- Code: `functions/src/copilotAssistant.ts` -> `incrementTeamUsage`.
-
-UI:
-- `src/components/settings/credit-usage-view.tsx` (labeled as Usage).
-
-## UI Locations
-
-### Billing & Subscription
-- Settings -> Billing
-- `src/components/settings/billing-settings.tsx`
-
-### Plan Overview
-- Settings -> Plan overview
-- `src/components/subscription/subscription-details.tsx`
-
-### Trial Gate
-- Agent dashboard modal
-- `src/pages/AgentDashboardPage.tsx`
-
-### AI Configuration
-- Agents -> Create/Edit Agent
-- `src/pages/AgentsPage.tsx`, `src/pages/AgentBuilderPage.tsx`
-
-### Knowledge Base
-- Settings -> Knowledge base (only shows when AI access is enabled)
-- `src/components/settings/knowledge-base-settings.tsx`
-
-## Edge Cases to Watch
-- User is not admin/owner -> cannot start trial or manage billing.
-- `subscriptionStatus` becomes `past_due` -> AI features disabled.
-- `subscriptionStatus` becomes `canceled` -> AI features disabled.
-
-## Recommended Checks
-- Verify Stripe price IDs match plan types in `functions/src/services/stripe/functions.ts`.
-- Confirm webhook secret and Stripe keys in `functions/.env`.
+## Operational notes
+- Stripe is invoice engine.
+- Firestore is usage source of truth.
+- If Stripe reporting fails, events stay retryable and are retried by scheduler.
+- Audit path for invoice quantity:
+  - Stripe invoice meter quantity
+  - `teamAiUsagePeriods.reportedBillableResolutions`
+  - linked `aiResolutionUsageEvents` for period/team

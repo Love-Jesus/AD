@@ -6,8 +6,8 @@ interface AdealoLogoProps {
   useIcon?: boolean;
 }
 
-const ICON_SRC = "/White_logo_minimized.svg";
-const FULL_LOGO_SRC = "/White_logo_not_minimized.svg";
+const ICON_LIGHT_SRC = "/adealo_logo.svg";
+const ICON_DARK_SRC = "/White_logo_minimized.svg";
 
 export function AdealoLogo({ className, useIcon = false }: AdealoLogoProps) {
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -27,7 +27,8 @@ export function AdealoLogo({ className, useIcon = false }: AdealoLogoProps) {
     return () => observer.disconnect();
   }, []);
 
-  const textColor = isDarkMode ? "#ffffff" : "#1f2937";
+  const textColor = isDarkMode ? "#ffffff" : "#111111";
+  const logoSrc = isDarkMode ? ICON_DARK_SRC : ICON_LIGHT_SRC;
 
   return (
     <div 
@@ -35,7 +36,7 @@ export function AdealoLogo({ className, useIcon = false }: AdealoLogoProps) {
       style={{ pointerEvents: "auto" }}
     >
       <img
-        src={useIcon ? ICON_SRC : FULL_LOGO_SRC}
+        src={logoSrc}
         alt="Adealo"
         className="adealo-logo-image"
         style={{
@@ -43,7 +44,7 @@ export function AdealoLogo({ className, useIcon = false }: AdealoLogoProps) {
           height: useIcon ? 32 : 36,
           display: "block",
           objectFit: "contain",
-          filter: useIcon ? "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2))" : "none"
+          filter: "none"
         }}
       />
       {!useIcon && (

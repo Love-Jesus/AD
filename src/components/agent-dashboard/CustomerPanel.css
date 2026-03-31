@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   background-color: var(--agent-panel-bg);
-  border: 1px solid var(--agent-panel-border);
+  border: none;
   border-radius: var(--panel-radius);
   padding: 0;
   margin-right: 8px;
@@ -21,7 +21,7 @@
   color: var(--muted-foreground);
   padding: 0 18px;
   min-height: 64px;
-  border-bottom: 1px solid var(--agent-panel-border);
+  border-bottom: 1px solid var(--agent-inbox-divider);
 }
 
 .panel-tabs {
@@ -65,7 +65,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px 28px 14px 22px !important;
-  border-bottom: 1px solid var(--panel-divider);
+  border-bottom: 1px solid var(--agent-inbox-divider);
 }
 
 .detail-row {
@@ -105,11 +105,26 @@
   font-size: 11px !important;
   font-weight: 600 !important;
   color: var(--muted-foreground) !important;
+  box-shadow: none !important;
+  filter: none !important;
+  background-image: none !important;
+  --tw-shadow: 0 0 #0000 !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
 }
 
 .assignment-dropdown button:hover:not(:disabled) {
   background: rgba(59, 130, 246, 0.08) !important;
   color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.assignment-dropdown button:focus,
+.assignment-dropdown button:focus-visible {
+  box-shadow: none !important;
+  --tw-shadow: 0 0 #0000 !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
 }
 
 .assignment-dropdown .assignment-trigger {
@@ -201,14 +216,20 @@
 .detail-sections {
   display: flex;
   flex-direction: column;
+  gap: 0;
 }
 
 .detail-section {
-  border-top: 1px solid var(--panel-divider);
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  border-radius: 0 !important;
 }
 
-.detail-section:first-child {
-  border-top: none;
+.detail-section + .detail-section {
+  border-top: 1px solid var(--agent-inbox-divider) !important;
 }
 
 .detail-section-header {
@@ -218,11 +239,14 @@
   width: 100%;
   min-height: 48px;
   padding: 12px 22px !important;
-  border: none;
+  border: none !important;
   background: transparent;
   cursor: pointer;
   color: var(--muted-foreground);
   text-align: left;
+  border-radius: 0 !important;
+  margin: 0;
+  box-shadow: none !important;
 }
 
 .detail-section-header:hover {
@@ -242,7 +266,18 @@
 }
 
 .detail-section-body {
-  padding: 8px 28px 16px 22px !important;
+  padding: 0 28px 12px 22px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  margin: 0;
+  max-height: 640px;
+  opacity: 1;
+  overflow: hidden;
+  transition: max-height 0.28s ease, opacity 0.22s ease, padding 0.22s ease;
+}
+
+.detail-section-body-content {
+  min-height: 0;
 }
 
 .detail-section-body:has(.tags-add-btn) {
@@ -253,7 +288,7 @@
   padding-top: 0 !important;
   padding-bottom: 0 !important;
   min-height: 0 !important;
-  height: 0;
+  max-height: 0;
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
@@ -307,6 +342,28 @@
 .profile-action-btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.profile-action-btn.profile-action-edit {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  border: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.profile-action-btn.profile-action-edit:hover:not(:disabled) {
+  color: var(--foreground);
+  background: transparent !important;
 }
 
 .profile-action-save {
@@ -383,15 +440,20 @@
 }
 
 .profile-toggle {
+  all: unset;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-size: 11px;
   color: var(--muted-foreground);
-  background: transparent;
-  border: none;
   padding: 2px 0;
   cursor: pointer;
+  border: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 /* Copilot Drawer */

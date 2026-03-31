@@ -75,6 +75,7 @@ const writeConversationEvent = async (input) => {
             return null;
         }
         logger.error('Failed to write conversation event', { teamId, eventId, error });
+        return null;
     }
     return eventId;
 };

@@ -180,8 +180,14 @@ export const updateSubscription = async (
  * Create a trial subscription (14-day trial)
  */
 export const createTrialSubscription = async (payload?: {
-  planType?: 'team_support' | 'assist_automate';
-  trialStartTrigger?: 'copied_embed' | 'sent_to_dev' | 'install_detected' | 'published';
+  planType?: 'core' | 'autonomous' | 'agency';
+  trialStartTrigger?:
+    | 'signup'
+    | 'login_repair'
+    | 'copied_embed'
+    | 'sent_to_dev'
+    | 'install_detected'
+    | 'published';
   widgetId?: string;
 }): Promise<{ subscriptionId: string; trialEnd: number | null; status: string }> => {
   try {

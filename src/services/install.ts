@@ -10,7 +10,7 @@ export const sendInstallEmail = async (data: {
   const payload = result.data as { success?: boolean };
 
   if (!payload?.success) {
-    throw new Error("Failed to send install email.");
+    throw new Error("Install email was not sent. Verify the recipient address and try again.");
   }
 
   return { success: true };

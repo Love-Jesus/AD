@@ -1,9 +1,6 @@
 import { onCall } from 'firebase-functions/v2/https';
-import { defineSecret } from 'firebase-functions/params';
 import * as admin from 'firebase-admin';
-import { Resend } from 'resend';
-
-const resendApiKey = defineSecret('RESEND_API_KEY');
+import { getEmailContext, resendApiKey, sendTransactionalEmail } from '../emails';
 
 try {
   admin.initializeApp();
@@ -66,20 +63,24 @@ export const sendInstallEmail = onCall(
       }
     }
 
-    const embedCode = `<script src="https://adealo.com/dist/widget.js" data-widget-id="${widgetId}" async></script>`;
-    const html = `
-      <p>Hi there,</p>
-      <p>Here is the install snippet for the widget <strong>${widgetName}</strong>:</p>
-      <pre style="background:#f4f4f5;padding:12px;border-radius:8px;font-size:12px;">${embedCode}</pre>
-      <p>Paste it right before the closing &lt;/body&gt; tag.</p>
-    `;
-
-    const resend = new Resend(apiKey);
-    await resend.emails.send({
-      from: 'noreply@adealo.com',
+    const emailCtx = getEmailContext();
+    const installUrl = `${emailCtx.appBaseUrl}/widgets`;
+    const embedCode = `<script src="https://widget.adealo.com/widget.js" data-widget-id="${widgetId}" async></script>`;
+    await sendTransactionalEmail({
+      apiKey,
       to: toEmail,
-      subject: `Install ${widgetName} on your site`,
-      html
+      template: 'widget-install',
+      tags: [
+        { name: 'team_id', value: String(widgetTeamId || '') },
+        { name: 'user_id', value: request.auth.uid }
+      ].filter((tag) => Boolean(tag.value)),
+      payload: {
+        userName: toEmail,
+        workspaceName: widgetData.workspaceName || widgetData.teamName || 'Your workspace',
+        widgetName,
+        installUrl,
+        embedCode
+      }
     });
 
     const existingWindowStart = rateDoc.exists ? rateDoc.data()?.windowStart || 0 : 0;

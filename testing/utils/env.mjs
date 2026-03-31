@@ -54,8 +54,8 @@ const config = {
   allowExpensiveRateTest: getEnv('ALLOW_EXPENSIVE_RATE_TEST', '') === '1',
   billingMode: getEnv('BILLING_MODE', ''),
   billingTestToken: getEnv('BILLING_TEST_TOKEN'),
-  stripeTestPriceTeamSupport: getEnv('STRIPE_TEST_PRICE_TEAM_SUPPORT'),
-  stripeTestPriceAssistAutomate: getEnv('STRIPE_TEST_PRICE_ASSIST_AUTOMATE'),
+  stripeTestPriceCore: getEnv('STRIPE_TEST_PRICE_CORE', getEnv('STRIPE_TEST_PRICE_TEAM_SUPPORT')),
+  stripeTestPriceAutonomous: getEnv('STRIPE_TEST_PRICE_AUTONOMOUS', getEnv('STRIPE_TEST_PRICE_ASSIST_AUTOMATE')),
   stripeTestPaymentMethodId: getEnv('STRIPE_TEST_PAYMENT_METHOD_ID'),
   stripeTestPaymentMethodToken: getEnv('STRIPE_TEST_PAYMENT_METHOD_TOKEN'),
   stripeTestWebhookSecret: getEnv('STRIPE_TEST_WEBHOOK_SECRET')

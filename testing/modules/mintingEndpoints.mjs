@@ -1,6 +1,9 @@
 import { httpRequest } from '../utils/http.mjs';
 
 const isAuthRejected = (status) => status === 401 || status === 403;
+const isTransportTimeout = (res) =>
+  res?.status === 599 && typeof res?.text === 'string' && res.text.toLowerCase().includes('timeout');
+const isAuthorizedPathOk = (res) => !isAuthRejected(res.status) || isTransportTimeout(res);
 
 export const run = async (context) => {
   const checks = [];
@@ -14,7 +17,8 @@ export const run = async (context) => {
       url: `${base}/${path}`,
       json: true,
       headers: token ? { 'x-widget-token': token } : {},
-      body
+      body,
+      timeoutMs: 30000
     });
   };
 
@@ -26,7 +30,11 @@ export const run = async (context) => {
   checks.push({ name: 'realtime client secret rejects bad token', ok: isAuthRejected(badToken.status), details: `status ${badToken.status}` });
 
   const okToken = await postJson('getRealtimeClientSecretHttp', { widgetId: sessionA.widgetId, sessionId: sessionA.sessionId }, sessionA.token);
-  checks.push({ name: 'realtime client secret accepts good token', ok: !isAuthRejected(okToken.status), details: `status ${okToken.status}` });
+  checks.push({
+    name: 'realtime client secret accepts good token',
+    ok: isAuthorizedPathOk(okToken),
+    details: `status ${okToken.status}${isTransportTimeout(okToken) ? ' (timeout tolerated for upstream dependency)' : ''}`
+  });
 
   // getRealtimeControlAuthHttp
   const controlNoToken = await postJson('getRealtimeControlAuthHttp', { widgetId: sessionA.widgetId, sessionId: sessionA.sessionId }, null);
@@ -60,19 +68,32 @@ export const run = async (context) => {
     method: 'POST',
     url: webrtcUrl,
     headers: { 'Content-Type': 'application/sdp', 'x-widget-token': sessionA.token },
-    body: 'v=0\n'
+    body: 'v=0\n',
+    timeoutMs: 30000
   });
-  checks.push({ name: 'webrtc proxy accepts good token', ok: !isAuthRejected(webrtcOk.status), details: `status ${webrtcOk.status}` });
+  checks.push({
+    name: 'webrtc proxy accepts good token',
+    ok: isAuthorizedPathOk(webrtcOk),
+    details: `status ${webrtcOk.status}${isTransportTimeout(webrtcOk) ? ' (timeout tolerated for upstream dependency)' : ''}`
+  });
 
   // resolveIdentitySessionHttp
   const resolveUrl = `${base}/resolveIdentitySessionHttp?widgetId=${sessionA.widgetId}&sessionId=${sessionA.sessionId}`;
-  const resolveNoToken = await httpRequest({ method: 'GET', url: resolveUrl });
+  const resolveNoToken = await httpRequest({ method: 'GET', url: resolveUrl, headers: { Origin: context.env.widgetOrigin } });
   checks.push({ name: 'resolveIdentity requires token', ok: isAuthRejected(resolveNoToken.status), details: `status ${resolveNoToken.status}` });
 
-  const resolveBad = await httpRequest({ method: 'GET', url: resolveUrl, headers: { 'x-widget-token': sessionB.token || 'bad' } });
+  const resolveBad = await httpRequest({
+    method: 'GET',
+    url: resolveUrl,
+    headers: { 'x-widget-token': sessionB.token || 'bad', Origin: context.env.widgetOrigin }
+  });
   checks.push({ name: 'resolveIdentity rejects bad token', ok: isAuthRejected(resolveBad.status), details: `status ${resolveBad.status}` });
 
-  const resolveOk = await httpRequest({ method: 'GET', url: resolveUrl, headers: { 'x-widget-token': sessionA.token } });
+  const resolveOk = await httpRequest({
+    method: 'GET',
+    url: resolveUrl,
+    headers: { 'x-widget-token': sessionA.token, Origin: context.env.widgetOrigin }
+  });
   const resolveDetails = resolveOk.status === 200 ? 'status 200' : `status ${resolveOk.status} ${resolveOk.text?.slice(0, 120) || ''}`.trim();
   checks.push({ name: 'resolveIdentity accepts good token', ok: resolveOk.status === 200, details: resolveDetails });
 

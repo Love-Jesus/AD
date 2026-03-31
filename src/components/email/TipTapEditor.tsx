@@ -72,6 +72,7 @@ interface TipTapEditorProps {
   onContentEmpty?: (isEmpty: boolean) => void;
   cannedResponses?: CannedResponse[];
   onCannedResponseSelect?: (response: CannedResponse) => void;
+  toolbarVariant?: 'default' | 'compact' | 'none';
 }
 
 export const TipTapEditor: React.FC<TipTapEditorProps> = ({
@@ -89,7 +90,8 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
   onFileUpload,
   onContentEmpty,
   cannedResponses = [],
-  onCannedResponseSelect
+  onCannedResponseSelect,
+  toolbarVariant = 'default'
 }) => {
   // Store reference to previous content for comparison
   const prevContentRef = useRef(content);
@@ -412,7 +414,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         handleKeyDown,
       },
     });
-  }, [editor, mode, onSend, showSlashCommands, cannedResponses]); // Update when dependencies change
+  }, [editor, mode, onSend, onEscape, showSlashCommands, cannedResponses]); // Update when dependencies change
 
   // Effect to handle content changes from parent component - moved after editor is defined
   useEffect(() => {
@@ -425,7 +427,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     prevContentRef.current = content;
   }, [content, editor]);
 
-  const handleFileUpload = async (file: File) => {
+  const handleFileUpload = useCallback(async (file: File) => {
     if (!onFileUpload) {
       console.error('File upload handler not provided');
       return;
@@ -454,7 +456,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     } finally {
       setIsUploading(false);
     }
-  };
+  }, [editor, onFileUpload]);
   
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -516,7 +518,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         handleFileUpload(file);
       });
     },
-    [editor, onFileUpload]
+    [editor, onFileUpload, handleFileUpload]
   );
   
   const handleDragOver = useCallback((event: React.DragEvent) => {
@@ -527,9 +529,12 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     return null;
   }
 
+  const showToolbar = toolbarVariant !== 'none';
+  const useCompactToolbar = toolbarVariant === 'compact' || (toolbarVariant === 'default' && mode === 'chat');
+
   return (
     <div
-      className={`${mode === 'chat' ? 'border-0 bg-transparent chat-mode' : 'border border-gray-700 rounded-md bg-gray-800/50'} ${isInternal ? 'internal-note' : 'normal-note'} ${className}`}
+      className={`${mode === 'chat' ? 'border-0 bg-transparent chat-mode' : 'border border-border rounded-md bg-card'} ${isInternal ? 'internal-note' : 'normal-note'} ${className}`}
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       style={{
@@ -537,15 +542,15 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         ...style
       }}
     >
-      {mode === 'chat' ? (
+      {showToolbar && (useCompactToolbar ? (
         // Simplified toolbar for chat mode
-        <div className="flex items-center gap-1 p-1 border-b border-gray-700 h-8">
+        <div className="flex items-center gap-1 p-1 border-b border-border h-8">
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => editor.chain().focus().toggleBold().run()}
-              className={`h-6 w-6 p-0 ${editor.isActive('bold') ? 'bg-gray-700' : ''}`}
+              className={`h-6 w-6 p-0 ${editor.isActive('bold') ? 'bg-muted' : ''}`}
               aria-label="Bold"
             >
               <Bold className="h-3 w-3" />
@@ -555,7 +560,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
               variant="ghost"
               size="sm"
               onClick={() => editor.chain().focus().toggleItalic().run()}
-              className={`h-6 w-6 p-0 ${editor.isActive('italic') ? 'bg-gray-700' : ''}`}
+              className={`h-6 w-6 p-0 ${editor.isActive('italic') ? 'bg-muted' : ''}`}
               aria-label="Italic"
             >
               <Italic className="h-3 w-3" />
@@ -565,14 +570,14 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
               variant="ghost"
               size="sm"
               onClick={() => editor.chain().focus().toggleBulletList().run()}
-              className={`h-6 w-6 p-0 ${editor.isActive('bulletList') ? 'bg-gray-700' : ''}`}
+              className={`h-6 w-6 p-0 ${editor.isActive('bulletList') ? 'bg-muted' : ''}`}
               aria-label="Bullet List"
             >
               <List className="h-3 w-3" />
             </Button>
           </div>
           
-          <div className="h-4 w-px bg-gray-700 mx-1"></div>
+          <div className="h-4 w-px bg-border mx-1"></div>
           
           <div className="flex items-center gap-1">
             {cannedResponses.length > 0 && (
@@ -616,12 +621,12 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
         </div>
       ) : (
         // Full toolbar for email mode
-        <div className="flex flex-wrap items-center gap-1 p-2 border-b border-gray-700">
+        <div className="flex flex-wrap items-center gap-1 p-2 border-b border-border">
           <Button
             variant="ghost"
             size="icon"
             onClick={() => editor.chain().focus().toggleBold().run()}
-            className={`h-8 w-8 ${editor.isActive('bold') ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive('bold') ? 'bg-muted' : ''}`}
             aria-label="Bold"
           >
             <Bold className="h-4 w-4" />
@@ -631,7 +636,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             variant="ghost"
             size="icon"
             onClick={() => editor.chain().focus().toggleItalic().run()}
-            className={`h-8 w-8 ${editor.isActive('italic') ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive('italic') ? 'bg-muted' : ''}`}
             aria-label="Italic"
           >
             <Italic className="h-4 w-4" />
@@ -641,7 +646,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             variant="ghost"
             size="icon"
             onClick={() => editor.chain().focus().toggleBulletList().run()}
-            className={`h-8 w-8 ${editor.isActive('bulletList') ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive('bulletList') ? 'bg-muted' : ''}`}
             aria-label="Bullet List"
           >
             <List className="h-4 w-4" />
@@ -651,7 +656,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             variant="ghost"
             size="icon"
             onClick={() => editor.chain().focus().toggleOrderedList().run()}
-            className={`h-8 w-8 ${editor.isActive('orderedList') ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive('orderedList') ? 'bg-muted' : ''}`}
             aria-label="Ordered List"
           >
             <ListOrdered className="h-4 w-4" />
@@ -661,19 +666,19 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             variant="ghost"
             size="icon"
             onClick={() => editor.chain().focus().toggleTaskList().run()}
-            className={`h-8 w-8 ${editor.isActive('taskList') ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive('taskList') ? 'bg-muted' : ''}`}
             aria-label="Task List"
           >
             <CheckSquare className="h-4 w-4" />
           </Button>
           
-          <div className="h-6 w-px bg-gray-700 mx-1"></div>
+          <div className="h-6 w-px bg-border mx-1"></div>
           
           <Button
             variant="ghost"
             size="icon"
             onClick={() => editor.chain().focus().setTextAlign('left').run()}
-            className={`h-8 w-8 ${editor.isActive({ textAlign: 'left' }) ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive({ textAlign: 'left' }) ? 'bg-muted' : ''}`}
             aria-label="Align Left"
           >
             <AlignLeft className="h-4 w-4" />
@@ -683,7 +688,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             variant="ghost"
             size="icon"
             onClick={() => editor.chain().focus().setTextAlign('center').run()}
-            className={`h-8 w-8 ${editor.isActive({ textAlign: 'center' }) ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive({ textAlign: 'center' }) ? 'bg-muted' : ''}`}
             aria-label="Align Center"
           >
             <AlignCenter className="h-4 w-4" />
@@ -693,19 +698,19 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             variant="ghost"
             size="icon"
             onClick={() => editor.chain().focus().setTextAlign('right').run()}
-            className={`h-8 w-8 ${editor.isActive({ textAlign: 'right' }) ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive({ textAlign: 'right' }) ? 'bg-muted' : ''}`}
             aria-label="Align Right"
           >
             <AlignRight className="h-4 w-4" />
           </Button>
           
-          <div className="h-6 w-px bg-gray-700 mx-1"></div>
+          <div className="h-6 w-px bg-border mx-1"></div>
           
           <Button
             variant="ghost"
             size="icon"
             onClick={handleLinkClick}
-            className={`h-8 w-8 ${editor.isActive('link') ? 'bg-gray-700' : ''}`}
+            className={`h-8 w-8 ${editor.isActive('link') ? 'bg-muted' : ''}`}
             aria-label="Insert Link"
           >
             <LinkIcon className="h-4 w-4" />
@@ -744,7 +749,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
             <AtSign className="h-4 w-4" />
           </Button>
         </div>
-      )}
+      ))}
       
       {showImageInput && (
         <div className="p-2 border-b border-gray-700 flex items-center gap-2">

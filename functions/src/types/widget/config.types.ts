@@ -134,7 +134,7 @@ export interface ChatFeatureConfig {
   assignmentStrategy?: 'round-robin' | 'least-busy' | 'skill-based' | 'capacity-aware';
 }
 
-export type FirstResponderMode = 'human' | 'ai' | 'hybrid';
+export type FirstResponderMode = 'human' | 'ai_first' | 'hybrid';
 export type AIState = 'off' | 'test' | 'live';
 export type AwayBehavior = 'hideWidget' | 'showContactForm' | 'allowAI';
 export type OfflineMode = 'contactForm' | 'aiIfEnabled' | 'hideWidget';
@@ -187,6 +187,8 @@ export interface WidgetRuntimeConfig {
     state: AIState;
     firstResponder: FirstResponderMode;
     agentId?: string | null;
+    agentName?: string;
+    agentAvatar?: string;
     disclosure?: WidgetRoutingConfig['endUserDisclosure'];
     handoffPolicy?: WidgetRoutingConfig['handoffPolicy'];
     talkToHumanEnabled?: boolean;
@@ -353,7 +355,22 @@ export interface AgentSession {
   widgetId: string;
   teamId: string;
   visitorUid: string;
-  status: 'active' | 'agent_requested' | 'agent_connected' | 'in_queue' | 'overflow_triggered' | 'resolved' | 'ended';
+  status: 'open' | 'waiting_on_customer' | 'waiting_on_team' | 'resolved';
+  ownerType?: 'ai' | 'queue' | 'agent' | 'none';
+  ownerId?: string | null;
+  handoverState?: 'none' | 'requested' | 'queued_for_human' | 'human_engaged';
+  modeAtCreation?: 'human' | 'hybrid' | 'ai_first';
+  allowAIAtCreation?: boolean;
+  humanFollowUpRequired?: boolean;
+  routingSnapshot?: {
+    firstResponder: 'human' | 'hybrid' | 'ai_first';
+    aiState: string;
+    routingAllowsAI: boolean;
+    availabilityDecision?: 'human_available' | 'human_unavailable' | 'unknown';
+    evaluatedAt: number;
+  } | null;
+  ownershipUpdatedAt?: number;
+  statusUpdatedAt?: number;
   agentId?: string;
   agentName?: string;
   assignedAt?: number;

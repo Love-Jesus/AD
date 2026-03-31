@@ -29,11 +29,17 @@ jobs:
       - name: Install functions dependencies
         run: npm --prefix functions ci
 
+      - name: Lint (warning baseline)
+        run: npm run lint:ci
+
       - name: Build platform
         run: npm run build
 
       - name: Build functions
         run: npm --prefix functions run build
+
+      - name: Lifecycle release gate
+        run: npm --prefix functions run gate:lifecycle
 
       - name: Build landing site
         run: npm run build:landing

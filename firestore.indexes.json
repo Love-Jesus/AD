@@ -169,6 +169,20 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
+          "fieldPath": "order",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "name",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "help_categories",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
           "fieldPath": "visibility",
           "order": "ASCENDING"
         },
@@ -206,6 +220,20 @@
         },
         {
           "fieldPath": "lastMessageAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "knowledgeBaseUploads",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "teamId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
           "order": "DESCENDING"
         }
       ]

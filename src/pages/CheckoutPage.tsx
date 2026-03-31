@@ -13,6 +13,7 @@ import { Elements } from '@stripe/react-stripe-js';
 import { getStripePromise, createSubscription, addPaymentMethod, setDefaultPaymentMethod, updateSubscription } from '@/services/stripe';
 import StripePaymentForm from '@/components/checkout/StripePaymentForm';
 import { ArrowLeft, Check, Shield } from 'lucide-react';
+import { normalizePlanId } from '@/lib/plan-normalization';
 
 // Load Stripe
 const stripePromise = getStripePromise();
@@ -67,7 +68,8 @@ export default function CheckoutPage() {
         const unifiedTrial = Boolean(state.fromGate || state.unifiedTrial);
         setIsUnifiedTrial(unifiedTrial);
 
-        const planId = unifiedTrial ? 'assist_automate' : state.planId || 'team_support';
+        const normalizedRequestedPlan = normalizePlanId(state.planId ?? null);
+        const planId = unifiedTrial ? 'autonomous' : normalizedRequestedPlan || 'core';
         const plan = getPlanById(planId);
         if (plan) {
           setSelectedPlan(plan);
@@ -218,8 +220,8 @@ export default function CheckoutPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="team_support">Team Support</SelectItem>
-                          <SelectItem value="assist_automate">Assist + Automate</SelectItem>
+                          <SelectItem value="core">Core</SelectItem>
+                          <SelectItem value="autonomous">Autonomous</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -279,6 +281,12 @@ export default function CheckoutPage() {
                   {isYearly && (
                     <div className="text-sm text-orange-600 font-medium bg-orange-50 dark:bg-orange-900/20 px-3 py-2 rounded-lg">
                       Save ${getYearlySavings()}/yr
+                    </div>
+                  )}
+
+                  {selectedPlan.id === "autonomous" && (
+                    <div className="text-sm text-teal-700 bg-teal-50 dark:bg-teal-900/20 px-3 py-2 rounded-lg">
+                      Includes 500 AI resolutions per billing period. Additional usage is billed at €0.49 per resolution.
                     </div>
                   )}
                   
@@ -364,7 +372,8 @@ export default function CheckoutPage() {
                           await addPaymentMethod(paymentMethodId);
                           await setDefaultPaymentMethod(paymentMethodId);
 
-                          if (teamData?.subscriptionId && teamData?.planType && teamData.planType !== selectedPlan.id) {
+                          const normalizedTeamPlan = normalizePlanId(teamData?.planType ?? null);
+                          if (teamData?.subscriptionId && normalizedTeamPlan && normalizedTeamPlan !== selectedPlan.id) {
                             await updateSubscription(teamData.subscriptionId, priceId);
                           }
 
@@ -479,6 +488,12 @@ export default function CheckoutPage() {
                   {isYearly && (
                     <div className="text-sm text-orange-600 font-medium bg-orange-50 dark:bg-orange-900/20 px-3 py-2 rounded-lg">
                       Save ${getYearlySavings()}/yr
+                    </div>
+                  )}
+
+                  {selectedPlan.id === "autonomous" && (
+                    <div className="text-sm text-teal-700 bg-teal-50 dark:bg-teal-900/20 px-3 py-2 rounded-lg">
+                      Includes 500 AI resolutions per billing period. Additional usage is billed at €0.49 per resolution.
                     </div>
                   )}
                   

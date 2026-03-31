@@ -17,6 +17,7 @@ import {
   DocumentData
 } from 'firebase/firestore';
 import { auth, db, getAppCheckToken } from '@/lib/firebase';
+import { normalizeConversationStatus } from '@/lib/conversationLifecycle';
 
 // Types for dashboard data
 export interface DashboardMetrics {
@@ -330,8 +331,8 @@ class DashboardAnalyticsService {
     
     // Calculate AI metrics
     const totalChats = chatSessions.length;
-    const aiResolvedChats = chatSessions.filter(session => 
-      session.status === 'ended' && !session.agentConnected
+    const aiResolvedChats = chatSessions.filter(session =>
+      normalizeConversationStatus(session.status) === 'resolved' && !session.agentConnected
     ).length;
     const aiResolutionRate = totalChats > 0 ? (aiResolvedChats / totalChats) * 100 : 0;
 
@@ -347,7 +348,9 @@ class DashboardAnalyticsService {
     // Calculate team metrics
     const activeAgents = teamMembers.filter(member => member.status === 'online').length;
     const avgResponseTime = this.calculateAverageResponseTime(chatSessions);
-    const activeSessions = chatSessions.filter(session => session.status === 'active').length;
+    const activeSessions = chatSessions.filter(
+      session => normalizeConversationStatus(session.status) !== 'resolved'
+    ).length;
 
     // Generate time series data
     const leadGenerationOverTime = this.generateTimeSeriesData(leads, chatSessions);

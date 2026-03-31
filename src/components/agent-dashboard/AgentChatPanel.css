@@ -7,9 +7,16 @@
   overflow: hidden;
 }
 
+.agent-chat-panel:hover {
+  transform: none !important;
+  box-shadow: none !important;
+}
+
 .agent-chat-panel .chat-header {
   padding: 0 16px !important;
   min-height: 64px;
+  display: flex;
+  align-items: center;
 }
 
 .chat-messages {
@@ -29,8 +36,20 @@
   font-size: 12px;
 }
 
+.chat-routing-note {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-top: 3px;
+  line-height: 1.35;
+  max-width: 560px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .chat-header-actions {
   gap: 12px !important;
+  align-items: center !important;
 }
 
 .chat-header-stack {
@@ -44,6 +63,8 @@
 
 .chat-header-main {
   width: 100%;
+  min-height: 64px;
+  align-items: center !important;
 }
 
 .chat-status-pill {
@@ -173,7 +194,7 @@
 }
 
 .chat-icon-circle:hover {
-  background: rgba(59, 130, 246, 0.12) !important;
+  background: color-mix(in srgb, var(--muted) 88%, transparent) !important;
   color: var(--foreground) !important;
 }
 
@@ -282,10 +303,52 @@
   border-radius: 18px !important;
 }
 
+.composer-card.is-internal {
+  --composer-note-bg: rgba(246, 195, 86, 0.14);
+  background-color: var(--composer-note-bg) !important;
+}
+
+.composer-card.is-internal .chat-composer-editor,
+.composer-card.is-internal .chat-mode,
+.composer-card.is-internal .editor-content-chat,
+.composer-card.is-internal .ProseMirror,
+.composer-card.is-internal .tiptap,
+.composer-card.is-internal .composer-footer {
+  background-color: transparent !important;
+}
+
+.composer-resolved-banner {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 42px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--agent-inbox-divider);
+  border-bottom: 1px solid var(--agent-inbox-divider);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--muted) 75%, transparent);
+}
+
+.composer-card.is-resolved .tiptap-wrapper,
+.composer-card.is-resolved .tiptap,
+.composer-card.is-resolved .ProseMirror,
+.composer-card.is-resolved .tiptap-toolbar {
+  pointer-events: none !important;
+  opacity: 0.55;
+}
+
+.composer-card.is-resolved .composer-footer {
+  opacity: 0.55;
+}
+
 .composer-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 10px 14px 6px;
   font-size: 12px;
   font-weight: 600;
@@ -293,8 +356,52 @@
   color: var(--muted-foreground);
 }
 
-.composer-footer {
-  padding: 8px 10px;
+.composer-head-corner {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: 1;
+  padding: 10px 14px 0;
+  justify-content: flex-start;
+}
+
+.composer-mode-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0 !important;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none !important;
+  outline: none !important;
+  appearance: none;
+  -webkit-appearance: none;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+}
+
+.composer-mode-trigger:hover {
+  background: color-mix(in srgb, var(--muted) 88%, transparent);
+}
+
+.composer-mode-trigger:focus,
+.composer-mode-trigger:focus-visible,
+.composer-mode-trigger[data-state="open"] {
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: color-mix(in srgb, var(--muted) 88%, transparent) !important;
+}
+
+.composer-mode-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .composer-reply {
@@ -304,12 +411,88 @@
 }
 
 .composer-footer {
-  border-top: 1px solid var(--border);
+  padding: 8px 10px;
+  border-top: none;
+}
+
+.composer-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.composer-tool-btn:hover {
+  background: color-mix(in srgb, var(--muted) 88%, transparent);
+}
+
+.composer-tool-icon {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground);
+  box-shadow: none;
+  transition: color 0.2s ease;
+  outline: none !important;
+  appearance: none;
+  -webkit-appearance: none;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+}
+
+.composer-tool-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: var(--foreground) !important;
+  stroke: var(--foreground) !important;
+  stroke-width: 2.25 !important;
+  fill: none;
+  opacity: 1 !important;
+}
+
+.composer-tool-icon:hover {
+  background: color-mix(in srgb, var(--muted) 86%, transparent);
+  color: var(--foreground);
+}
+
+.composer-tool-icon:hover svg {
+  fill: currentColor !important;
+}
+
+.composer-tool-icon:focus,
+.composer-tool-icon:focus-visible,
+.composer-tool-icon:active {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+.chat-composer-editor .editor-content-chat .ProseMirror {
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
 }
 
 .premium-input-container {
   position: relative;
-  border: 1px solid var(--border); /* Softened border color */
+  border: 1px solid var(--agent-inbox-divider);
   border-radius: 12px; /* Slightly more rounded for modern feel */
   outline: none !important;
   box-shadow: none !important;
@@ -493,38 +676,34 @@
   opacity: 0.6;
 }
 
-/* Send button improvements for better affordance */
+/* Composer action button: text-only idle, solid CTA when ready */
 .send-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px !important;
+  justify-content: center;
+  min-width: 88px;
+  height: 36px;
+  padding: 0 14px !important;
   border-radius: 999px !important;
-  background-color: var(--muted) !important;
-  transition: all 0.2s ease !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--muted-foreground) !important;
+  transition: background-color 0.2s ease, color 0.2s ease !important;
 }
 
 .send-button:hover:not(:disabled) {
-  background-color: rgba(59, 130, 246, 0.12) !important;
-  transform: none;
+  color: var(--foreground) !important;
 }
 
-.send-button.filled {
-  background-color: var(--primary) !important;
-  color: var(--primary-foreground) !important;
+.send-button.is-ready {
+  padding: 0 14px !important;
+  background: var(--trial-cta-bg) !important;
+  color: var(--trial-cta-text) !important;
 }
 
-.send-button.filled:hover:not(:disabled) {
-  filter: brightness(1.05);
-}
-
-.send-button.internal-filled {
-  background-color: #F6C356 !important;
-  color: var(--primary-foreground) !important;
-}
-
-.send-button.internal-filled:hover:not(:disabled) {
-  background-color: #E9B94B !important;
+.send-button.is-ready:hover:not(:disabled) {
+  filter: brightness(0.97);
 }
 
 .send-label {

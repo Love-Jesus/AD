@@ -2,14 +2,17 @@ import { useState, useEffect, useCallback } from "react";
 import {
   EmailType,
   EmailData,
+  MailboxSummary,
   conversationToEmail,
   fetchConversations,
   fetchConversationMessages,
   sendMailboxMessage,
   markMessageRead,
   deleteMessage,
-  getDefaultMailboxId
+  getDefaultMailboxId,
+  listTeamMailboxes
 } from "@/services/microsoftMail";
+import { mapEmailSendError, toUserFacingEmailSendMessage } from "@/services/email-error-map";
 import { logger } from "@/utils/logger";
 
 export const useEmailIntegration = () => {
@@ -21,6 +24,7 @@ export const useEmailIntegration = () => {
   const [error, setError] = useState<string | null>(null);
   const [hasConnected, setHasConnected] = useState(false);
   const [mailboxId, setMailboxId] = useState<string | null>(null);
+  const [mailboxes, setMailboxes] = useState<MailboxSummary[]>([]);
   const [draftEmail, setDraftEmail] = useState<{
     to?: { name?: string; email: string }[];
     cc?: { name?: string; email: string }[];
@@ -34,17 +38,23 @@ export const useEmailIntegration = () => {
   useEffect(() => {
     const init = async () => {
       try {
-        const defaultMailboxId = await getDefaultMailboxId();
-        if (!defaultMailboxId) {
+        const [availableMailboxes, defaultMailboxId] = await Promise.all([
+          listTeamMailboxes(),
+          getDefaultMailboxId()
+        ]);
+        setMailboxes(availableMailboxes);
+        const resolvedMailboxId = defaultMailboxId || availableMailboxes[0]?.id || null;
+
+        if (!resolvedMailboxId) {
           setHasConnected(false);
-          setError("No shared mailbox connected. Connect one in Settings.");
+          setError("No Outlook mailbox connected. Open Settings > Inboxes > Setup to connect one.");
           return;
         }
-        setMailboxId(defaultMailboxId);
+        setMailboxId(resolvedMailboxId);
         setHasConnected(true);
       } catch (err) {
         logger.error("Failed to load mailbox connection:", err);
-        setError("Failed to load shared mailbox connection.");
+        setError("Failed to load mailbox connection.");
       }
     };
 
@@ -54,7 +64,7 @@ export const useEmailIntegration = () => {
   const loadEmails = useCallback(async () => {
     if (!mailboxId) {
       setHasConnected(false);
-      setError("No shared mailbox connected. Connect one in Settings.");
+      setError("No Outlook mailbox connected. Open Settings > Inboxes > Setup to connect one.");
       return;
     }
 
@@ -62,8 +72,15 @@ export const useEmailIntegration = () => {
     setError(null);
 
     try {
+      const mailboxMeta = mailboxes.find((entry) => entry.id === mailboxId);
       const conversations = await fetchConversations(mailboxId);
-      const list = conversations.map(conversationToEmail);
+      const list = conversations.map((conversation) =>
+        conversationToEmail(conversation, {
+          mailboxId,
+          mailboxAddress: mailboxMeta?.mailboxAddress,
+          mailboxDisplayName: mailboxMeta?.displayName
+        })
+      );
       setEmails(list);
     } catch (err) {
       logger.error("Failed to fetch Microsoft conversations:", err);
@@ -71,7 +88,7 @@ export const useEmailIntegration = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [mailboxId]);
+  }, [mailboxId, mailboxes]);
 
   useEffect(() => {
     if (hasConnected) {
@@ -79,26 +96,62 @@ export const useEmailIntegration = () => {
     }
   }, [hasConnected, loadEmails]);
 
+  useEffect(() => {
+    if (!hasConnected || !mailboxId) return;
+
+    const pollIntervalMs = 15000;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void loadEmails();
+    }, pollIntervalMs);
+
+    const handleWindowFocus = () => {
+      void loadEmails();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void loadEmails();
+      }
+    };
+
+    window.addEventListener("focus", handleWindowFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", handleWindowFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [hasConnected, mailboxId, loadEmails]);
+
   const selectEmail = useCallback(async (email: EmailType | null) => {
     setSelectedEmail(email);
-    if (!email || !mailboxId) return;
+    const activeMailboxId = email?.mailboxId || mailboxId;
+    if (!email || !activeMailboxId) return;
 
     try {
-      const messages = await fetchConversationMessages(mailboxId, email.threadId);
+      const mailboxMeta = mailboxes.find((entry) => entry.id === activeMailboxId);
+      const messages = await fetchConversationMessages(activeMailboxId, email.threadId, {
+        mailboxAddress: mailboxMeta?.mailboxAddress,
+        mailboxDisplayName: mailboxMeta?.displayName
+      });
       if (messages.length > 0) {
-        const latest = messages[messages.length - 1];
+        const latest = {
+          ...messages[messages.length - 1],
+          mailboxId: activeMailboxId
+        };
         setSelectedEmail(latest);
       }
 
       if (email.unread) {
-        await markMessageRead(mailboxId, email.id);
+        await markMessageRead(activeMailboxId, email.id);
         setEmails(prev => prev.map(e => e.id === email.id ? { ...e, unread: false } : e));
       }
     } catch (err) {
       logger.error("Failed to load conversation messages:", err);
       setError("Failed to load email thread.");
     }
-  }, [mailboxId]);
+  }, [mailboxId, mailboxes]);
 
   const composeEmail = useCallback(() => {
     setDraftEmail({});
@@ -131,12 +184,12 @@ export const useEmailIntegration = () => {
 
   const sendEmailHandler = useCallback(async (emailData: EmailData): Promise<boolean> => {
     if (!mailboxId) {
-      setError("No shared mailbox connected.");
+      setError("No mailbox connected. Open Settings > Inboxes > Setup.");
       return false;
     }
 
     if (emailData.attachments && emailData.attachments.length > 0) {
-      setError("Attachments are not supported yet for shared inbox.");
+      setError("Attachments are not supported yet for Outlook mailboxes.");
       return false;
     }
 
@@ -146,17 +199,23 @@ export const useEmailIntegration = () => {
       await loadEmails();
       return true;
     } catch (err) {
-      logger.error("Failed to send email:", err);
-      setError("Failed to send email. Please try again.");
+      const mapped = mapEmailSendError(err);
+      logger.error("Failed to send email:", {
+        error: err,
+        reason: mapped.reason,
+        action: mapped.action
+      });
+      setError(toUserFacingEmailSendMessage(mapped));
       return false;
     }
   }, [mailboxId, loadEmails]);
 
   const deleteEmailHandler = useCallback(async (email: EmailType) => {
-    if (!mailboxId) return false;
+    const activeMailboxId = email.mailboxId || mailboxId;
+    if (!activeMailboxId) return false;
 
     try {
-      await deleteMessage(mailboxId, email.id);
+      await deleteMessage(activeMailboxId, email.id);
       setEmails(prev => prev.filter(item => item.id !== email.id));
       if (selectedEmail?.id === email.id) {
         setSelectedEmail(null);
@@ -195,6 +254,17 @@ export const useEmailIntegration = () => {
     loadEmails();
   }, [loadEmails]);
 
+  const setActiveMailboxId = useCallback((nextMailboxId: string | null) => {
+    if (!nextMailboxId || nextMailboxId === mailboxId) return;
+    setMailboxId(nextMailboxId);
+    setSelectedEmail(null);
+    setEmails([]);
+    setDraftEmail({});
+    setIsComposingEmail(false);
+    setHasConnected(true);
+    setError(null);
+  }, [mailboxId]);
+
   const unreadCount = emails.filter(email => email.unread).length;
 
   return {
@@ -205,6 +275,8 @@ export const useEmailIntegration = () => {
     isLoading,
     error,
     hasConnected,
+    mailboxId,
+    mailboxes,
     authUrl: "",
     draftEmail,
     unreadCount,
@@ -217,6 +289,7 @@ export const useEmailIntegration = () => {
     sendEmail: sendEmailHandler,
     markEmailAsRead: markEmailAsReadHandler,
     refreshEmails,
+    setActiveMailboxId,
     setSelectedInbox,
     reconnect: () => ""
   };

@@ -143,20 +143,20 @@ export function AuditLog({ teamId }: AuditLogProps) {
   }, [events, actors]);
 
   if (!teamId) {
-    return <div className="text-sm text-slate-400">Select a workspace to view audit history.</div>;
+    return <div className="text-sm text-muted-foreground">Select a workspace to view audit history.</div>;
   }
 
   if (loading) {
-    return <div className="text-sm text-slate-400">Loading audit activity…</div>;
+    return <div className="text-sm text-muted-foreground">Loading audit activity…</div>;
   }
 
   if (!rows.length) {
-    return <div className="text-sm text-slate-400">No audit activity yet.</div>;
+    return <div className="text-sm text-muted-foreground">No audit activity yet.</div>;
   }
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-12 gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+      <div className="grid grid-cols-12 gap-3 rounded-xl border border-border bg-muted/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
         <div className="col-span-4">Action</div>
         <div className="col-span-3">Actor</div>
         <div className="col-span-3">Time</div>
@@ -166,17 +166,17 @@ export function AuditLog({ teamId }: AuditLogProps) {
         {rows.map((event) => (
           <div
             key={event.id}
-            className="grid grid-cols-12 gap-3 rounded-xl border border-white/10 bg-[#0f1422] px-4 py-3 text-sm text-slate-200"
+            className="grid grid-cols-12 gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground"
           >
             <div className="col-span-4">
-              <div className="font-medium text-white">{formatActionLabel(event.type)}</div>
+              <div className="font-medium text-foreground">{formatActionLabel(event.type)}</div>
               {event.diffSummary && (
-                <div className="text-xs text-slate-400">{event.diffSummary}</div>
+                <div className="text-xs text-muted-foreground">{event.diffSummary}</div>
               )}
             </div>
-            <div className="col-span-3 text-sm text-slate-300">{event.actorName}</div>
-            <div className="col-span-3 text-xs text-slate-400">{formatTimestamp(event.createdAt)}</div>
-            <div className="col-span-2 text-xs text-slate-400">
+            <div className="col-span-3 text-sm text-muted-foreground">{event.actorName}</div>
+            <div className="col-span-3 text-xs text-muted-foreground">{formatTimestamp(event.createdAt)}</div>
+            <div className="col-span-2 text-xs text-muted-foreground">
               {event.targetId ? event.targetId.slice(0, 12) : "—"}
             </div>
           </div>

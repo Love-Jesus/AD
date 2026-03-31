@@ -5,10 +5,7 @@ import { auth } from './lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import './components/intercom-sidebar.css'; // Import Intercom-inspired sidebar styles
 import { IntercomSidebar } from '@/components/IntercomSidebar';
-import { SupportChat } from '@/components/support/SupportChat';
 import { ActivationTour } from '@/components/onboarding/ActivationTour';
-import { useEffect as useEffectOnce, useState as useStateOnce } from 'react';
-import { isAdminAvailable } from '@/services/support';
 import { SidebarProvider } from '@/components/ui/sidebar';
 
 const LoginPage = lazy(() => import('./pages/login'));
@@ -44,25 +41,9 @@ function RouteLoader() {
 }
 
 function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
-  const [adminAvailable, setAdminAvailable] = useStateOnce(false);
   const location = useLocation();
 
-  // Check if admin is available for support chat
-  useEffectOnce(() => {
-    const checkAdminAvailability = async () => {
-      try {
-        const available = await isAdminAvailable();
-        setAdminAvailable(available);
-      } catch (error) {
-        console.error("Error checking admin availability:", error);
-      }
-    };
-
-    checkAdminAvailability();
-  }, []);
-
-  const hideSupportChat =
-    location.pathname.startsWith('/create-widget') || location.pathname.startsWith('/create-agent');
+  const hideActivationTour = location.pathname.startsWith('/__ops');
 
   return (
     <SidebarProvider>
@@ -71,11 +52,7 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
         <div className="intercom-content">
           {children}
         </div>
-        {/* Support Chat */}
-        {!hideSupportChat && (
-          <SupportChat adminAvailable={adminAvailable} />
-        )}
-        <ActivationTour />
+        {!hideActivationTour && <ActivationTour />}
       </div>
     </SidebarProvider>
   );

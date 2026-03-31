@@ -1,4 +1,8 @@
 import { AgentSession, AgentMessage, getAgentSessionMessages } from '@/services/agentHandover';
+import {
+  normalizeConversationStatus,
+  normalizeOwnerType
+} from '@/lib/conversationLifecycle';
 
 /**
  * Utility functions for filtering conversations based on inbox sections
@@ -8,39 +12,74 @@ export type InboxSection = 'inbox' | 'mentions' | 'unassigned' | 'snoozed' | 'cl
 
 type WidgetAIConfig = Record<string, boolean>;
 
-const isAIEnabledForSession = (session: AgentSession, widgetAIConfig: WidgetAIConfig): boolean => {
-  return widgetAIConfig[session.widgetId] === true;
+const isEmailBackedSession = (session: AgentSession): boolean => {
+  return Boolean(
+    session.channelType === 'email' ||
+      session.sourceMailboxId ||
+      session.sourceMailboxAddress ||
+      session.sourceMailboxType ||
+      session.sourceTeamInboxId ||
+      session.mailboxId ||
+      session.mailboxAddress ||
+      session.mailboxDisplayName ||
+      session.teamInboxId ||
+      session.ownershipModeAtIngest === 'team_inbox' ||
+      session.ownershipModeAtIngest === 'team_visible' ||
+      session.ownershipModeAtIngest === 'personal_only'
+  );
+};
+
+const isAIEnabledForSession = (session: AgentSession, _widgetAIConfig: WidgetAIConfig): boolean => {
+  const ownerType = normalizeOwnerType({
+    ownerType: session.ownerType,
+    ownerId: session.ownerId,
+    agentId: session.agentId,
+    assignedUserId: session.assignedUserId,
+    status: session.status,
+    allowAIAtCreation: session.allowAIAtCreation,
+    modeAtCreation: session.modeAtCreation
+  });
+  if (ownerType === 'ai') return true;
+  const modeAtCreation = String(session.modeAtCreation || '').trim().toLowerCase();
+  return session.allowAIAtCreation === true && (modeAtCreation === 'ai_first' || modeAtCreation === 'hybrid');
 };
 
 const isEscalatedToHuman = (session: AgentSession): boolean => {
+  const normalizedStatus = normalizeConversationStatus(session.status);
+  const ownerType = normalizeOwnerType({
+    ownerType: session.ownerType,
+    ownerId: session.ownerId,
+    agentId: session.agentId,
+    assignedUserId: session.assignedUserId,
+    status: session.status,
+    allowAIAtCreation: session.allowAIAtCreation,
+    modeAtCreation: session.modeAtCreation
+  });
   return (
-    session.status === 'agent_requested' ||
-    session.status === 'in_queue' ||
-    session.status === 'assigned_pending' ||
+    normalizedStatus === 'waiting_on_team' ||
+    ownerType === 'queue' ||
+    session.handoverState === 'requested' ||
+    session.handoverState === 'queued_for_human' ||
     session.assignmentPending === true
   );
 };
 
 const isRoutedToSpecificHuman = (session: AgentSession): boolean => {
-  return session.status === 'assigned_pending';
+  const ownerType = normalizeOwnerType({
+    ownerType: session.ownerType,
+    ownerId: session.ownerId,
+    agentId: session.agentId,
+    assignedUserId: session.assignedUserId,
+    status: session.status,
+    allowAIAtCreation: session.allowAIAtCreation,
+    modeAtCreation: session.modeAtCreation
+  });
+  return ownerType === 'agent' && session.assignmentPending === true;
 };
 
-/**
- * Normalize session status to simplified 3-status system
- * Maps legacy statuses to the new simplified system
- */
-export const normalizeStatus = (status: string): 'new' | 'open' | 'closed' => {
-  const normalizedStatus = status.toLowerCase();
-
-  // Map legacy statuses to simplified system
-  if (normalizedStatus === 'new') return 'new';
-  if (['agent_requested', 'pending', 'agent_connected', 'active', 'open', 'assigned', 'in_queue', 'assigned_pending'].includes(normalizedStatus)) {
-    return 'open';
-  }
-  if (['resolved', 'ended', 'closed'].includes(normalizedStatus)) return 'closed';
-
-  // Default fallback for unknown statuses
-  return 'new';
+const isCanonicalOpenForWork = (session: AgentSession): boolean => {
+  const status = normalizeConversationStatus(session.status);
+  return status === 'open' || status === 'waiting_on_team' || status === 'waiting_on_customer';
 };
 
 /**
@@ -54,21 +93,51 @@ export const isSnoozed = (session: AgentSession): boolean => {
  * Check if a conversation is assigned to a specific user
  */
 export const isAssignedToUser = (session: AgentSession, userId: string): boolean => {
-  return session.agentId === userId;
+  const ownerType = normalizeOwnerType({
+    ownerType: session.ownerType,
+    ownerId: session.ownerId,
+    agentId: session.agentId,
+    assignedUserId: session.assignedUserId,
+    status: session.status,
+    allowAIAtCreation: session.allowAIAtCreation,
+    modeAtCreation: session.modeAtCreation
+  });
+  if (ownerType === 'agent') {
+    return session.ownerId === userId || session.agentId === userId || session.assignedUserId === userId;
+  }
+  return false;
 };
 
 /**
  * Check if a conversation is assigned to a team but not to a specific user
  */
 export const isTeamAssigned = (session: AgentSession, teamId: string): boolean => {
-  return session.teamId === teamId && !session.agentId;
+  const ownerType = normalizeOwnerType({
+    ownerType: session.ownerType,
+    ownerId: session.ownerId,
+    agentId: session.agentId,
+    assignedUserId: session.assignedUserId,
+    status: session.status,
+    allowAIAtCreation: session.allowAIAtCreation,
+    modeAtCreation: session.modeAtCreation
+  });
+  return session.teamId === teamId && ownerType === 'queue';
 };
 
 /**
  * Check if a conversation is unassigned
  */
 export const isUnassigned = (session: AgentSession): boolean => {
-  return !session.agentId;
+  const ownerType = normalizeOwnerType({
+    ownerType: session.ownerType,
+    ownerId: session.ownerId,
+    agentId: session.agentId,
+    assignedUserId: session.assignedUserId,
+    status: session.status,
+    allowAIAtCreation: session.allowAIAtCreation,
+    modeAtCreation: session.modeAtCreation
+  });
+  return ownerType === 'queue';
 };
 
 /**
@@ -97,11 +166,8 @@ export const filterInboxSessions = (
   userId: string
 ): AgentSession[] => {
   return sessions.filter(session => {
-    const status = normalizeStatus(session.status);
-    
-    // Only show new and open conversations
-    if (!['new', 'open'].includes(status)) return false;
-    
+    if (!isCanonicalOpenForWork(session)) return false;
+
     // Only show conversations directly assigned to this user
     return isAssignedToUser(session, userId);
   });
@@ -116,11 +182,8 @@ export const filterUnassignedSessions = (
   teamId: string
 ): AgentSession[] => {
   return sessions.filter(session => {
-    const status = normalizeStatus(session.status);
-    
-    // Show both new and open conversations that are unassigned
-    if (!['new', 'open'].includes(status)) return false;
-    
+    if (!isCanonicalOpenForWork(session)) return false;
+
     // Must be unassigned and in the team
     return isUnassigned(session) && session.teamId === teamId;
   });
@@ -145,8 +208,7 @@ export const filterUnassignedSessionsForHumans = (
       return isEscalatedToHuman(session);
     }
 
-    const status = normalizeStatus(session.status);
-    return ['new', 'open'].includes(status);
+    return isCanonicalOpenForWork(session);
   });
 };
 
@@ -163,8 +225,7 @@ export const filterAIInboxSessions = (
     if (session.agentId) return false;
     if (isEscalatedToHuman(session) || isRoutedToSpecificHuman(session)) return false;
 
-    const status = normalizeStatus(session.status);
-    return status !== 'closed';
+    return normalizeConversationStatus(session.status) !== 'resolved';
   });
 };
 
@@ -195,8 +256,7 @@ export const filterAIAbandonedSessions = (
     if (!isAIEnabledForSession(session, widgetAIConfig)) return false;
     if (session.agentId) return false;
 
-    const status = normalizeStatus(session.status);
-    return status === 'closed';
+    return normalizeConversationStatus(session.status) === 'resolved';
   });
 };
 
@@ -212,10 +272,7 @@ export const filterMentionsSessions = (
   displayName?: string
 ): AgentSession[] => {
   return sessions.filter(session => {
-    const status = normalizeStatus(session.status);
-    
-    // Don't show closed conversations
-    if (status === 'closed') return false;
+    if (normalizeConversationStatus(session.status) === 'resolved') return false;
     
     // Must not be assigned to this user
     if (isAssignedToUser(session, userId)) return false;
@@ -248,7 +305,9 @@ export const loadMessagesForMentions = async (
   const messages: Record<string, AgentMessage[]> = {};
   
   // Only load messages for sessions that are not assigned to the current user
-  const sessionsToCheck = sessions.filter(session => !isAssignedToUser(session, userId));
+  const sessionsToCheck = sessions.filter(
+    session => !isAssignedToUser(session, userId) && !!session.widgetId && !isEmailBackedSession(session)
+  );
   
   // Load messages for each session (in parallel for better performance)
   const messagePromises = sessionsToCheck.map(async (session) => {
@@ -256,7 +315,10 @@ export const loadMessagesForMentions = async (
       const sessionMessages = await getAgentSessionMessages(session.widgetId, session.id);
       return { sessionId: session.id, messages: sessionMessages };
     } catch (error) {
-      console.error(`Error loading messages for session ${session.id}:`, error);
+      const message = (error as { message?: string })?.message || String(error);
+      if (!message.toLowerCase().includes('permission denied')) {
+        console.error(`Error loading messages for session ${session.id}:`, error);
+      }
       return { sessionId: session.id, messages: [] };
     }
   });

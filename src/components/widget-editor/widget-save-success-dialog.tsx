@@ -38,7 +38,7 @@ export function WidgetSaveSuccessDialog({
   const generateEmbedCode = () => {
     const widgetId = widget.id;
     const widgetScriptSrc =
-      import.meta.env.VITE_WIDGET_SCRIPT_URL || "https://adealo.com/dist/widget.js";
+      import.meta.env.VITE_WIDGET_SCRIPT_URL || "https://widget.adealo.com/widget.js";
 
     return `<script src="${widgetScriptSrc}" data-widget-id="${widgetId}" async></script>`;
   };

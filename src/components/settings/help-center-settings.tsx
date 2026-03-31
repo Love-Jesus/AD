@@ -43,13 +43,18 @@ const slugify = (value: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-const formatDate = (value?: any) => {
+type FirestoreDateLike = {
+  toDate?: () => Date;
+};
+
+const formatDate = (value?: unknown) => {
   if (!value) return "";
   if (value instanceof Date) return value.toLocaleDateString();
-  if (value?.toDate) {
-    return value.toDate().toLocaleDateString();
+  const maybeDate = value as FirestoreDateLike;
+  if (typeof maybeDate.toDate === "function") {
+    return maybeDate.toDate().toLocaleDateString();
   }
-  const parsed = new Date(value);
+  const parsed = new Date(typeof value === "string" || typeof value === "number" ? value : "");
   return Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleDateString();
 };
 
@@ -63,7 +68,8 @@ const sanitizeDomain = (value: string) => {
 export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
   const { user } = useAuth();
   const [isAdmin, setIsAdmin] = useState(false);
-  const [teamName, setTeamName] = useState("");
+  const [adminResolved, setAdminResolved] = useState(false);
+  const [teamSnapshotReady, setTeamSnapshotReady] = useState(false);
   const [settings, setSettings] = useState({
     teamSlug: "",
     publicEnabled: true,
@@ -79,8 +85,7 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
   const [articleDraft, setArticleDraft] = useState({
     title: "",
     body: "",
-    visibility: "public",
-    status: "draft"
+    visibility: "public"
   });
   const [categoryDraft, setCategoryDraft] = useState({
     name: "",
@@ -94,19 +99,33 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!teamId) return;
+    if (!teamId) {
+      setAdminResolved(true);
+      setTeamSnapshotReady(true);
+      return;
+    }
     let unsubTeam = () => {};
     let unsubArticles = () => {};
     let unsubCategories = () => {};
     let active = true;
+    setAdminResolved(false);
+    setTeamSnapshotReady(false);
 
     const checkAdmin = async () => {
-      if (!user?.uid) return;
+      if (!user?.uid) {
+        if (active) {
+          setIsAdmin(false);
+          setAdminResolved(true);
+        }
+        return;
+      }
       try {
         const admin = await isTeamAdmin(user.uid, teamId);
         if (active) setIsAdmin(admin);
       } catch {
         if (active) setIsAdmin(false);
+      } finally {
+        if (active) setAdminResolved(true);
       }
     };
 
@@ -114,21 +133,25 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
 
     unsubTeam = onSnapshot(doc(db, "teams", teamId), (snap) => {
       const data = snap.data() || {};
-      const help = (data.knowledge?.helpCenter || {}) as Record<string, any>;
-      const derivedSlug = help.teamSlug || slugify(data.name || teamId);
+      const help = (data.knowledge?.helpCenter || {}) as Record<string, unknown>;
+      const teamSlug = typeof help.teamSlug === "string" ? help.teamSlug : "";
+      const customDomain = typeof help.customDomain === "string" ? help.customDomain : "";
+      const verificationToken = typeof help.verificationToken === "string" ? help.verificationToken : "";
+      const teamName = typeof data.name === "string" ? data.name : "";
+      const derivedSlug = teamSlug || slugify(teamName || teamId);
       if (!active) return;
-      setTeamName(data.name || "");
       setSettings({
         teamSlug: derivedSlug,
         publicEnabled: help.publicEnabled !== false,
         widgetEnabled: help.widgetEnabled !== false,
-        customDomain: help.customDomain || "",
+        customDomain,
         customDomainVerified: help.customDomainVerified === true,
-        verificationToken: help.verificationToken || ""
+        verificationToken
       });
       if (!domainTouched) {
-        setDomainInput(help.customDomain || "");
+        setDomainInput(customDomain);
       }
+      setTeamSnapshotReady(true);
     });
 
     unsubArticles = onSnapshot(
@@ -273,11 +296,10 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
         article: {
           title: articleDraft.title.trim(),
           body: articleDraft.body || "",
-          visibility: articleDraft.visibility,
-          status: articleDraft.status
+          visibility: articleDraft.visibility
         }
       });
-      setArticleDraft({ title: "", body: "", visibility: "public", status: "draft" });
+      setArticleDraft({ title: "", body: "", visibility: "public" });
     } catch (err) {
       console.error("Failed to create article:", err);
       setError("Failed to create article.");
@@ -327,6 +349,22 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
       setStatusBusyId(null);
     }
   };
+
+  const isReady = adminResolved && teamSnapshotReady;
+
+  if (!isReady) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Help Center
+          </CardTitle>
+          <CardDescription>Loading help center settings...</CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
 
   if (!teamId) {
     return (
@@ -523,7 +561,7 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
             <Plus className="h-4 w-4" />
             Create article
           </CardTitle>
-          <CardDescription>Publish the most important answers first.</CardDescription>
+          <CardDescription>New articles are published immediately. You can unpublish anytime below.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
@@ -548,41 +586,22 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
               rows={6}
             />
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label>Visibility</Label>
-              <Select
-                value={articleDraft.visibility}
-                onValueChange={(value) =>
-                  setArticleDraft((prev) => ({ ...prev, visibility: value }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="public">Public</SelectItem>
-                  <SelectItem value="widget_only">Widget only</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select
-                value={articleDraft.status}
-                onValueChange={(value) =>
-                  setArticleDraft((prev) => ({ ...prev, status: value }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="published">Published</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="space-y-2">
+            <Label>Visibility</Label>
+            <Select
+              value={articleDraft.visibility}
+              onValueChange={(value) =>
+                setArticleDraft((prev) => ({ ...prev, visibility: value }))
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="public">Public</SelectItem>
+                <SelectItem value="widget_only">Widget only</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <Button onClick={handleCreateArticle} disabled={articleBusy || !articleDraft.title.trim()}>
             {articleBusy ? (

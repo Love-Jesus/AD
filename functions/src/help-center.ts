@@ -19,6 +19,7 @@ try {
 const db = getFirestore();
 
 const HOST_IGNORE_SUFFIXES = ['cloudfunctions.net', 'web.app', 'firebaseapp.com'];
+const SHARED_HELP_HOSTS = new Set(['help.adealo.com', 'www.help.adealo.com']);
 const MAX_LIMIT = 20;
 
 const normalizeHost = (value: string): string => {
@@ -51,6 +52,16 @@ const normalizeQuery = (value?: string): string => {
   return (value || '').trim().toLowerCase();
 };
 
+const normalizeArticleStatus = (value: unknown, fallback: 'draft' | 'published' = 'published'): 'draft' | 'published' => {
+  if (value === 'draft' || value === 'published') return value;
+  return fallback;
+};
+
+const normalizeVisibility = (value: unknown): 'public' | 'widget_only' => {
+  if (value === 'widget_only') return 'widget_only';
+  return 'public';
+};
+
 const extractHost = (req: Request): string => {
   const raw = (req.headers['x-forwarded-host'] || req.headers.host || '').toString();
   const host = normalizeHost(raw.split(',')[0] || '');
@@ -59,6 +70,10 @@ const extractHost = (req: Request): string => {
 
 const hostLooksIgnorable = (host: string): boolean => {
   return HOST_IGNORE_SUFFIXES.some((suffix) => host.endsWith(suffix));
+};
+
+const isSharedHelpHost = (host: string): boolean => {
+  return SHARED_HELP_HOSTS.has(host);
 };
 
 const buildArticleUrl = (publicHost: string | null, teamSlug: string | null, slug: string): string => {
@@ -268,44 +283,109 @@ const ensureUniqueSlug = async (
 };
 
 const getTeamBySlug = async (teamSlug: string) => {
+  const normalizedSlug = normalizeSlug(teamSlug);
+  if (!normalizedSlug) return null;
   const snap = await db
     .collection('teams')
-    .where('knowledge.helpCenter.teamSlug', '==', teamSlug)
+    .where('knowledge.helpCenter.teamSlug', '==', normalizedSlug)
     .limit(1)
     .get();
   if (snap.empty) return null;
   return snap.docs[0];
 };
 
+const teamSlugTakenByAnotherTeam = async (teamSlug: string, teamId: string) => {
+  const snap = await db
+    .collection('teams')
+    .where('knowledge.helpCenter.teamSlug', '==', teamSlug)
+    .limit(1)
+    .get();
+  if (snap.empty) return false;
+  return snap.docs[0].id !== teamId;
+};
+
+const createUniqueTeamSlug = async (teamId: string, preferred: string) => {
+  const base = normalizeSlug(preferred) || normalizeSlug(teamId) || teamId;
+  let candidate = base;
+  let suffix = 2;
+  while (await teamSlugTakenByAnotherTeam(candidate, teamId)) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+    if (suffix > 50) {
+      candidate = `${base}-${teamId.slice(0, 6).toLowerCase()}`;
+      break;
+    }
+  }
+  return candidate;
+};
+
+const ensureTeamHelpSlug = async (teamId: string) => {
+  const teamRef = db.collection('teams').doc(teamId);
+  const teamDoc = await teamRef.get();
+  if (!teamDoc.exists) {
+    throw new HttpsError('not-found', 'Team not found');
+  }
+
+  const teamData = teamDoc.data() || {};
+  const settings = (teamData.knowledge?.helpCenter || {}) as Record<string, any>;
+  const existingRaw = typeof settings.teamSlug === 'string' ? settings.teamSlug : '';
+  const existing = normalizeSlug(existingRaw);
+
+  if (existing) {
+    if (existing !== existingRaw) {
+      await teamRef.set(
+        {
+          'knowledge.helpCenter.teamSlug': existing,
+          'knowledge.helpCenter.updatedAt': FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+    }
+    return existing;
+  }
+
+  const preferred = normalizeSlug(teamData.name || teamId) || teamId;
+  const uniqueSlug = await createUniqueTeamSlug(teamId, preferred);
+  await teamRef.set(
+    {
+      'knowledge.helpCenter.teamSlug': uniqueSlug,
+      'knowledge.helpCenter.updatedAt': FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+
+  return uniqueSlug;
+};
+
 const resolveTeamForRequest = async (req: Request) => {
   const overrideHostRaw = typeof req.query.host === 'string' ? req.query.host : '';
   const overrideHost = normalizeHost(overrideHostRaw);
   const host = overrideHost && isValidHost(overrideHost) ? overrideHost : extractHost(req);
+  const requestedTeamSlug = normalizeSlug(typeof req.query.teamSlug === 'string' ? req.query.teamSlug : '');
   let teamId: string | null = null;
   let resolvedHost: string | null = null;
 
-  if (host && !hostLooksIgnorable(host)) {
+  const queryTeamId = typeof req.query.teamId === 'string' ? req.query.teamId : null;
+  if (queryTeamId) {
+    teamId = queryTeamId;
+  }
+
+  if (!teamId) {
+    if (requestedTeamSlug) {
+      const teamDoc = await getTeamBySlug(requestedTeamSlug);
+      if (teamDoc) {
+        teamId = teamDoc.id;
+      } else {
+        return { teamId: null, teamDoc: null, settings: null, resolvedHost: null };
+      }
+    }
+  }
+
+  if (!teamId && host && !hostLooksIgnorable(host) && !isSharedHelpHost(host)) {
     const domainDoc = await db.collection('help_domains').doc(host).get();
     if (domainDoc.exists && domainDoc.data()?.verified) {
       teamId = domainDoc.data()?.teamId || null;
       resolvedHost = host;
-    }
-  }
-
-  if (!teamId) {
-    const queryTeamId = typeof req.query.teamId === 'string' ? req.query.teamId : null;
-    if (queryTeamId) {
-      teamId = queryTeamId;
-    }
-  }
-
-  if (!teamId) {
-    const teamSlug = typeof req.query.teamSlug === 'string' ? req.query.teamSlug : null;
-    if (teamSlug) {
-      const teamDoc = await getTeamBySlug(teamSlug);
-      if (teamDoc) {
-        teamId = teamDoc.id;
-      }
     }
   }
 
@@ -320,7 +400,7 @@ const resolveTeamForRequest = async (req: Request) => {
 
   const teamData = teamDoc.data() || {};
   const settings = (teamData.knowledge?.helpCenter || {}) as Record<string, any>;
-  const teamSlug = settings.teamSlug || normalizeSlug(teamData.name || teamId);
+  const teamSlug = normalizeSlug(settings.teamSlug || requestedTeamSlug || teamData.name || teamId) || teamId;
 
   return {
     teamId,
@@ -450,6 +530,16 @@ export const helpCenterDomainCreate = onCall({ enforceAppCheck: true }, async (r
     updates['knowledge.helpCenter.widgetEnabled'] = true;
   }
 
+  const targetDomainRef = db.collection('help_domains').doc(customDomain);
+  const targetDomainSnap = await targetDomainRef.get();
+  if (targetDomainSnap.exists) {
+    const targetData = targetDomainSnap.data() || {};
+    const existingTeamId = typeof targetData.teamId === 'string' ? targetData.teamId : '';
+    if (existingTeamId && existingTeamId !== teamId) {
+      throw new HttpsError('already-exists', 'This domain is already connected to another help center');
+    }
+  }
+
   await teamRef.set(updates, { merge: true });
 
   if (existingDomain && existingDomain !== customDomain) {
@@ -571,6 +661,7 @@ export const helpCenterArticleCreateHttp = onCall({ enforceAppCheck: true }, asy
   }
 
   await assertTeamAdmin(request.auth!.uid, teamId);
+  await ensureTeamHelpSlug(teamId);
 
   const title = article.title.trim();
   const slug = normalizeSlug(article.slug || title);
@@ -581,8 +672,8 @@ export const helpCenterArticleCreateHttp = onCall({ enforceAppCheck: true }, asy
   await ensureUniqueSlug(teamId, 'help_articles', slug);
 
   const now = FieldValue.serverTimestamp();
-  const status = article.status || 'draft';
-  const visibility = article.visibility || 'public';
+  const status = normalizeArticleStatus(article.status, 'published');
+  const visibility = normalizeVisibility(article.visibility);
   const body = article.body || '';
 
   const data: Record<string, any> = {
@@ -633,6 +724,7 @@ export const helpCenterArticleUpdateHttp = onCall({ enforceAppCheck: true }, asy
   }
 
   await assertTeamAdmin(request.auth!.uid, teamId);
+  await ensureTeamHelpSlug(teamId);
 
   const ref = db.collection('teams').doc(teamId).collection('help_articles').doc(articleId);
   const snap = await ref.get();
@@ -672,14 +764,15 @@ export const helpCenterArticleUpdateHttp = onCall({ enforceAppCheck: true }, asy
   }
 
   if (typeof updates.status === 'string') {
-    payload.status = updates.status;
-    if (updates.status === 'published' && !snap.data()?.publishedAt) {
+    const status = normalizeArticleStatus(updates.status, snap.data()?.status === 'draft' ? 'draft' : 'published');
+    payload.status = status;
+    if (status === 'published' && !snap.data()?.publishedAt) {
       payload.publishedAt = FieldValue.serverTimestamp();
     }
   }
 
   if (typeof updates.visibility === 'string') {
-    payload.visibility = updates.visibility;
+    payload.visibility = normalizeVisibility(updates.visibility);
   }
 
   if (Array.isArray(updates.categoryIds)) {
@@ -724,6 +817,7 @@ export const helpCenterCategoryCreateHttp = onCall({ enforceAppCheck: true }, as
   }
 
   await assertTeamAdmin(request.auth!.uid, teamId);
+  await ensureTeamHelpSlug(teamId);
 
   const name = category.name.trim();
   const slug = normalizeSlug(category.slug || name);
@@ -739,7 +833,7 @@ export const helpCenterCategoryCreateHttp = onCall({ enforceAppCheck: true }, as
     slug,
     slugLower: slug,
     order: Number.isFinite(Number(category.order)) ? Number(category.order) : 0,
-    visibility: category.visibility || 'public',
+    visibility: normalizeVisibility(category.visibility),
     createdAt: now,
     updatedAt: now
   };
@@ -770,6 +864,7 @@ export const helpCenterCategoryUpdateHttp = onCall({ enforceAppCheck: true }, as
   }
 
   await assertTeamAdmin(request.auth!.uid, teamId);
+  await ensureTeamHelpSlug(teamId);
 
   const ref = db.collection('teams').doc(teamId).collection('help_categories').doc(categoryId);
   const snap = await ref.get();
@@ -797,7 +892,7 @@ export const helpCenterCategoryUpdateHttp = onCall({ enforceAppCheck: true }, as
   }
 
   if (typeof updates.visibility === 'string') {
-    payload.visibility = updates.visibility;
+    payload.visibility = normalizeVisibility(updates.visibility);
   }
 
   if (updates.order !== undefined) {

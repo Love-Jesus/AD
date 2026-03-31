@@ -50,6 +50,12 @@ class TeamCache {
       this.lastFetch = now;
       logger.info(`User belongs to teams: ${this.teams.join(', ')}`);
       return this.teams;
+    } catch (error) {
+      if (this.teams && this.teams.length > 0) {
+        logger.warn('Team fetch failed; returning stale cached teams as fallback', error);
+        return this.teams;
+      }
+      throw error;
     } finally {
       this.fetching = null;
     }

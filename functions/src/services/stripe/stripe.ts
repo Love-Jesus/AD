@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 
 const stripeInstances: Record<string, Stripe> = {};
+const STRIPE_API_VERSION = (process.env.STRIPE_API_VERSION || '2025-02-24.acacia') as any;
 
 function getStripeForSecret(secretKey: string, label: string): Stripe {
   if (!secretKey) {
@@ -9,7 +10,7 @@ function getStripeForSecret(secretKey: string, label: string): Stripe {
 
   if (!stripeInstances[secretKey]) {
     stripeInstances[secretKey] = new Stripe(secretKey, {
-      apiVersion: '2023-10-16' as any,
+      apiVersion: STRIPE_API_VERSION,
     });
   }
 

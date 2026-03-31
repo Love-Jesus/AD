@@ -1,39 +1,102 @@
 import * as admin from 'firebase-admin';
 import { getStripe } from './stripe';
 import { onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 import { provisionTeamCredits, getUserTeamId } from '../teamCredits';
+import { getEmailContext, resendApiKey, sendTransactionalEmail } from '../../emails';
+import { hasAiIncludedPlan, normalizePlanType } from '../../utils/plan-normalization';
 
 const stripeWebhookSecret = defineSecret('STRIPE_WEBHOOK_SECRET');
+const stripePriceAiResolutionMetered = defineSecret('STRIPE_PRICE_AI_RESOLUTION_METERED');
 
 const PRICE_ID_TO_PLAN: { [key: string]: { planId: string; planName: string; isYearly: boolean } } = {
-  // Team Support
+  // Core
   'price_1SwmW4EBIUk1LmiVIlQPRYRd': {
-    planId: 'team_support',
-    planName: 'Team Support',
+    planId: 'core',
+    planName: 'Core',
     isYearly: false
   },
   'price_1SwmW4EBIUk1LmiVFgdQcFW5': {
-    planId: 'team_support',
-    planName: 'Team Support',
+    planId: 'core',
+    planName: 'Core',
     isYearly: true
   },
-  // Assist + Automate
+  // Autonomous
   'price_1SwmZoEBIUk1LmiVgqj30UTb': {
-    planId: 'assist_automate',
-    planName: 'Assist + Automate',
+    planId: 'autonomous',
+    planName: 'Autonomous',
     isYearly: false
   },
   'price_1SwmZoEBIUk1LmiVzghekL5I': {
-    planId: 'assist_automate',
-    planName: 'Assist + Automate',
+    planId: 'autonomous',
+    planName: 'Autonomous',
     isYearly: true
   }
 };
 
 const getPlanInfoFromPrice = (priceId: string) => {
   if (PRICE_ID_TO_PLAN[priceId]) return PRICE_ID_TO_PLAN[priceId];
+  const agencyMonthly = process.env.STRIPE_PRICE_AGENCY || '';
+  const agencyYearly = process.env.STRIPE_PRICE_AGENCY_YEARLY || '';
+  if (agencyMonthly && priceId === agencyMonthly) {
+    return { planId: 'agency', planName: 'Agency', isYearly: false };
+  }
+  if (agencyYearly && priceId === agencyYearly) {
+    return { planId: 'agency', planName: 'Agency', isYearly: true };
+  }
   return null;
+};
+
+const planIncludesMeteredUsage = (planId?: string | null) => hasAiIncludedPlan(planId);
+
+const getMeteredPriceId = (): string =>
+  stripePriceAiResolutionMetered.value() || process.env.STRIPE_PRICE_AI_RESOLUTION_METERED || '';
+
+const resolveSubscriptionItems = (
+  subscription: any,
+  meteredPriceId: string | null
+): {
+  planPriceId: string | null;
+  planItemId: string | null;
+  meteredItemId: string | null;
+  currentPeriodStart: number | null;
+  currentPeriodEnd: number | null;
+  planInfo: { planId: string; planName: string; isYearly: boolean } | null;
+} => {
+  const items = Array.isArray(subscription?.items?.data) ? subscription.items.data : [];
+  const metered = meteredPriceId
+    ? items.find((item: any) => item?.price?.id === meteredPriceId) || null
+    : null;
+  const planItem =
+    items.find((item: any) => {
+      const itemPriceId = item?.price?.id;
+      return Boolean(itemPriceId && getPlanInfoFromPrice(itemPriceId));
+    }) ||
+    (items.length > 0 ? items[0] : null);
+  const planPriceId = planItem?.price?.id || null;
+  const planInfo = planPriceId ? getPlanInfoFromPrice(planPriceId) : null;
+  const currentPeriodStart =
+    planItem?.current_period_start ??
+    subscription?.current_period_start ??
+    subscription?.start_date ??
+    subscription?.created ??
+    null;
+  const currentPeriodEnd =
+    planItem?.current_period_end ??
+    subscription?.current_period_end ??
+    subscription?.trial_end ??
+    subscription?.created ??
+    null;
+
+  return {
+    planPriceId,
+    planItemId: planItem?.id || null,
+    meteredItemId: metered?.id || null,
+    currentPeriodStart,
+    currentPeriodEnd,
+    planInfo
+  };
 };
 
 const deactivateAiRoutingForTeam = async (teamId: string): Promise<void> => {
@@ -68,7 +131,7 @@ const deactivateAiRoutingForTeam = async (teamId: string): Promise<void> => {
  */
 export const stripeWebhookHttp = onRequest({
   region: 'us-central1',
-  secrets: [stripeWebhookSecret]
+  secrets: [stripeWebhookSecret, resendApiKey, stripePriceAiResolutionMetered]
 }, async (req, res) => {
   try {
     const stripe = getStripe();
@@ -142,6 +205,103 @@ export const stripeWebhookHttp = onRequest({
   }
 });
 
+const userDashboardUrl = () => `${getEmailContext().appBaseUrl}/dashboard/strategic-overview`;
+const widgetSetupUrl = () => `${getEmailContext().appBaseUrl}/widgets`;
+
+const centsToMajor = (amount?: number | null): number => {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return Number.NaN;
+  return amount / 100;
+};
+
+type UserContact = {
+  email: string;
+  displayName: string;
+};
+
+async function getUserContact(userId: string): Promise<UserContact | null> {
+  try {
+    const userDoc = await admin.firestore().collection('users').doc(userId).get();
+    if (!userDoc.exists) return null;
+    const data = userDoc.data() || {};
+    const email = typeof data.email === 'string' ? data.email.trim() : '';
+    if (!email) return null;
+    return {
+      email,
+      displayName: typeof data.displayName === 'string' ? data.displayName : ''
+    };
+  } catch (error) {
+    console.error(`Failed to load user contact for ${userId}:`, error);
+    return null;
+  }
+}
+
+async function sendTemplateEmailForUser(
+  userId: string,
+  template: 'trial-started' | 'trial-ending-3d' | 'trial-ending-24h' | 'trial-expired' | 'payment-failed' | 'payment-success' | 'subscription-canceled' | 'plan-upgraded',
+  payload: Record<string, unknown>,
+  teamId?: string | null
+): Promise<void> {
+  const contact = await getUserContact(userId);
+  if (!contact?.email) return;
+  const apiKey = resendApiKey.value();
+  if (!apiKey) {
+    console.warn('RESEND_API_KEY is not configured; skipping transactional email send');
+    return;
+  }
+
+  try {
+    await sendTransactionalEmail({
+      apiKey,
+      to: contact.email,
+      template,
+      tags: [
+        { name: 'user_id', value: userId },
+        ...(teamId ? [{ name: 'team_id', value: teamId }] : [])
+      ],
+      payload: {
+        userName: contact.displayName || contact.email,
+        ...payload
+      }
+    });
+  } catch (error) {
+    console.error(`Failed to send ${template} email to user ${userId}:`, error);
+  }
+}
+
+async function resolveCardLast4FromInvoice(invoice: any, stripe: ReturnType<typeof getStripe>): Promise<string> {
+  try {
+    const chargeRef = invoice.charge;
+    if (chargeRef) {
+      const charge = typeof chargeRef === 'string'
+        ? await stripe.charges.retrieve(chargeRef)
+        : chargeRef;
+      const fromCharge = charge?.payment_method_details?.card?.last4;
+      if (typeof fromCharge === 'string' && fromCharge) return fromCharge;
+    }
+  } catch (error) {
+    console.warn('Failed to resolve card last4 from charge', error);
+  }
+
+  try {
+    const paymentIntentRef = invoice.payment_intent;
+    if (!paymentIntentRef) return '';
+    const paymentIntent = typeof paymentIntentRef === 'string'
+      ? await stripe.paymentIntents.retrieve(paymentIntentRef)
+      : paymentIntentRef;
+    const paymentMethodRef = paymentIntent?.payment_method;
+    if (!paymentMethodRef) return '';
+    const paymentMethod = typeof paymentMethodRef === 'string'
+      ? await stripe.paymentMethods.retrieve(paymentMethodRef)
+      : paymentMethodRef;
+    const fromPaymentMethod = paymentMethod?.card?.last4;
+    if (typeof fromPaymentMethod === 'string' && fromPaymentMethod) return fromPaymentMethod;
+  } catch (error) {
+    console.warn('Failed to resolve card last4 from payment method', error);
+  }
+
+  return '';
+}
+
 /**
  * Handle subscription created event
  */
@@ -164,9 +324,10 @@ async function handleSubscriptionCreated(subscription: any, eventCreated?: numbe
     const userId = querySnapshot.docs[0].id;
     
     const teamId = subscription.metadata?.teamId;
-
-    const priceId = subscription.items.data[0].price.id;
-    const planInfo = getPlanInfoFromPrice(priceId);
+    const meteredPriceId = getMeteredPriceId();
+    const itemRefs = resolveSubscriptionItems(subscription, meteredPriceId || null);
+    const planInfo = itemRefs.planInfo;
+    const planType = normalizePlanType(subscription.metadata?.planType) || planInfo?.planId || null;
 
     // Update the subscription in Firestore
     await admin.firestore().collection('subscriptions').doc(subscription.id).set({
@@ -175,10 +336,13 @@ async function handleSubscriptionCreated(subscription: any, eventCreated?: numbe
       teamId: teamId || null,
       customerId,
       status: subscription.status,
-      planId: planInfo?.planId || priceId,
-      subscriptionItemId: subscription.items.data[0]?.id || null,
-      currentPeriodStart: subscription.current_period_start,
-      currentPeriodEnd: subscription.current_period_end,
+      planId: planType || itemRefs.planPriceId || null,
+      planType: planType || null,
+      subscriptionItemId: itemRefs.planItemId,
+      aiUsageSubscriptionItemId: itemRefs.meteredItemId,
+      currentPeriodStart: itemRefs.currentPeriodStart,
+      currentPeriodEnd: itemRefs.currentPeriodEnd,
+      includedResolutions: planIncludesMeteredUsage(planType) ? 500 : 0,
       cancelAtPeriodEnd: subscription.cancel_at_period_end,
       trialEnd: subscription.trial_end,
       createdAt: subscription.created,
@@ -189,27 +353,41 @@ async function handleSubscriptionCreated(subscription: any, eventCreated?: numbe
     await admin.firestore().collection('users').doc(userId).update({
       subscriptionId: subscription.id,
       subscriptionStatus: subscription.status,
-      subscriptionPlan: planInfo?.planId || priceId,
+      subscriptionPlan: planType || itemRefs.planPriceId || null,
       trialEnd: subscription.trial_end,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
 
     if (teamId) {
-      const planType = subscription.metadata?.planType || planInfo?.planId || null;
       await updateTeamFromStripeEvent(teamId, eventCreated, {
         subscriptionId: subscription.id,
         subscriptionStatus: subscription.status,
-        subscriptionItemId: subscription.items.data[0]?.id || null,
+        stripeCustomerId: customerId,
+        subscriptionItemId: itemRefs.planItemId,
+        aiUsageSubscriptionItemId: itemRefs.meteredItemId,
         trialEnd: subscription.trial_end,
         trialStatus: subscription.status === 'trialing' ? 'active' : 'ended',
         planType,
         trialGateCompleted: ['trialing', 'active'].includes(subscription.status),
+        currentPeriodStart: itemRefs.currentPeriodStart,
+        currentPeriodEnd: itemRefs.currentPeriodEnd,
+        includedResolutions: planIncludesMeteredUsage(planType) ? 500 : 0,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
       });
     }
     
     // If this is a new subscription, provision credits based on the plan
-    await provisionCredits(userId, subscription.items.data[0].price.id);
+    if (itemRefs.planPriceId) {
+      await provisionCredits(userId, itemRefs.planPriceId);
+    }
+
+    if (subscription.status === 'trialing' && subscription.trial_end) {
+      await sendTemplateEmailForUser(userId, 'trial-started', {
+        trialEndsAt: new Date(subscription.trial_end * 1000).toISOString(),
+        loginUrl: userDashboardUrl(),
+        installUrl: widgetSetupUrl()
+      }, teamId || null);
+    }
   } catch (error) {
     console.error('Error handling subscription created:', error);
     throw error;
@@ -235,22 +413,38 @@ async function handleSubscriptionUpdated(subscription: any, eventCreated?: numbe
     const subscriptionData = subscriptionDoc.data();
     const userId = subscriptionData?.userId;
     const teamId = subscription.metadata?.teamId || subscriptionData?.teamId;
+    const subscriptionCustomerId =
+      typeof subscription.customer === 'string'
+        ? subscription.customer
+        : subscription.customer && typeof subscription.customer === 'object'
+          ? subscription.customer.id || null
+          : null;
     
     if (!userId) {
       console.error(`No user ID found for subscription ${subscription.id}`);
       return;
     }
     
-    const updatedPriceId = subscription.items.data[0].price.id;
-    const updatedPlanInfo = getPlanInfoFromPrice(updatedPriceId);
+    const meteredPriceId = getMeteredPriceId();
+    const itemRefs = resolveSubscriptionItems(subscription, meteredPriceId || null);
+    const updatedPlanInfo = itemRefs.planInfo;
+    const planType =
+      normalizePlanType(subscription.metadata?.planType) ||
+      normalizePlanType(subscriptionData?.planType) ||
+      updatedPlanInfo?.planId ||
+      null;
 
     // Update the subscription in Firestore
     await admin.firestore().collection('subscriptions').doc(subscription.id).update({
       status: subscription.status,
-      planId: updatedPlanInfo?.planId || updatedPriceId,
-      subscriptionItemId: subscription.items.data[0]?.id || null,
-      currentPeriodStart: subscription.current_period_start,
-      currentPeriodEnd: subscription.current_period_end,
+      planId: planType || itemRefs.planPriceId || null,
+      planType: planType || null,
+      customerId: subscriptionCustomerId || subscriptionData?.customerId || null,
+      subscriptionItemId: itemRefs.planItemId,
+      aiUsageSubscriptionItemId: itemRefs.meteredItemId,
+      currentPeriodStart: itemRefs.currentPeriodStart,
+      currentPeriodEnd: itemRefs.currentPeriodEnd,
+      includedResolutions: planIncludesMeteredUsage(planType) ? 500 : 0,
       cancelAtPeriodEnd: subscription.cancel_at_period_end,
       trialEnd: subscription.trial_end,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
@@ -259,20 +453,24 @@ async function handleSubscriptionUpdated(subscription: any, eventCreated?: numbe
     // Update the user document
     await admin.firestore().collection('users').doc(userId).update({
       subscriptionStatus: subscription.status,
-      subscriptionPlan: updatedPlanInfo?.planId || updatedPriceId,
+      subscriptionPlan: planType || itemRefs.planPriceId || null,
       trialEnd: subscription.trial_end,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
 
     if (teamId) {
-      const planType = subscription.metadata?.planType || subscriptionData?.planType || updatedPlanInfo?.planId || null;
       await updateTeamFromStripeEvent(teamId, eventCreated, {
         subscriptionStatus: subscription.status,
-        subscriptionItemId: subscription.items.data[0]?.id || null,
+        stripeCustomerId: subscriptionCustomerId || null,
+        subscriptionItemId: itemRefs.planItemId,
+        aiUsageSubscriptionItemId: itemRefs.meteredItemId,
         trialEnd: subscription.trial_end,
         trialStatus: subscription.status === 'trialing' ? 'active' : 'ended',
         planType,
         trialGateCompleted: ['trialing', 'active'].includes(subscription.status),
+        currentPeriodStart: itemRefs.currentPeriodStart,
+        currentPeriodEnd: itemRefs.currentPeriodEnd,
+        includedResolutions: planIncludesMeteredUsage(planType) ? 500 : 0,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
       });
 
@@ -283,12 +481,18 @@ async function handleSubscriptionUpdated(subscription: any, eventCreated?: numbe
     
     // If the plan changed, provision new credits
     const oldPlanId = subscriptionData?.planId;
-    const newPriceId = subscription.items.data[0].price.id;
-    const newPlanInfo = getPlanInfoFromPrice(newPriceId);
-    const newPlanId = newPlanInfo?.planId || newPriceId;
+    const newPriceId = itemRefs.planPriceId;
+    const newPlanInfo = newPriceId ? getPlanInfoFromPrice(newPriceId) : null;
+    const newPlanId = planType || newPlanInfo?.planId || newPriceId;
     
     if (oldPlanId !== newPlanId) {
-      await provisionCredits(userId, newPriceId);
+      if (newPriceId) {
+        await provisionCredits(userId, newPriceId);
+      }
+      await sendTemplateEmailForUser(userId, 'plan-upgraded', {
+        planName: newPlanInfo?.planName || 'your selected plan',
+        loginUrl: userDashboardUrl()
+      }, teamId || null);
     }
   } catch (error) {
     console.error('Error handling subscription updated:', error);
@@ -339,11 +543,18 @@ async function handleTrialWillEnd(subscription: any): Promise<void> {
       data: {
         subscriptionId: subscription.id,
         trialEnd: subscription.trial_end,
-        planId: subscription.items.data[0].price.id
+        planId: resolveSubscriptionItems(subscription, getMeteredPriceId() || null).planPriceId
       }
     });
     
     console.info(`Trial ending notification created for user ${userId}, subscription ${subscription.id}`);
+
+    if (subscription.trial_end) {
+      await sendTemplateEmailForUser(userId, 'trial-ending-3d', {
+        trialEndsAt: new Date(subscription.trial_end * 1000).toISOString(),
+        upgradeUrl: `${getEmailContext().appBaseUrl}/checkout`
+      }, teamId || null);
+    }
   } catch (error) {
     console.error('Error handling trial will end:', error);
     throw error;
@@ -378,6 +589,10 @@ async function handleSubscriptionDeleted(subscription: any, eventCreated?: numbe
     // Update the subscription in Firestore
     await admin.firestore().collection('subscriptions').doc(subscription.id).update({
       status: 'canceled',
+      subscriptionItemId: null,
+      aiUsageSubscriptionItemId: null,
+      currentPeriodStart: null,
+      currentPeriodEnd: null,
       cancelAtPeriodEnd: true,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
@@ -391,11 +606,16 @@ async function handleSubscriptionDeleted(subscription: any, eventCreated?: numbe
     if (teamId) {
       await updateTeamFromStripeEvent(teamId, eventCreated, {
         subscriptionStatus: 'canceled',
+        subscriptionItemId: null,
+        aiUsageSubscriptionItemId: null,
         trialStatus: 'ended',
         planType: null,
         subscriptionPlan: null,
         subscriptionPlanName: null,
         isYearlyBilling: false,
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+        includedResolutions: 0,
         trialGateCompleted: false,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
       });
@@ -408,6 +628,16 @@ async function handleSubscriptionDeleted(subscription: any, eventCreated?: numbe
       isYearlyBilling: false,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
+
+    const accessEndsAtTs =
+      subscription.current_period_end ||
+      subscription.cancel_at ||
+      subscription.canceled_at ||
+      null;
+    await sendTemplateEmailForUser(userId, 'subscription-canceled', {
+      accessEndsAt: accessEndsAtTs ? new Date(accessEndsAtTs * 1000).toISOString() : '',
+      reactivateUrl: `${getEmailContext().appBaseUrl}/checkout`
+    }, teamId || null);
   } catch (error) {
     console.error('Error handling subscription deleted:', error);
     throw error;
@@ -462,8 +692,22 @@ async function handleInvoicePaymentSucceeded(invoice: any, stripeClient = getStr
     
     // If this is a renewal, refresh the credits
     if (invoice.billing_reason === 'subscription_cycle') {
-      await provisionCredits(userId, subscription.items.data[0].price.id);
+      const planPriceId = resolveSubscriptionItems(subscription, getMeteredPriceId() || null).planPriceId;
+      if (planPriceId) {
+        await provisionCredits(userId, planPriceId);
+      }
     }
+
+    const planPriceId = resolveSubscriptionItems(subscription, getMeteredPriceId() || null).planPriceId;
+    const planInfo = planPriceId ? getPlanInfoFromPrice(planPriceId) : null;
+    await sendTemplateEmailForUser(userId, 'payment-success', {
+      planName: planInfo?.planName || subscriptionData?.planId || 'Adealo subscription',
+      amount: centsToMajor(invoice.amount_paid ?? invoice.amount_due),
+      currency: (invoice.currency || 'usd').toUpperCase(),
+      invoiceNumber: invoice.number || invoice.id,
+      billingUrl: getEmailContext().settingsUrl,
+      invoiceUrl: invoice.hosted_invoice_url || invoice.invoice_pdf || getEmailContext().settingsUrl
+    }, subscriptionData?.teamId || null);
   } catch (error) {
     console.error('Error handling invoice payment succeeded:', error);
     throw error;
@@ -521,6 +765,17 @@ async function handleInvoicePaymentFailed(invoice: any, stripeClient = getStripe
       paymentFailed: true,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
+
+    const planPriceId = resolveSubscriptionItems(subscription, getMeteredPriceId() || null).planPriceId;
+    const planInfo = planPriceId ? getPlanInfoFromPrice(planPriceId) : null;
+    const last4 = await resolveCardLast4FromInvoice(invoice, stripe);
+    await sendTemplateEmailForUser(userId, 'payment-failed', {
+      planName: planInfo?.planName || subscriptionData?.planId || 'Adealo subscription',
+      amount: centsToMajor(invoice.amount_due ?? invoice.amount_paid),
+      currency: (invoice.currency || 'usd').toUpperCase(),
+      last4,
+      billingUrl: getEmailContext().settingsUrl
+    }, subscriptionData?.teamId || null);
   } catch (error) {
     console.error('Error handling invoice payment failed:', error);
     throw error;
@@ -730,6 +985,52 @@ async function handleCheckoutSessionCompleted(session: any): Promise<void> {
     throw error;
   }
 }
+
+export const trialLifecycleEmailSweep = onSchedule(
+  {
+    schedule: 'every 1 hours',
+    region: 'us-central1',
+    secrets: [resendApiKey]
+  },
+  async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const within24hStart = nowSec + (23 * 60 * 60);
+    const within24hEnd = nowSec + (25 * 60 * 60);
+
+    const subscriptionsSnap = await admin.firestore()
+      .collection('subscriptions')
+      .where('status', '==', 'trialing')
+      .get();
+
+    for (const docSnap of subscriptionsSnap.docs) {
+      const data = docSnap.data() || {};
+      const userId = data.userId as string | undefined;
+      const trialEnd = data.trialEnd as number | undefined;
+      if (!userId || typeof trialEnd !== 'number') continue;
+
+      const updates: Record<string, any> = {};
+
+      if (trialEnd >= within24hStart && trialEnd <= within24hEnd && !data.trialEnding24hEmailSentAt) {
+        await sendTemplateEmailForUser(userId, 'trial-ending-24h', {
+          trialEndsAt: new Date(trialEnd * 1000).toISOString(),
+          upgradeUrl: `${getEmailContext().appBaseUrl}/checkout`
+        }, (data.teamId as string | undefined) || null);
+        updates.trialEnding24hEmailSentAt = admin.firestore.FieldValue.serverTimestamp();
+      }
+
+      if (trialEnd <= nowSec && !data.trialExpiredEmailSentAt) {
+        await sendTemplateEmailForUser(userId, 'trial-expired', {
+          upgradeUrl: `${getEmailContext().appBaseUrl}/checkout`
+        }, (data.teamId as string | undefined) || null);
+        updates.trialExpiredEmailSentAt = admin.firestore.FieldValue.serverTimestamp();
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await docSnap.ref.set(updates, { merge: true });
+      }
+    }
+  }
+);
 
 async function updateTeamFromStripeEvent(
   teamId: string,

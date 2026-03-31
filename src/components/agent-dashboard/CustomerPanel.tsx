@@ -12,12 +12,18 @@ import { getCurrentUserId } from '@/services/permissions';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { copilotService, buildCopilotContext, CopilotSource } from '@/services/copilotService';
+import { normalizeConversationStatus, normalizeOwnerType } from '@/lib/conversationLifecycle';
 import './CustomerPanel.css';
 
 interface CustomerPanelProps {
   session: AgentSession | null;
   onAssignmentSuccess?: (agentId: string, agentName: string) => void;
   aiEnabled?: boolean;
+  slaPolicy?: {
+    enabled?: boolean;
+    defaultTargetSeconds?: number;
+    warningThresholdSeconds?: number;
+  } | null;
 }
 
 type CopilotMessage = {
@@ -32,7 +38,8 @@ type CopilotMessage = {
 export const CustomerPanel: React.FC<CustomerPanelProps> = ({
   session,
   onAssignmentSuccess,
-  aiEnabled = true
+  aiEnabled = true,
+  slaPolicy = null
 }) => {
   const [userRole, setUserRole] = useState<HubSpotRole>(HubSpotRole.NO_ACCESS);
   const [isLoading, setIsLoading] = useState(true);
@@ -52,6 +59,25 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
       timestamp: Date.now()
     }
   ]);
+
+  const canonicalStatus = session ? normalizeConversationStatus(session.status) : 'open';
+  const canonicalOwnerType = session
+    ? normalizeOwnerType({
+        ownerType: session.ownerType,
+        ownerId: session.ownerId,
+        agentId: session.agentId,
+        assignedUserId: session.assignedUserId,
+        status: session.status,
+        allowAIAtCreation: session.allowAIAtCreation,
+        modeAtCreation: session.modeAtCreation
+      })
+    : 'queue';
+  const showAiAssignmentAlert =
+    !!session &&
+    session.assignedByAI === true &&
+    session.assignmentPending === true &&
+    canonicalStatus === 'waiting_on_team' &&
+    canonicalOwnerType === 'agent';
   const [copilotLoading, setCopilotLoading] = useState(false);
   const copilotContainerRef = useRef<HTMLDivElement | null>(null);
   const copilotInputRef = useRef<HTMLInputElement | null>(null);
@@ -139,9 +165,44 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
     'Detect intent',
     'Highlight next steps'
   ];
-  const teamLabel = session.teamId ? `${session.teamId.slice(0, 8)}…` : '—';
   const isDev = import.meta.env.DEV;
-  const slaTargetSeconds = session.slaTargetSeconds || 5 * 60;
+  const workspaceSlaEnabled = slaPolicy?.enabled !== false;
+  const fallbackSlaTargetSeconds =
+    typeof slaPolicy?.defaultTargetSeconds === "number" && slaPolicy.defaultTargetSeconds > 0
+      ? slaPolicy.defaultTargetSeconds
+      : 5 * 60;
+  const slaTargetSeconds =
+    typeof session.slaTargetSeconds === "number" && session.slaTargetSeconds > 0
+      ? session.slaTargetSeconds
+      : fallbackSlaTargetSeconds;
+  const formatDuration = (seconds: number) => {
+    const clamped = Math.max(0, Math.round(seconds));
+    const mins = Math.floor(clamped / 60);
+    const secs = clamped % 60;
+    if (mins <= 0) return `${secs}s`;
+    if (secs === 0) return `${mins}m`;
+    return `${mins}m ${secs}s`;
+  };
+  const getSlaTimerText = () => {
+    if (!workspaceSlaEnabled || !session.firstCustomerMessageAt) return null;
+
+    if (typeof session.firstResponseSeconds === "number") {
+      return `${formatDuration(session.firstResponseSeconds)} / ${formatDuration(slaTargetSeconds)}`;
+    }
+
+    if (session.firstAgentReplyAt) {
+      const responseSeconds = Math.round((session.firstAgentReplyAt - session.firstCustomerMessageAt) / 1000);
+      return `${formatDuration(responseSeconds)} / ${formatDuration(slaTargetSeconds)}`;
+    }
+
+    const elapsedSeconds = Math.round((Date.now() - session.firstCustomerMessageAt) / 1000);
+    const remainingSeconds = slaTargetSeconds - elapsedSeconds;
+    if (remainingSeconds >= 0) {
+      return `${formatDuration(remainingSeconds)} left / ${formatDuration(slaTargetSeconds)}`;
+    }
+    return `${formatDuration(Math.abs(remainingSeconds))} overdue / ${formatDuration(slaTargetSeconds)}`;
+  };
+  const slaTimerText = getSlaTimerText();
   const formatDebugTime = (value?: number) => (value ? new Date(value).toLocaleString() : '—');
 
   const handleCopilotSend = async () => {
@@ -242,14 +303,16 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
             </div>
           </div>
         </div>
-        <div className="detail-row">
-          <span className="detail-label">Team</span>
-          <div className="detail-value">
-            <span className="detail-value-text">{teamLabel}</span>
+        {slaTimerText && (
+          <div className="detail-row">
+            <span className="detail-label">SLA</span>
+            <div className="detail-value">
+              <span className="detail-value-text">{slaTimerText}</span>
+            </div>
           </div>
-        </div>
+        )}
 
-        {session.status === 'assigned_pending' && session.assignedByAI && (
+        {showAiAssignmentAlert && (
           <div className="detail-alert">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
@@ -289,11 +352,11 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
                   <ChevronUp className="h-4 w-4 text-muted-foreground ml-auto" />
                 )}
               </button>
-              {!isProfileCollapsed && (
-                <div className="detail-section-body" id="profile-content">
+              <div className={`detail-section-body ${isProfileCollapsed ? 'is-collapsed' : ''}`} id="profile-content">
+                <div className="detail-section-body-content">
                   <ProfileSection session={session} />
                 </div>
-              )}
+              </div>
             </div>
 
             {isHubSpotConnected && (
@@ -311,15 +374,15 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
                     <ChevronUp className="h-4 w-4 text-muted-foreground ml-auto" />
                   )}
                 </button>
-                {!isCrmCollapsed && (
-                  <div className="detail-section-body">
+                <div className={`detail-section-body ${isCrmCollapsed ? 'is-collapsed' : ''}`}>
+                  <div className="detail-section-body-content">
                     {isLoading ? (
                       <div className="text-sm text-muted-foreground">Loading CRM data...</div>
                     ) : (
                       <CrmTab session={session} userRole={userRole} />
                     )}
                   </div>
-                )}
+                </div>
               </div>
             )}
 
@@ -338,12 +401,14 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
                 )}
               </button>
               <div className={`detail-section-body ${isTagsCollapsed ? 'is-collapsed' : ''}`}>
-                <TagsManager
-                  sessionId={session.id}
-                  widgetId={session.widgetId}
-                  existingTags={session.tags || []}
-                  teamId={session.teamId}
-                />
+                <div className="detail-section-body-content">
+                  <TagsManager
+                    sessionId={session.id}
+                    widgetId={session.widgetId}
+                    existingTags={session.tags || []}
+                    teamId={session.teamId}
+                  />
+                </div>
               </div>
             </div>
 
@@ -361,11 +426,11 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
                   <ChevronUp className="h-4 w-4 text-muted-foreground ml-auto" />
                 )}
               </button>
-              {!isNotesCollapsed && (
-                <div className="detail-section-body">
+              <div className={`detail-section-body ${isNotesCollapsed ? 'is-collapsed' : ''}`}>
+                <div className="detail-section-body-content">
                   <NotesSection sessionId={session.id} teamId={session.teamId} />
                 </div>
-              )}
+              </div>
             </div>
           </div>
           )}
@@ -465,8 +530,8 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
                     <ChevronUp className="h-4 w-4 text-muted-foreground ml-auto" />
                   )}
                 </button>
-                {!isDebugCollapsed && (
-                  <div className="detail-section-body text-xs text-muted-foreground space-y-1">
+                <div className={`detail-section-body ${isDebugCollapsed ? 'is-collapsed' : ''}`}>
+                  <div className="detail-section-body-content text-xs text-muted-foreground space-y-1">
                     <div>conversationId: {session.conversationId || '—'}</div>
                     <div>canonicalConversationId: {session.canonicalConversationId || '—'}</div>
                     <div>mergedIntoConversationId: {session.mergedIntoConversationId || '—'}</div>
@@ -479,7 +544,7 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
                     <div>slaTargetSeconds: {slaTargetSeconds}</div>
                     <div>slaStatus: {session.slaStatus || '—'}</div>
                   </div>
-                )}
+                </div>
               </div>
             )}
             </>

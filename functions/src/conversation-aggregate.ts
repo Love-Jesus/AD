@@ -138,13 +138,63 @@ export const syncConversationOnMessageCreate = onValueCreated(
           isNewConversation = true;
         }
 
+        const sourceMailboxId =
+          current.sourceMailboxId ||
+          sessionData.sourceMailboxId ||
+          sessionData.mailboxId ||
+          current.mailboxId ||
+          null;
+        const sourceMailboxAddress =
+          current.sourceMailboxAddress ||
+          sessionData.sourceMailboxAddress ||
+          sessionData.mailboxAddress ||
+          current.mailboxAddress ||
+          null;
+        const sourceMailboxType =
+          current.sourceMailboxType ||
+          sessionData.sourceMailboxType ||
+          null;
+        const sourceTeamInboxId =
+          current.sourceTeamInboxId ||
+          sessionData.sourceTeamInboxId ||
+          sessionData.teamInboxId ||
+          current.teamInboxId ||
+          null;
+        const routingModeAtIngest =
+          current.routingModeAtIngest ||
+          sessionData.routingModeAtIngest ||
+          sessionData.routingMode ||
+          current.routingMode ||
+          "manual";
+        const ownershipModeAtIngest =
+          current.ownershipModeAtIngest ||
+          sessionData.ownershipModeAtIngest ||
+          (sourceMailboxType === "personal"
+            ? "personal_only"
+            : sourceTeamInboxId
+            ? "team_inbox"
+            : sourceMailboxId
+            ? "team_visible"
+            : null);
+
         const updates: Record<string, any> = {
           teamId,
           widgetId,
           conversationId,
           sessionId,
           lastSessionId: sessionId,
-          status: sessionData.status || current.status || 'active',
+          status: sessionData.status || current.status || 'open',
+          ownerType: sessionData.ownerType || current.ownerType || null,
+          ownerId: sessionData.ownerId || current.ownerId || null,
+          handoverState: sessionData.handoverState || current.handoverState || null,
+          modeAtCreation: sessionData.modeAtCreation || current.modeAtCreation || null,
+          allowAIAtCreation:
+            sessionData.allowAIAtCreation === true ||
+            (sessionData.allowAIAtCreation === undefined && current.allowAIAtCreation === true),
+          humanFollowUpRequired: sessionData.humanFollowUpRequired === true,
+          routingSnapshot: sessionData.routingSnapshot || current.routingSnapshot || null,
+          ownershipUpdatedAt: sessionData.ownershipUpdatedAt || current.ownershipUpdatedAt || null,
+          statusUpdatedAt: sessionData.statusUpdatedAt || current.statusUpdatedAt || null,
           lifecycleStatus:
             sessionData.lifecycleStatus ||
             current.lifecycleStatus ||
@@ -172,6 +222,24 @@ export const syncConversationOnMessageCreate = onValueCreated(
           snoozedBy: sessionData.snoozedBy || null,
           endedAt: sessionData.endedAt || null,
           chatType: sessionData.chatType || null,
+          channelType:
+            sessionData.channelType ||
+            current.channelType ||
+            (sessionData.mailboxId || sessionData.teamInboxId ? 'email' : 'chat'),
+          mailboxId: sessionData.mailboxId || current.mailboxId || null,
+          mailboxAddress: sessionData.mailboxAddress || current.mailboxAddress || null,
+          mailboxDisplayName:
+            sessionData.mailboxDisplayName || current.mailboxDisplayName || null,
+          teamInboxId: sessionData.teamInboxId || current.teamInboxId || null,
+          routingMode: sessionData.routingMode || current.routingMode || null,
+          assigneeUserId:
+            sessionData.assigneeUserId || current.assigneeUserId || null,
+          sourceMailboxId,
+          sourceMailboxAddress,
+          sourceMailboxType,
+          sourceTeamInboxId,
+          routingModeAtIngest,
+          ownershipModeAtIngest,
           visitorUid: sessionData.visitorUid || null,
           visitor: pickVisitor(sessionData.visitor),
           channel: sessionData.channel || 'widget',
@@ -293,6 +361,15 @@ export const syncConversationOnSessionUpdate = onValueUpdated(
 
     const trackedFields = [
       'status',
+      'ownerType',
+      'ownerId',
+      'handoverState',
+      'modeAtCreation',
+      'allowAIAtCreation',
+      'humanFollowUpRequired',
+      'routingSnapshot',
+      'ownershipUpdatedAt',
+      'statusUpdatedAt',
       'lifecycleStatus',
       'reminderAt',
       'statusChangedBy',
@@ -315,6 +392,19 @@ export const syncConversationOnSessionUpdate = onValueUpdated(
       'visitorUid',
       'visitor',
       'chatType',
+      'channelType',
+      'mailboxId',
+      'mailboxAddress',
+      'mailboxDisplayName',
+      'teamInboxId',
+      'routingMode',
+      'assigneeUserId',
+      'sourceMailboxId',
+      'sourceMailboxAddress',
+      'sourceMailboxType',
+      'sourceTeamInboxId',
+      'routingModeAtIngest',
+      'ownershipModeAtIngest',
       'channel',
       'tags'
     ];
@@ -341,13 +431,63 @@ export const syncConversationOnSessionUpdate = onValueUpdated(
             isNewConversation = true;
           }
 
+        const sourceMailboxId =
+          current.sourceMailboxId ||
+          after.sourceMailboxId ||
+          after.mailboxId ||
+          current.mailboxId ||
+          null;
+        const sourceMailboxAddress =
+          current.sourceMailboxAddress ||
+          after.sourceMailboxAddress ||
+          after.mailboxAddress ||
+          current.mailboxAddress ||
+          null;
+        const sourceMailboxType =
+          current.sourceMailboxType ||
+          after.sourceMailboxType ||
+          null;
+        const sourceTeamInboxId =
+          current.sourceTeamInboxId ||
+          after.sourceTeamInboxId ||
+          after.teamInboxId ||
+          current.teamInboxId ||
+          null;
+        const routingModeAtIngest =
+          current.routingModeAtIngest ||
+          after.routingModeAtIngest ||
+          after.routingMode ||
+          current.routingMode ||
+          "manual";
+        const ownershipModeAtIngest =
+          current.ownershipModeAtIngest ||
+          after.ownershipModeAtIngest ||
+          (sourceMailboxType === "personal"
+            ? "personal_only"
+            : sourceTeamInboxId
+            ? "team_inbox"
+            : sourceMailboxId
+            ? "team_visible"
+            : null);
+
         const updates: Record<string, any> = {
           teamId,
           widgetId,
           conversationId,
           sessionId,
           lastSessionId: sessionId,
-          status: after.status || current.status || 'active',
+          status: after.status || current.status || 'open',
+          ownerType: after.ownerType || current.ownerType || null,
+          ownerId: after.ownerId || current.ownerId || null,
+          handoverState: after.handoverState || current.handoverState || null,
+          modeAtCreation: after.modeAtCreation || current.modeAtCreation || null,
+          allowAIAtCreation:
+            after.allowAIAtCreation === true ||
+            (after.allowAIAtCreation === undefined && current.allowAIAtCreation === true),
+          humanFollowUpRequired: after.humanFollowUpRequired === true,
+          routingSnapshot: after.routingSnapshot || current.routingSnapshot || null,
+          ownershipUpdatedAt: after.ownershipUpdatedAt || current.ownershipUpdatedAt || null,
+          statusUpdatedAt: after.statusUpdatedAt || current.statusUpdatedAt || null,
           lifecycleStatus:
             after.lifecycleStatus ||
             current.lifecycleStatus ||
@@ -375,6 +515,23 @@ export const syncConversationOnSessionUpdate = onValueUpdated(
           snoozedBy: after.snoozedBy || null,
           endedAt: after.endedAt || null,
           chatType: after.chatType || null,
+          channelType:
+            after.channelType ||
+            current.channelType ||
+            (after.mailboxId || after.teamInboxId ? 'email' : 'chat'),
+          mailboxId: after.mailboxId || current.mailboxId || null,
+          mailboxAddress: after.mailboxAddress || current.mailboxAddress || null,
+          mailboxDisplayName:
+            after.mailboxDisplayName || current.mailboxDisplayName || null,
+          teamInboxId: after.teamInboxId || current.teamInboxId || null,
+          routingMode: after.routingMode || current.routingMode || null,
+          assigneeUserId: after.assigneeUserId || current.assigneeUserId || null,
+          sourceMailboxId,
+          sourceMailboxAddress,
+          sourceMailboxType,
+          sourceTeamInboxId,
+          routingModeAtIngest,
+          ownershipModeAtIngest,
           visitorUid: after.visitorUid || null,
           visitor: pickVisitor(after.visitor),
           channel: after.channel || current.channel || 'widget',

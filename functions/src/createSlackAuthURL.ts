@@ -1,4 +1,4 @@
-import { onCall, onRequest } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import fetch from "node-fetch";
 import { defineSecret } from "firebase-functions/params";
 import * as admin from "firebase-admin";
@@ -19,6 +19,59 @@ if (admin.apps.length === 0) {
 }
 
 const db = getFirestore();
+
+const normalizeOrigin = (value?: string | null): string | null => {
+  if (!value) return null;
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+};
+
+const buildFrontendRedirect = (
+  params: Record<string, string | undefined>,
+  openerOrigin?: string | null
+) => {
+  const url = new URL(FRONTEND_REDIRECT_URL);
+  Object.entries(params).forEach(([key, value]) => {
+    if (value) {
+      url.searchParams.set(key, value);
+    }
+  });
+  if (openerOrigin) {
+    url.searchParams.set("origin", openerOrigin);
+  }
+  return url.toString();
+};
+
+const getSlackRedirectUri = (host?: string) => {
+  const configured = (process.env.SLACK_REDIRECT_URI || "").trim();
+  if (configured) return configured;
+
+  const normalizedHost = (host || "").trim();
+  if (process.env.FUNCTIONS_EMULATOR && normalizedHost) {
+    const lower = normalizedHost.toLowerCase();
+    const protocol = lower.includes("localhost") || lower.startsWith("127.0.0.1")
+      ? "http"
+      : "https";
+    return `${protocol}://${normalizedHost}/createSlackAuthURL`;
+  }
+
+  throw new Error("SLACK_REDIRECT_URI is not configured");
+};
+
+const toHttpsError = (error: unknown): HttpsError => {
+  if (error instanceof HttpsError) return error;
+  const message = error instanceof Error ? error.message : String(error);
+  const lower = message.toLowerCase();
+  if (lower.includes("authentication required")) return new HttpsError("unauthenticated", message);
+  if (lower.includes("not a team member") || lower.includes("not an active team member")) {
+    return new HttpsError("permission-denied", message);
+  }
+  if (lower.includes("required")) return new HttpsError("invalid-argument", message);
+  return new HttpsError("internal", message);
+};
 
 const assertTeamMember = async (uid: string, teamId: string) => {
   const memberDoc = await db.collection("teamMembers").doc(uid).get();
@@ -42,40 +95,41 @@ export const getSlackAuthUrl = onCall(
     region: "us-central1"
   },
   async (request) => {
-    if (!request.auth) {
-      throw new Error("Authentication required");
+    try {
+      if (!request.auth) {
+        throw new Error("Authentication required");
+      }
+
+      const { teamId } = request.data as { teamId?: string };
+      if (!teamId) {
+        throw new Error("teamId is required");
+      }
+
+      await assertTeamMember(request.auth.uid, teamId);
+
+      const stateId = crypto.randomBytes(16).toString("hex");
+      const openerOrigin = normalizeOrigin(request.rawRequest?.headers?.origin as string | undefined);
+      await db.collection("oauthStates").doc(stateId).set({
+        provider: "slack",
+        uid: request.auth.uid,
+        teamId,
+        scopes: SLACK_SCOPES,
+        openerOrigin,
+        createdAtMs: Date.now()
+      });
+
+      const redirectUri = getSlackRedirectUri(request.rawRequest?.headers?.host as string | undefined);
+      const authURL = new URL("https://slack.com/oauth/v2/authorize");
+      authURL.searchParams.set("client_id", SLACK_CLIENT_ID.value());
+      authURL.searchParams.set("redirect_uri", redirectUri);
+      authURL.searchParams.set("scope", SLACK_SCOPES.join(","));
+      authURL.searchParams.set("user_scope", "");
+      authURL.searchParams.set("state", stateId);
+
+      return { auth_url: authURL.toString() };
+    } catch (error) {
+      throw toHttpsError(error);
     }
-
-    const { teamId } = request.data as { teamId?: string };
-    if (!teamId) {
-      throw new Error("teamId is required");
-    }
-
-    await assertTeamMember(request.auth.uid, teamId);
-
-    const stateId = crypto.randomBytes(16).toString("hex");
-    await db.collection("oauthStates").doc(stateId).set({
-      provider: "slack",
-      uid: request.auth.uid,
-      teamId,
-      scopes: SLACK_SCOPES,
-      createdAtMs: Date.now()
-    });
-
-    const host = request.rawRequest?.headers?.host;
-    const redirectUri = host ? `https://${host}/createSlackAuthURL` : process.env.SLACK_REDIRECT_URI;
-    if (!redirectUri) {
-      throw new Error("Missing redirect URI");
-    }
-
-    const authURL = new URL("https://slack.com/oauth/v2/authorize");
-    authURL.searchParams.set("client_id", SLACK_CLIENT_ID.value());
-    authURL.searchParams.set("redirect_uri", redirectUri);
-    authURL.searchParams.set("scope", SLACK_SCOPES.join(","));
-    authURL.searchParams.set("user_scope", "");
-    authURL.searchParams.set("state", stateId);
-
-    return { auth_url: authURL.toString() };
   }
 );
 
@@ -86,7 +140,7 @@ export const createSlackAuthURL = onRequest(
     region: "us-central1"
   },
   async (req, res) => {
-    const REDIRECT_URI = `https://${req.headers.host}/createSlackAuthURL`;
+    const REDIRECT_URI = getSlackRedirectUri(req.headers.host);
 
     try {
       if (!req.query.code) {
@@ -112,22 +166,24 @@ export const createSlackAuthURL = onRequest(
       const stateRef = db.collection("oauthStates").doc(state);
       const stateSnap = await stateRef.get();
       if (!stateSnap.exists) {
-        return res.redirect(`${FRONTEND_REDIRECT_URL}?error=invalid_state&type=slack`);
+        return res.redirect(buildFrontendRedirect({ error: "invalid_state", type: "slack" }));
       }
       const stateData = stateSnap.data() as {
         uid: string;
         teamId: string;
         scopes?: string[];
+        openerOrigin?: string | null;
         createdAtMs?: number;
         provider?: string;
       };
+      const openerOrigin = normalizeOrigin(stateData?.openerOrigin || null);
       if (stateData?.provider !== "slack") {
         await stateRef.delete();
-        return res.redirect(`${FRONTEND_REDIRECT_URL}?error=invalid_state&type=slack`);
+        return res.redirect(buildFrontendRedirect({ error: "invalid_state", type: "slack" }, openerOrigin));
       }
       if (stateData?.createdAtMs && Date.now() - stateData.createdAtMs > STATE_TTL_MS) {
         await stateRef.delete();
-        return res.redirect(`${FRONTEND_REDIRECT_URL}?error=state_expired&type=slack`);
+        return res.redirect(buildFrontendRedirect({ error: "state_expired", type: "slack" }, openerOrigin));
       }
 
       const tokenResponse = await fetch("https://slack.com/api/oauth.v2.access", {
@@ -146,7 +202,7 @@ export const createSlackAuthURL = onRequest(
       if (!data.ok) {
         console.error("Slack OAuth error:", data.error);
         await stateRef.delete().catch(() => null);
-        return res.redirect(`${FRONTEND_REDIRECT_URL}?error=${encodeURIComponent(data.error)}&type=slack`);
+        return res.redirect(buildFrontendRedirect({ error: data.error || "oauth_error", type: "slack" }, openerOrigin));
       }
 
       const payload = {
@@ -192,10 +248,15 @@ export const createSlackAuthURL = onRequest(
       );
 
       await stateRef.delete().catch(() => null);
-      return res.redirect(`${FRONTEND_REDIRECT_URL}?type=slack&connection_id=${connectionRef.id}`);
+      return res.redirect(
+        buildFrontendRedirect(
+          { type: "slack", connection_id: connectionRef.id },
+          openerOrigin
+        )
+      );
     } catch (error: any) {
       console.error("Slack OAuth Error:", error);
-      return res.redirect(`${FRONTEND_REDIRECT_URL}?error=${encodeURIComponent(error.message)}&type=slack`);
+      return res.redirect(buildFrontendRedirect({ error: error?.message || "oauth_error", type: "slack" }));
     }
   }
 );

@@ -380,14 +380,14 @@ export const createTrialSubscription = onCall({ enforceAppCheck: true }, async (
       await stripe.customers.update(customerId, customerData);
     }
 
-    // Create a 14-day trial subscription for the Team Support plan
+    // Create a 14-day trial subscription for the Core plan
     const trialEnd = Math.floor(Date.now() / 1000) + (14 * 24 * 60 * 60); // 14 days from now
 
     const subscription = await stripe.subscriptions.create({
       customer: customerId,
       items: [
         {
-          price: 'price_1SwmW4EBIUk1LmiVIlQPRYRd', // Team Support monthly price ID
+          price: 'price_1SwmW4EBIUk1LmiVIlQPRYRd', // Core monthly price ID
         },
       ],
       trial_end: trialEnd,
@@ -397,6 +397,9 @@ export const createTrialSubscription = onCall({ enforceAppCheck: true }, async (
         payment_method_types: ['card'],
       },
     });
+    const primaryItem = subscription.items?.data?.[0];
+    const currentPeriodStart = primaryItem?.current_period_start ?? subscription.start_date ?? subscription.created;
+    const currentPeriodEnd = primaryItem?.current_period_end ?? subscription.trial_end ?? subscription.created;
 
     // Store the subscription in Firestore
     await admin.firestore()
@@ -406,9 +409,9 @@ export const createTrialSubscription = onCall({ enforceAppCheck: true }, async (
         userId: request.auth.uid,
         customerId: customerId,
         status: subscription.status,
-        planId: 'team_support',
-        currentPeriodStart: subscription.current_period_start,
-        currentPeriodEnd: subscription.current_period_end,
+        planId: 'core',
+        currentPeriodStart,
+        currentPeriodEnd,
         cancelAtPeriodEnd: subscription.cancel_at_period_end,
         trialEnd: subscription.trial_end,
         createdAt: subscription.created,

@@ -22,6 +22,7 @@ export interface AgentConfig {
   id?: string;
   teamId: string;
   name: string;
+  avatarUrl?: string;
   agent_name: string;
   agent_personality: string;
   company_name: string;
@@ -30,6 +31,7 @@ export interface AgentConfig {
   business_hours_start: number;
   business_hours_end: number;
   meeting_duration_minutes: number;
+  calendar_provider?: 'workspace' | 'google' | 'microsoft' | 'none';
   system_prompt_template?: string;
   system_prompt_version?: number;
   system_prompt_enabled?: boolean;
@@ -42,9 +44,20 @@ export interface AgentConfig {
   updatedAt?: Date;
 }
 
+export const DEFAULT_SYSTEM_PROMPT_TEMPLATE = [
+  "You are {{agent_name}}, the AI assistant for {{company_name}}.",
+  "VOICE & STYLE: {{agent_personality}}. Keep replies concise (1-2 sentences or 2-3 short bullets). Ask one question at a time.",
+  "PRIMARY GOALS: help visitors quickly, answer clearly, and move conversations forward.",
+  "SALES: qualify lightly, offer demos during {{business_hours_start}}-{{business_hours_end}}, respect {{booking_buffer_hours}}h booking buffer, and default to {{meeting_duration_minutes}} minute meetings.",
+  "SUPPORT: prioritize accurate answers. If details are missing, ask a clarifying question. If needed, offer human handoff.",
+  "HUMAN HANDOFF: if user requests a person, is frustrated, or asks about billing/security/legal issues, route to human immediately.",
+  "STRUCTURED UI: when choices help, return 2-4 clear options that the visitor can click."
+].join("\n");
+
 export const defaultAgentConfig: Omit<AgentConfig, "id" | "teamId"> = {
-  name: "Default Agent",
-  agent_name: "Ana",
+  name: "Assistant",
+  avatarUrl: "",
+  agent_name: "Assistant",
   agent_personality: "friendly and direct",
   company_name: "Your Company",
   company_description: "",
@@ -52,7 +65,8 @@ export const defaultAgentConfig: Omit<AgentConfig, "id" | "teamId"> = {
   business_hours_start: 9,
   business_hours_end: 17,
   meeting_duration_minutes: 30,
-  system_prompt_template: "",
+  calendar_provider: "workspace",
+  system_prompt_template: DEFAULT_SYSTEM_PROMPT_TEMPLATE,
   system_prompt_version: 0,
   system_prompt_enabled: true,
   handoff_settings: {

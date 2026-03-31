@@ -17,20 +17,29 @@ export const httpRequest = async ({ method = 'GET', url, headers = {}, body, jso
     opts.body = body ? JSON.stringify(body) : '{}';
   }
 
-  const res = await request(url, opts);
-  const text = await res.body.text();
-  let parsed = null;
   try {
-    parsed = JSON.parse(text);
-  } catch {
-    parsed = null;
+    const res = await request(url, opts);
+    const text = await res.body.text();
+    let parsed = null;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+    return {
+      status: res.statusCode,
+      headers: res.headers,
+      text,
+      json: parsed,
+    };
+  } catch (error) {
+    return {
+      status: 599,
+      headers: {},
+      text: error?.message || String(error),
+      json: null,
+    };
   }
-  return {
-    status: res.statusCode,
-    headers: res.headers,
-    text,
-    json: parsed,
-  };
 };
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

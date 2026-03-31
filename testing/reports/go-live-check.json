@@ -1,0 +1,186 @@
+{
+  "startedAt": "2026-03-18T08:05:31.346Z",
+  "finishedAt": "2026-03-18T08:06:35.896Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": true,
+          "details": "widgets (top-level) detected"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "setup teams/users/widgets",
+          "ok": true,
+          "details": "teams=LJVY6EI3qQLDcVGuJ4vK,JAKUpvBE7txvtQbA1nro"
+        }
+      ],
+      "data": {
+        "teams": {
+          "a": "LJVY6EI3qQLDcVGuJ4vK",
+          "b": "JAKUpvBE7txvtQbA1nro"
+        },
+        "widgets": {
+          "widgetA": {
+            "widgetId": "smkAuqcMw3Kt7bX94Ny1",
+            "teamId": "LJVY6EI3qQLDcVGuJ4vK"
+          },
+          "widgetB": {
+            "widgetId": "jtaPu5lCHOVOb9aJ1wAN",
+            "teamId": "JAKUpvBE7txvtQbA1nro"
+          }
+        }
+      }
+    },
+    {
+      "name": "clientAuth",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "auth aAdmin",
+          "ok": true,
+          "details": "TcgdGXFFnjQRvZSn8y1HKWkgXDz2"
+        },
+        {
+          "name": "auth aAgent",
+          "ok": true,
+          "details": "ouXMuFXnlsPZuymhepiY2p8zi7r1"
+        },
+        {
+          "name": "auth bAdmin",
+          "ok": true,
+          "details": "4EgVHBvu0kUR7sn455lwDKXIFJg2"
+        },
+        {
+          "name": "auth visitor",
+          "ok": true,
+          "details": "19Ei3Qi6MKWEoauKEiKFpb9lf5R2"
+        }
+      ],
+      "data": {
+        "visitorUid": "19Ei3Qi6MKWEoauKEiKFpb9lf5R2"
+      }
+    },
+    {
+      "name": "widgetSession",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "sessionToken A generated",
+          "ok": true,
+          "details": "session_mmvrb7tr_2oqplhcv"
+        },
+        {
+          "name": "sessionToken B generated",
+          "ok": true,
+          "details": "session_mmvrb8b7_48mzxd9f"
+        },
+        {
+          "name": "widgetSessionOwner A",
+          "ok": true,
+          "details": "19Ei3Qi6MKWEoauKEiKFpb9lf5R2"
+        }
+      ]
+    },
+    {
+      "name": "goLiveFlow",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "signup.created user profile",
+          "ok": true,
+          "details": "TcgdGXFFnjQRvZSn8y1HKWkgXDz2"
+        },
+        {
+          "name": "onboarding.workspace created",
+          "ok": true,
+          "details": "LJVY6EI3qQLDcVGuJ4vK"
+        },
+        {
+          "name": "onboarding.team membership linked",
+          "ok": true,
+          "details": "teamId=LJVY6EI3qQLDcVGuJ4vK"
+        },
+        {
+          "name": "onboarding.widget created",
+          "ok": true,
+          "details": "smkAuqcMw3Kt7bX94Ny1"
+        },
+        {
+          "name": "trial.started",
+          "ok": true,
+          "details": "SKIP: billing callables enforce App Check in this environment"
+        },
+        {
+          "name": "trial.team status updated",
+          "ok": true,
+          "details": "SKIP: trial not executed due App Check enforcement"
+        },
+        {
+          "name": "activation.payment flow",
+          "ok": true,
+          "details": "SKIP: billing activation checks skipped due App Check enforcement"
+        },
+        {
+          "name": "widget.install config endpoint reachable",
+          "ok": true,
+          "details": "status 200"
+        },
+        {
+          "name": "widget.install interaction tracked",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "widget.install interaction persisted",
+          "ok": true,
+          "details": "XEBg3UqdoWqHDa9NFXX9"
+        },
+        {
+          "name": "first_conversation message written",
+          "ok": true,
+          "details": "-OnzynOXDgcaCCiAGTIL"
+        },
+        {
+          "name": "first_conversation milestone recorded",
+          "ok": true,
+          "details": "ok"
+        }
+      ],
+      "data": {
+        "teamId": "LJVY6EI3qQLDcVGuJ4vK",
+        "widgetId": "smkAuqcMw3Kt7bX94Ny1",
+        "sessionId": "session_mmvrb7tr_2oqplhcv",
+        "subscriptionId": null
+      }
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  }
+}

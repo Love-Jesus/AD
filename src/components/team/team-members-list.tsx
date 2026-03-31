@@ -261,22 +261,22 @@ export function TeamMembersList() {
         )}
       </div>
       
-      <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-2xl overflow-hidden">
+      <div className="rounded-2xl border border-border bg-card overflow-hidden">
         <table className="w-full">
           <thead>
-            <tr className="bg-[#151a24]/70">
-              <th className="text-left px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">User</th>
-              <th className="text-left px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Role</th>
-              <th className="text-left px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Status</th>
-              <th className="text-right px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Actions</th>
+            <tr className="bg-muted/40">
+              <th className="text-left px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">User</th>
+              <th className="text-left px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Role</th>
+              <th className="text-left px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Status</th>
+              <th className="text-right px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/5">
+          <tbody className="divide-y divide-border">
             {members.map((member) => (
-              <tr key={member.userId} className="bg-transparent transition hover:bg-white/5">
+              <tr key={member.userId} className="bg-transparent transition hover:bg-muted/50">
                 <td className="px-5 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-full bg-[#1a2030] flex items-center justify-center">
+                    <div className="h-9 w-9 rounded-full bg-muted flex items-center justify-center">
                       {member.user.photoURL ? (
                         <img 
                           src={member.user.photoURL} 
@@ -284,12 +284,12 @@ export function TeamMembersList() {
                           className="h-9 w-9 rounded-full object-cover"
                         />
                       ) : (
-                        <User className="h-5 w-5 text-slate-400" />
+                        <User className="h-5 w-5 text-muted-foreground" />
                       )}
                     </div>
                     <div>
-                      <div className="font-medium text-slate-100">{member.user.displayName}</div>
-                      <div className="text-xs text-slate-400">{member.user.email}</div>
+                      <div className="font-medium text-foreground">{member.user.displayName}</div>
+                      <div className="text-xs text-muted-foreground">{member.user.email}</div>
                     </div>
                   </div>
                 </td>
@@ -297,24 +297,24 @@ export function TeamMembersList() {
                   <div className="flex items-center gap-1">
                     {member.userId === team?.ownerId ? (
                       <>
-                        <Shield className="h-4 w-4 text-amber-300" />
-                        <span className="font-semibold text-amber-200">Owner</span>
+                        <Shield className="h-4 w-4 text-amber-600" />
+                        <span className="font-semibold text-amber-700 dark:text-amber-200">Owner</span>
                       </>
                     ) : member.role === 'admin' ? (
                       <>
-                        <Shield className="h-4 w-4 text-slate-300" />
-                        <span className="text-slate-200">Admin</span>
+                        <Shield className="h-4 w-4 text-foreground" />
+                        <span className="text-foreground">Admin</span>
                       </>
                     ) : (
                       <>
-                        <User className="h-4 w-4 text-slate-400" />
-                        <span className="text-slate-300">Member</span>
+                        <User className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-muted-foreground">Member</span>
                       </>
                     )}
                   </div>
                 </td>
                 <td className="px-5 py-4">
-                  <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-xs font-medium text-emerald-200">
+                  <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-200">
                     Active
                   </span>
                 </td>

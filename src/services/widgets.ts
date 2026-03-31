@@ -2,26 +2,95 @@
 import {
   collection,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   doc,
   getDocs,
   query,
   where,
+  documentId,
   Timestamp,
   getDoc,
   getDocFromServer,
+  serverTimestamp,
   FirestoreError,
   DocumentSnapshot
 } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
-import { Widget } from '@/components/widget-editor/widget-types';
+import { Widget, defaultWidget } from '@/components/widget-editor/widget-types';
 export type { Widget }; // Re-export Widget type
 import { FirebaseError } from 'firebase/app';
 import { logger } from '@/utils/logger';
+import { getBaselineAllowedOrigins } from '@/lib/runtime-config';
+import { fetchUserTeamsDirectly } from '@/services/getUserTeams';
 
 // Collection reference
 const widgetsCollection = () => collection(db, 'widgets');
+const isAgencyWorkspace = (teamData: Record<string, any>) =>
+  teamData?.planType === 'agency' || teamData?.subscriptionTier === 'enterprise';
+
+const normalizeOrigin = (value: string): string | null => {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed === '*' || trimmed.startsWith('*.') || /^https?:\/\/[^/\s]+:\*$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return `${parsed.protocol}//${parsed.host}`.toLowerCase();
+  } catch {
+    return null;
+  }
+};
+
+const buildOriginsFromConnectedUrl = (connectedUrl?: string): string[] => {
+  if (!connectedUrl) return [];
+
+  try {
+    const url = new URL(connectedUrl);
+    const hostname = url.hostname.replace(/^www\./, '');
+    if (!hostname) return [];
+
+    const origins = new Set<string>();
+    origins.add(url.origin);
+
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return Array.from(origins);
+    }
+
+    origins.add(`https://${hostname}`);
+    origins.add(`https://www.${hostname}`);
+    origins.add(`http://${hostname}`);
+    origins.add(`http://www.${hostname}`);
+    return Array.from(origins);
+  } catch {
+    return [];
+  }
+};
+
+const mergeAllowedOrigins = (widget: Widget): string[] => {
+  const candidates = [
+    ...getBaselineAllowedOrigins(),
+    ...buildOriginsFromConnectedUrl(widget.connectedUrl),
+    ...((widget.security?.allowedOrigins || []) as string[]),
+    ...((widget.allowedOrigins || []) as string[])
+  ];
+
+  const normalized = new Set<string>();
+  candidates.forEach((candidate) => {
+    const origin = normalizeOrigin(candidate);
+    if (origin) {
+      normalized.add(origin);
+    }
+  });
+
+  return Array.from(normalized);
+};
 
 const stripUndefined = (value: unknown): unknown => {
   if (value === undefined) {
@@ -55,6 +124,70 @@ const stripUndefined = (value: unknown): unknown => {
   return value;
 };
 
+const toSafeDate = (value: unknown): Date | null => {
+  if (!value) return null;
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+
+  if (value instanceof Timestamp) {
+    const date = value.toDate();
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  if (typeof value === 'number') {
+    const millis = value > 1e12 ? value : value * 1000;
+    const date = new Date(millis);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  if (typeof value === 'string') {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  if (typeof value === 'object') {
+    const maybeTimestamp = value as {
+      toDate?: () => Date;
+      seconds?: number;
+      nanoseconds?: number;
+      _seconds?: number;
+      _nanoseconds?: number;
+    };
+
+    if (typeof maybeTimestamp.toDate === 'function') {
+      try {
+        const date = maybeTimestamp.toDate();
+        return Number.isNaN(date.getTime()) ? null : date;
+      } catch {
+        return null;
+      }
+    }
+
+    const seconds =
+      typeof maybeTimestamp.seconds === 'number'
+        ? maybeTimestamp.seconds
+        : typeof maybeTimestamp._seconds === 'number'
+          ? maybeTimestamp._seconds
+          : null;
+    const nanoseconds =
+      typeof maybeTimestamp.nanoseconds === 'number'
+        ? maybeTimestamp.nanoseconds
+        : typeof maybeTimestamp._nanoseconds === 'number'
+          ? maybeTimestamp._nanoseconds
+          : 0;
+
+    if (seconds !== null) {
+      const millis = seconds * 1000 + Math.floor(nanoseconds / 1e6);
+      const date = new Date(millis);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+  }
+
+  return null;
+};
+
 // Convert Firestore data to Widget
 const convertToWidget = (doc: DocumentSnapshot): Widget => {
   const data = doc.data() || {};
@@ -68,8 +201,8 @@ const convertToWidget = (doc: DocumentSnapshot): Widget => {
     name: data.base?.name || data.name || 'Unnamed Widget',
     type: data.type || "MultiWidget",
     status: data.base?.status || data.status || 'draft',
-    createdAt: data.base?.createdAt?.toDate() || data.createdAt?.toDate() || new Date(),
-    updatedAt: data.base?.updatedAt?.toDate() || data.updatedAt?.toDate() || new Date(),
+    createdAt: toSafeDate(data.base?.createdAt) || toSafeDate(data.createdAt) || new Date(),
+    updatedAt: toSafeDate(data.base?.updatedAt) || toSafeDate(data.updatedAt) || new Date(),
     connectedUrl: data.connectedUrl || data.base?.connectedUrl,
     connectedDomain: data.connectedDomain || data.base?.connectedDomain,
     allowedOrigins,
@@ -77,6 +210,7 @@ const convertToWidget = (doc: DocumentSnapshot): Widget => {
     teamId: data.teamId || data.base?.teamId,
     agentId: data.agentId || data.base?.agentId,
     routing: data.routing || data.base?.routing,
+    teamMembers: Array.isArray(data.teamMembers) ? data.teamMembers : [],
     stats: data.stats || {
       views: 0,
       interactions: 0,
@@ -96,21 +230,64 @@ const convertToWidget = (doc: DocumentSnapshot): Widget => {
  * Get the current team ID with proper validation
  * Throws an error if no valid team ID is found
  */
-const getCurrentTeamId = (): string => {
-  const storedTeamId = localStorage.getItem('currentTeamId');
-  
-  if (!storedTeamId || storedTeamId === 'null' || storedTeamId === 'undefined') {
-    throw new WidgetError(
-      'No team context found. Please ensure you are properly logged in and have team access.',
-      'missing-team-context'
-    );
+const normalizeStoredTeamId = (value: string | null): string | null => {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return null;
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed === 'string' && parsed.trim()) {
+        return parsed.trim();
+      }
+    } catch {
+      return trimmed;
+    }
   }
-  
-  return storedTeamId;
+  return trimmed;
+};
+
+const resolveCurrentTeamId = async (): Promise<string> => {
+  const storedTeamId = normalizeStoredTeamId(localStorage.getItem('currentTeamId'));
+  const hasStoredTeamId = !!storedTeamId;
+
+  try {
+    const teams = await fetchUserTeamsDirectly();
+    if (!teams.length) {
+      if (hasStoredTeamId) {
+        return storedTeamId!;
+      }
+      throw new WidgetError(
+        'No team context found. Please ensure you are properly logged in and have team access.',
+        'missing-team-context'
+      );
+    }
+
+    if (hasStoredTeamId && teams.includes(storedTeamId!)) {
+      return storedTeamId!;
+    }
+
+    const recoveredTeamId = teams[0];
+    localStorage.setItem('currentTeamId', recoveredTeamId);
+    logger.warn('Recovered invalid currentTeamId from memberships', {
+      previousTeamId: hasStoredTeamId ? storedTeamId : null,
+      recoveredTeamId
+    });
+    return recoveredTeamId;
+  } catch (error) {
+    if (hasStoredTeamId) {
+      logger.warn('Falling back to stored currentTeamId after membership lookup failed', {
+        storedTeamId,
+        error
+      });
+      return storedTeamId!;
+    }
+    throw error;
+  }
 };
 
 // Convert Widget to Firestore data
-const convertToFirestore = (widget: Widget) => {
+const convertToFirestore = (widget: Widget, teamId: string) => {
   // Create a new object without the id property
   const firestoreData = { ...widget };
   
@@ -123,9 +300,7 @@ const convertToFirestore = (widget: Widget) => {
   if (!userId) {
     throw new WidgetError('User not authenticated', 'unauthenticated');
   }
-  
-  const teamId = getCurrentTeamId();
-  
+
   return {
     ...(stripUndefined(firestoreData) as Record<string, unknown>),
     createdAt: widget.createdAt ? Timestamp.fromDate(widget.createdAt) : Timestamp.now(),
@@ -217,7 +392,7 @@ async function isUserAdmin(userId: string, userEmail: string | null | undefined)
     const userDoc = await getDoc(doc(db, 'users', userId));
     if (userDoc.exists()) {
       const userData = userDoc.data();
-      return userData.role === 'admin';
+      return userData.role === 'admin' || userData.role === 'super_admin';
     }
     return false;
   } catch (error) {
@@ -238,7 +413,7 @@ export const getWidgets = async (): Promise<Widget[]> => {
     }
     
     // Get team ID with proper validation
-    const teamId = getCurrentTeamId();
+    const teamId = await resolveCurrentTeamId();
 
     logger.debug('Auth state:', {
       isAuthenticated: !!auth.currentUser,
@@ -376,9 +551,143 @@ export const getWidgetById = async (widgetId: string): Promise<Widget | null> =>
     
     return convertToWidget(widgetDoc);
   } catch (error) {
+    if (
+      (error instanceof FirestoreError || error instanceof FirebaseError) &&
+      error.code === 'permission-denied'
+    ) {
+      // Some rulesets are stricter on direct get() than list/query.
+      // Fallback to team-scoped query to avoid blocking valid team members.
+      const teamId = await resolveCurrentTeamId();
+      const byTeamQuery = query(
+        widgetsCollection(),
+        where('teamId', '==', teamId),
+        where(documentId(), '==', widgetId)
+      );
+      const byTeamSnap = await withTimeout(getDocs(byTeamQuery));
+      if (!byTeamSnap.empty) {
+        return convertToWidget(byTeamSnap.docs[0]);
+      }
+
+      const byBaseTeamQuery = query(
+        widgetsCollection(),
+        where('base.teamId', '==', teamId),
+        where(documentId(), '==', widgetId)
+      );
+      const byBaseTeamSnap = await withTimeout(getDocs(byBaseTeamQuery));
+      if (!byBaseTeamSnap.empty) {
+        return convertToWidget(byBaseTeamSnap.docs[0]);
+      }
+    }
+
     console.error('Error getting widget:', error);
     throw error;
   }
+};
+
+const buildPrimaryWidgetDocId = (teamId: string) => `primary_widget_${teamId}`;
+
+const buildPrimaryWidgetName = (teamName?: string): string => {
+  const base =
+    (teamName || 'workspace')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'workspace';
+  return `${base}_messenger`;
+};
+
+const getTeamWidgets = async (teamId: string): Promise<Widget[]> => {
+  const byTeam = await getDocs(query(widgetsCollection(), where('teamId', '==', teamId)));
+  if (!byTeam.empty) {
+    return byTeam.docs.map(convertToWidget);
+  }
+
+  const byBaseTeam = await getDocs(query(widgetsCollection(), where('base.teamId', '==', teamId)));
+  return byBaseTeam.docs.map(convertToWidget);
+};
+
+export const ensurePrimaryWidget = async (options?: {
+  teamId?: string;
+  teamName?: string;
+}): Promise<{ widget: Widget; created: boolean }> => {
+  const userId = auth.currentUser?.uid;
+  if (!userId) {
+    throw new WidgetError('User not authenticated. Please log in and try again.', 'unauthenticated');
+  }
+
+  const teamId = options?.teamId || (await resolveCurrentTeamId());
+  const existingWidgets = await getTeamWidgets(teamId);
+  if (existingWidgets.length > 0) {
+    const sorted = [...existingWidgets].sort(
+      (a, b) => (b.updatedAt?.getTime?.() || 0) - (a.updatedAt?.getTime?.() || 0)
+    );
+    const primaryWidget = sorted[0];
+
+    if (primaryWidget?.id && primaryWidget.status !== 'active') {
+      await updateDoc(doc(db, 'widgets', primaryWidget.id), {
+        status: 'active',
+        updatedAt: serverTimestamp()
+      });
+
+      return {
+        widget: {
+          ...primaryWidget,
+          status: 'active',
+          updatedAt: new Date()
+        },
+        created: false
+      };
+    }
+
+    return { widget: primaryWidget, created: false };
+  }
+
+  const docId = buildPrimaryWidgetDocId(teamId);
+  const widgetRef = doc(db, 'widgets', docId);
+  try {
+    const existingPrimary = await getDoc(widgetRef);
+    if (existingPrimary.exists()) {
+      return { widget: convertToWidget(existingPrimary), created: false };
+    }
+  } catch (error) {
+    if (!(error instanceof FirestoreError) || error.code !== 'permission-denied') {
+      throw error;
+    }
+    logger.warn('Primary widget doc exists but is temporarily unreadable; continuing with self-heal write', {
+      teamId,
+      docId
+    });
+  }
+
+  const candidate: Widget = {
+    ...defaultWidget,
+    status: 'active',
+    name: buildPrimaryWidgetName(options?.teamName),
+    createdAt: new Date(),
+    updatedAt: new Date()
+  };
+  const allowedOrigins = mergeAllowedOrigins(candidate);
+  const payload = stripUndefined({
+    ...candidate,
+    allowedOrigins,
+    security: {
+      ...(candidate.security || {}),
+      allowedOrigins
+    },
+    userId,
+    teamId,
+    isPrimary: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }) as Record<string, unknown>;
+
+  await setDoc(widgetRef, payload, { merge: true });
+  const createdSnap = await getDoc(widgetRef);
+  if (!createdSnap.exists()) {
+    throw new WidgetError('Failed to create primary widget.', 'unknown');
+  }
+
+  return { widget: convertToWidget(createdSnap), created: true };
 };
 
 // Create a new widget
@@ -393,6 +702,19 @@ export const createWidget = async (widget: Widget): Promise<string> => {
     
     // Log the current user's email for debugging
     logger.debug('Current user email:', userEmail);
+
+    const teamId = await resolveCurrentTeamId();
+    const teamSnap = await getDoc(doc(db, 'teams', teamId));
+    if (!teamSnap.exists()) {
+      throw new WidgetError('Workspace not found.', 'not-found');
+    }
+
+    if (!isAgencyWorkspace(teamSnap.data() || {})) {
+      throw new WidgetError(
+        'This plan includes one messenger. Edit the existing messenger instead.',
+        'plan-limit-exceeded'
+      );
+    }
 
     // Check if the user is an admin
     const isAdmin = await isUserAdmin(userId, userEmail || null);
@@ -434,7 +756,17 @@ export const createWidget = async (widget: Widget): Promise<string> => {
       logger.debug('Admin user creating widget - bypassing subscription/credits checks');
     }
     
-    const firestoreData = convertToFirestore(widget);
+    const allowedOrigins = mergeAllowedOrigins(widget);
+    const normalizedWidget: Widget = {
+      ...widget,
+      allowedOrigins,
+      security: {
+        ...(widget.security || {}),
+        allowedOrigins
+      }
+    };
+
+    const firestoreData = convertToFirestore(normalizedWidget, teamId);
     const docRef = await addDoc(widgetsCollection(), firestoreData);
     return docRef.id;
   } catch (error) {
@@ -456,7 +788,25 @@ export const updateWidget = async (widget: Widget): Promise<void> => {
       throw new WidgetError('Widget ID is required for updates', 'invalid-argument');
     }
     
-    const firestoreData = convertToFirestore(widget);
+    const allowedOrigins = mergeAllowedOrigins(widget);
+    const normalizedWidget: Widget = {
+      ...widget,
+      allowedOrigins,
+      security: {
+        ...(widget.security || {}),
+        allowedOrigins
+      }
+    };
+
+    const widgetTeamId =
+      typeof (normalizedWidget as unknown as { teamId?: unknown }).teamId === 'string'
+        ? ((normalizedWidget as unknown as { teamId?: string }).teamId || '').trim()
+        : '';
+    const teamId = widgetTeamId || (await resolveCurrentTeamId());
+    if (widgetTeamId) {
+      localStorage.setItem('currentTeamId', widgetTeamId);
+    }
+    const firestoreData = convertToFirestore(normalizedWidget, teamId);
     await updateDoc(doc(widgetsCollection(), widget.id), firestoreData);
   } catch (error) {
     console.error('Error updating widget:', error);

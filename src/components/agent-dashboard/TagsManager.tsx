@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -22,6 +22,22 @@ interface TagsManagerProps {
   teamId: string;
 }
 
+const isPermissionDeniedError = (error: unknown): boolean => {
+  const asAny = error as { code?: string; message?: string };
+  if (
+    typeof asAny?.code === 'string' &&
+    (asAny.code.includes('permission-denied') || asAny.code.includes('permission_denied'))
+  ) {
+    return true;
+  }
+  const message = typeof asAny?.message === 'string' ? asAny.message.toLowerCase() : '';
+  return (
+    message.includes('permission denied') ||
+    message.includes('permission_denied') ||
+    message.includes('insufficient permissions')
+  );
+};
+
 export const TagsManager: React.FC<TagsManagerProps> = ({
   sessionId,
   widgetId,
@@ -38,6 +54,11 @@ export const TagsManager: React.FC<TagsManagerProps> = ({
   const [availableTagsLoaded, setAvailableTagsLoaded] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const sessionKeyRef = useRef<string | null>(null);
+  const deniedSessionTagsRef = useRef<Set<string>>(new Set());
+  const existingTagsKey = useMemo(
+    () => Array.from(new Set(existingTags)).filter(Boolean).sort().join('|'),
+    [existingTags]
+  );
 
   // Predefined colors for tags
   const tagColors = [
@@ -97,6 +118,23 @@ export const TagsManager: React.FC<TagsManagerProps> = ({
         // Set all available tags for selection
         setTags(availableTags);
 
+        const normalizedExistingTags = existingTagsKey ? existingTagsKey.split('|') : [];
+        if (normalizedExistingTags.length > 0) {
+          const fromProps = availableTags.filter((tag) => normalizedExistingTags.includes(tag.id));
+          setSessionTags(fromProps);
+          setLoading(false);
+          setIsReady(true);
+          return;
+        }
+
+        const sessionKey = `${widgetId}:${sessionId}`;
+        if (deniedSessionTagsRef.current.has(sessionKey)) {
+          setSessionTags([]);
+          setLoading(false);
+          setIsReady(true);
+          return;
+        }
+
         const rtdb = getDatabase();
         const sessionTagsRef = ref(rtdb, `widget_sessions/${widgetId}/${sessionId}/tags`);
         const tagsSnapshot = await get(sessionTagsRef);
@@ -106,8 +144,8 @@ export const TagsManager: React.FC<TagsManagerProps> = ({
           const tagsList: string[] = Array.isArray(tagsData) ? tagsData : [];
 
           // Get session tags
-          if (existingTags.length > 0) {
-            const sessionTagsList = availableTags.filter((tag) => existingTags.includes(tag.id));
+          if (normalizedExistingTags.length > 0) {
+            const sessionTagsList = availableTags.filter((tag) => normalizedExistingTags.includes(tag.id));
             setSessionTags(sessionTagsList);
           } else {
             const sessionTagsList = availableTags.filter((tag) => tagsList.includes(tag.id));
@@ -120,7 +158,13 @@ export const TagsManager: React.FC<TagsManagerProps> = ({
       setLoading(false);
       setIsReady(true);
     } catch (error) {
-      console.error('Error loading tags:', error);
+      if (isPermissionDeniedError(error)) {
+        const sessionKey = `${widgetId}:${sessionId}`;
+        deniedSessionTagsRef.current.add(sessionKey);
+        setSessionTags([]);
+      } else {
+        console.error('Error loading tags:', error);
+      }
       setLoading(false);
       setIsReady(true);
     }
@@ -144,7 +188,7 @@ export const TagsManager: React.FC<TagsManagerProps> = ({
       setSessionTags([]);
       setIsReady(true);
     }
-  }, [sessionId, widgetId, availableTags, existingTags, availableTagsLoaded]);
+  }, [sessionId, widgetId, availableTags, availableTagsLoaded, existingTagsKey]);
 
   const handleAddTag = async (tagId: string) => {
     try {

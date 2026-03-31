@@ -36,6 +36,9 @@ export interface AppNotification {
 export interface NotificationSettings {
   pushEnabled: boolean;
   pushSound: boolean;
+  emailTeamUpdates?: boolean;
+  emailBillingUpdates?: boolean;
+  emailLeadAlerts?: boolean;
 }
 
 const settingsDocRef = (userId: string) =>
@@ -49,7 +52,10 @@ export const listenToNotificationSettings = (
     const data = snap.data() as DocumentData | undefined;
     callback({
       pushEnabled: data?.pushEnabled ?? false,
-      pushSound: data?.pushSound ?? false
+      pushSound: data?.pushSound ?? false,
+      emailTeamUpdates: data?.emailTeamUpdates ?? true,
+      emailBillingUpdates: data?.emailBillingUpdates ?? true,
+      emailLeadAlerts: data?.emailLeadAlerts ?? true
     });
   });
 };
@@ -63,6 +69,9 @@ export const saveNotificationSettings = async (
     {
       pushEnabled: settings.pushEnabled,
       pushSound: settings.pushSound,
+      emailTeamUpdates: settings.emailTeamUpdates ?? true,
+      emailBillingUpdates: settings.emailBillingUpdates ?? true,
+      emailLeadAlerts: settings.emailLeadAlerts ?? true,
       updatedAt: serverTimestamp()
     },
     { merge: true }
@@ -136,6 +145,9 @@ export const getNotificationSettings = async (
   const data = snap.data() as DocumentData | undefined;
   return {
     pushEnabled: data?.pushEnabled ?? false,
-    pushSound: data?.pushSound ?? false
+    pushSound: data?.pushSound ?? false,
+    emailTeamUpdates: data?.emailTeamUpdates ?? true,
+    emailBillingUpdates: data?.emailBillingUpdates ?? true,
+    emailLeadAlerts: data?.emailLeadAlerts ?? true
   };
 };

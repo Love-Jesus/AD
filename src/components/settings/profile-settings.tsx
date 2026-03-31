@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Camera, User, Check, Key, Loader2 } from "lucide-react";
+import { Camera, User, Check, Key, Loader2, Mail, Shield } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
 import { getUserProfile, updateUserProfile } from "@/services/users";
@@ -30,27 +30,49 @@ export function ProfileSettings() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState("");
+  const hasLoadedProfileRef = useRef(false);
+  const lastSavedSnapshotRef = useRef({
+    displayName: "",
+    bio: "",
+    photoURL: "",
+    department: "",
+  });
 
   useEffect(() => {
     const loadUserProfile = async () => {
       const user = auth.currentUser;
       if (user) {
-        setDisplayName(user.displayName || "");
-        setEmail(user.email || "");
-        setPhotoURL(user.photoURL || "");
+        const nextDisplayName = user.displayName || "";
+        const nextEmail = user.email || "";
+        const nextPhotoURL = user.photoURL || "";
+        let nextBio = "";
+        let nextDepartment = "";
 
         // Load bio from Firestore
         try {
           const userProfile = await getUserProfile(user.uid);
           if (userProfile?.bio) {
-            setBio(userProfile.bio);
+            nextBio = userProfile.bio;
           }
           if (userProfile?.department) {
-            setDepartment(userProfile.department);
+            nextDepartment = userProfile.department;
           }
         } catch (error) {
           console.error("Error loading user profile:", error);
         }
+
+        setDisplayName(nextDisplayName);
+        setEmail(nextEmail);
+        setPhotoURL(nextPhotoURL);
+        setBio(nextBio);
+        setDepartment(nextDepartment);
+        lastSavedSnapshotRef.current = {
+          displayName: nextDisplayName,
+          bio: nextBio,
+          photoURL: nextPhotoURL,
+          department: nextDepartment,
+        };
+        hasLoadedProfileRef.current = true;
       }
     };
 
@@ -76,6 +98,12 @@ export function ProfileSettings() {
         department: departmentValue
       });
 
+      lastSavedSnapshotRef.current = {
+        displayName: name,
+        bio: bioText,
+        photoURL: photo,
+        department: departmentValue,
+      };
       setLastSaved(new Date());
     } catch (error) {
       console.error("Error updating profile:", error);
@@ -86,10 +114,18 @@ export function ProfileSettings() {
 
   // Debounced auto-save effect
   useEffect(() => {
+    if (!hasLoadedProfileRef.current) return;
+
+    const hasChanges =
+      displayName !== lastSavedSnapshotRef.current.displayName ||
+      bio !== lastSavedSnapshotRef.current.bio ||
+      photoURL !== lastSavedSnapshotRef.current.photoURL ||
+      department !== lastSavedSnapshotRef.current.department;
+
+    if (!hasChanges) return;
+
     const timeoutId = setTimeout(() => {
-      if (displayName || bio || photoURL || department) {
-        autoSave(displayName, bio, photoURL, department);
-      }
+      void autoSave(displayName, bio, photoURL, department);
     }, 1000); // Save after 1 second of inactivity
 
     return () => clearTimeout(timeoutId);
@@ -200,46 +236,41 @@ export function ProfileSettings() {
 
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Your Profile</CardTitle>
-            <CardDescription>
-              Update your personal information and profile picture.
-            </CardDescription>
-          </div>
+      <Card className="overflow-hidden border-border/60 bg-card shadow-none">
+        <CardHeader className="pb-2">
+          <div />
           <CardAction>
             {isSaving && (
-              <div className="flex items-center gap-1 text-xs text-slate-400">
+              <div className="flex items-center gap-1 text-xs text-muted-foreground">
                 <div className="animate-spin h-3 w-3 border border-current rounded-full border-t-transparent"></div>
                 Saving...
               </div>
             )}
             {lastSaved && !isSaving && (
-              <div className="flex items-center gap-1 text-xs text-emerald-300">
+              <div className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
                 <Check className="h-3 w-3" />
                 Saved
               </div>
             )}
           </CardAction>
         </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-            <div className="space-y-4">
+        <CardContent className="space-y-6 pt-2">
+          <div className="grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
+            <div className="p-1 xl:border-r xl:border-border/60 xl:pr-6">
               <div className="flex items-center gap-4">
-                <Avatar className="h-16 w-16">
+                <Avatar className="h-20 w-20 border border-border/60">
                   <AvatarImage src={photoURL} alt={displayName} />
-                  <AvatarFallback>
+                  <AvatarFallback className="bg-background text-foreground">
                     <User className="h-6 w-6" />
                   </AvatarFallback>
                 </Avatar>
-                <div>
-                  <p className="text-sm font-semibold text-slate-100">{displayName || "Your name"}</p>
-                  <p className="text-xs text-slate-400">{email || "you@example.com"}</p>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">{displayName || "Your name"}</p>
+                  <p className="truncate text-xs text-muted-foreground">{email || "you@example.com"}</p>
                 </div>
               </div>
 
-              <div>
+              <div className="mt-5 space-y-3">
                 <Button
                   variant="outline"
                   size="sm"
@@ -269,27 +300,37 @@ export function ProfileSettings() {
                 />
                 {isUploadingImage && (
                   <div className="mt-2">
-                    <div className="w-full bg-white/10 rounded-full h-2">
+                    <div className="h-2 w-full rounded-full bg-muted">
                       <div
-                        className="bg-white/70 h-2 rounded-full transition-all duration-300"
+                        className="h-2 rounded-full bg-foreground transition-all duration-300"
                         style={{ width: `${imageUploadProgress}%` }}
                       ></div>
                     </div>
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {imageUploadProgress}% uploaded
                     </p>
                   </div>
                 )}
                 {!isUploadingImage && (
-                  <p className="text-xs text-slate-400 mt-2">
+                  <p className="mt-2 text-xs text-muted-foreground">
                     JPG, PNG, GIF or WebP. Max size 5MB.
                   </p>
                 )}
               </div>
+
+              <div className="mt-5 px-1 py-1">
+                <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  Visibility
+                </p>
+                <p className="mt-2 text-sm text-foreground">
+                  Your name, photo, and department can appear in the widget and inbox experience.
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-5">
-              <div className="grid gap-4 sm:grid-cols-2">
+            <div className="p-1 xl:pl-2">
+              <div className="space-y-6">
+              <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="displayName">Display Name</Label>
                   <Input
@@ -308,28 +349,28 @@ export function ProfileSettings() {
                     onChange={(e) => setDepartment(e.target.value)}
                     placeholder="Support, Sales, etc."
                   />
-                  <p className="text-xs text-slate-400">
+                  <p className="px-0.5 text-xs leading-5 text-muted-foreground">
                     Shows under your name in the widget header.
                   </p>
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2 sm:col-span-2">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <Mail className="h-4 w-4 text-muted-foreground" />
                   <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    value={email}
-                    disabled
-                    className="bg-white/5"
-                  />
-                  <p className="text-xs text-slate-400">
+                </div>
+                <div className="px-1 py-1">
+                  <div className="text-sm leading-6 text-foreground">
+                    {email || "No email connected"}
+                  </div>
+                  <p className="mt-2 px-0.5 text-xs leading-5 text-muted-foreground">
                     Contact support to change your email address.
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <Label htmlFor="bio">Bio</Label>
                 <Textarea
                   id="bio"
@@ -337,27 +378,25 @@ export function ProfileSettings() {
                   onChange={(e) => setBio(e.target.value)}
                   placeholder="Tell us a bit about yourself..."
                   rows={3}
+                  className="bg-[var(--settings-sidebar-bg)]"
                 />
               </div>
+            </div>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Account Security */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Account Security</CardTitle>
-          <CardDescription>
-            Manage your account security settings.
-          </CardDescription>
-        </CardHeader>
+      <Card className="border-border/60 bg-card shadow-none">
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium">Password</h4>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-muted-foreground" />
+                <h4 className="font-medium text-foreground">Password</h4>
+              </div>
               <p className="text-sm text-muted-foreground">
-                Last changed 3 months ago
+                Use a strong password with at least 10 characters.
               </p>
             </div>
             <Dialog open={isPasswordDialogOpen} onOpenChange={setIsPasswordDialogOpen}>
@@ -408,6 +447,9 @@ export function ProfileSettings() {
                   {passwordError && (
                     <p className="text-sm text-red-600">{passwordError}</p>
                   )}
+                  <div className="rounded-xl border border-border/60 bg-card px-3 py-2 text-xs text-muted-foreground">
+                    Use a password that is unique to this account.
+                  </div>
                 </div>
                 <div className="flex justify-end gap-3">
                   <Button

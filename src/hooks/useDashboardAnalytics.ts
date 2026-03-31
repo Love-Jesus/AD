@@ -96,23 +96,23 @@ export const useDashboardAnalytics = (): UseDashboardAnalyticsReturn => {
     }
   }, [currentTeamId, isInitialized, timePeriod]);
 
-  // Set up real-time listeners (only once when we have metrics)
+  // Set up real-time listeners once the team context is ready
   useEffect(() => {
-    if (!currentTeamId || !metrics) return;
+    if (!currentTeamId || !isInitialized) return;
 
     const unsubscribe = dashboardAnalytics.setupRealTimeListeners((updatedMetrics) => {
-      setMetrics(prevMetrics => {
-        if (!prevMetrics) return prevMetrics;
-        
-        return {
-          ...prevMetrics,
-          ...updatedMetrics
-        };
-      });
+      setMetrics(prevMetrics =>
+        prevMetrics
+          ? {
+              ...prevMetrics,
+              ...updatedMetrics
+            }
+          : (updatedMetrics as DashboardMetrics)
+      );
     });
 
     return unsubscribe;
-  }, [currentTeamId]); // Only depend on teamId, not metrics to prevent re-setup
+  }, [currentTeamId, isInitialized]);
 
   // Refresh metrics manually
   const refreshMetrics = useCallback(async () => {

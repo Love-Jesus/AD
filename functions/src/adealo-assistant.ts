@@ -7,9 +7,12 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { getDatabase } from "firebase-admin/database";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import * as crypto from "crypto";
-import { incrementTeamUsage, incrementDailyUsage } from "./services/usage";
+import { incrementDailyUsage } from "./services/usage";
 import { writeOpsEvent } from "./ops-events";
 import { verifyWidgetHttpAppCheck } from "./services/widget/appCheck";
+import { applySessionTransition } from "./lifecycle-transitions";
+import { normalizeCanonicalSessionState } from "./lifecycle-contract";
+import { hasAiIncludedPlan } from "./utils/plan-normalization";
 
 if (!getApps().length) {
   initializeApp();
@@ -359,7 +362,14 @@ interface ProcessMessageRequest {
   agent_id?: string;
   intent?: string;
   action?: string;
+  ui_action?: string;
   optionValue?: string;
+  event_type?: string;
+  selected_lane?: string;
+  selected_subtopic?: string;
+  request_id?: string;
+  for_message_id?: string;
+  phase_at_request?: string;
   user_timezone?: string;
   user_tz_offset_min?: number;
   page_url?: string;
@@ -375,9 +385,44 @@ interface ProcessMessageRequest {
   utm_campaign?: string;
   gclid?: string;
   fbclid?: string;
+  isTriggerMessage?: boolean;
+  triggerType?: string;
 }
 
+const UI_ACTION_VALUES = [
+  "free_text_reply",
+  "offer_choices",
+  "offer_times",
+  "show_articles",
+  "ask_email",
+  "ask_phone",
+  "ask_name",
+  "ask_reason",
+  "collect_description",
+  "collect_order_id",
+  "collect_account_identifier",
+  "show_handoff_form",
+  "confirm_handoff",
+  "handoff_waiting",
+  "confirm_resolution",
+  "resolved_state",
+] as const;
+type UiAction = (typeof UI_ACTION_VALUES)[number];
+
+const UI_ACTION_SET = new Set<string>(UI_ACTION_VALUES);
+const CHOICE_UI_ACTIONS = new Set<UiAction>([
+  "offer_choices",
+  "offer_times",
+  "confirm_resolution",
+]);
+const HANDOFF_UI_ACTIONS = new Set<UiAction>([
+  "show_handoff_form",
+  "confirm_handoff",
+  "handoff_waiting",
+]);
+
 interface AIResponse {
+  text?: string;
   response: string;
   agent_name: string;
   intent_detected: string | null;
@@ -395,6 +440,8 @@ interface AIResponse {
   sources?: Array<{ title: string; url: string; type?: string }>;
   intent?: string;
   action?: string;
+  ui_action?: string;
+  trust_state?: "grounded" | "needs_clarification" | "escalate_required";
   options?: Array<{ label: string; value: string }>;
   showNameInput?: boolean;
   showEmailInput?: boolean;
@@ -435,6 +482,151 @@ function sanitizeSources(
     if (cleaned.length >= 3) break;
   }
   return cleaned;
+}
+
+function sanitizeReplyOptions(
+  options: unknown
+): Array<{ label: string; value: string }> | undefined {
+  if (!Array.isArray(options)) return undefined;
+  const cleaned = options
+    .map((entry) => {
+      if (typeof entry === "string") {
+        const text = entry.trim();
+        return text ? { label: text, value: text } : null;
+      }
+      if (!entry || typeof entry !== "object") return null;
+      const option = entry as Record<string, unknown>;
+      const label = String(option.label ?? option.text ?? option.value ?? "").trim();
+      const value = String(option.value ?? label).trim();
+      if (!label || !value) return null;
+      return { label, value };
+    })
+    .filter((entry): entry is { label: string; value: string } => Boolean(entry))
+    .slice(0, 4);
+  return cleaned.length >= 2 ? cleaned : undefined;
+}
+
+function buildClarifyOptions(intentKey: string): Array<{ label: string; value: string }> {
+  if (intentKey === "sales" || intentKey === "book_demo") {
+    return [
+      { label: "Pricing", value: "sales_pricing" },
+      { label: "Book a demo", value: "book_demo" },
+      { label: "Product fit", value: "sales_product_fit" }
+    ];
+  }
+  return [
+    { label: "Technical issue", value: "support_technical" },
+    { label: "Billing question", value: "support_billing" },
+    { label: "Product setup", value: "support_setup" }
+  ];
+}
+
+function buildTopLevelHelpOptions(): Array<{ label: string; value: string }> {
+  return [
+    { label: "Support", value: "support" },
+    { label: "Sales", value: "sales" },
+    { label: "Billing", value: "billing" },
+    { label: "Other", value: "other" }
+  ];
+}
+
+function inferTopLevelStarterLane(message: MessageData): "support" | "sales" | "billing" | "other" | null {
+  const explicitLane = String(message.selected_lane || "").trim().toLowerCase();
+  if (explicitLane === "support" || explicitLane === "sales" || explicitLane === "billing" || explicitLane === "other") {
+    return explicitLane;
+  }
+
+  const optionValue = String(message.optionValue || "").trim().toLowerCase();
+  if (optionValue === "support" || optionValue === "sales" || optionValue === "billing" || optionValue === "other") {
+    return optionValue;
+  }
+
+  const intent = String(message.intent || "").trim().toLowerCase();
+  if (intent === "support" || intent === "sales" || intent === "billing" || intent === "other") {
+    return intent;
+  }
+
+  return null;
+}
+
+function buildStarterLaneResponse(
+  lane: "support" | "sales" | "billing" | "other"
+): { text: string; ui_action: UiAction; intent: string; options?: Array<{ label: string; value: string }> } {
+  if (lane === "support") {
+    return {
+      text: "Got it - what kind of support do you need?",
+      ui_action: "offer_choices",
+      intent: "support",
+      options: [
+        { label: "Using the product", value: "support_product_usage" },
+        { label: "Billing or invoices", value: "support_billing_invoices" },
+        { label: "Account or access", value: "support_account_access" },
+        { label: "Something else", value: "support_other" }
+      ]
+    };
+  }
+
+  if (lane === "sales") {
+    return {
+      text: "Great - what are you looking for?",
+      ui_action: "offer_choices",
+      intent: "sales",
+      options: [
+        { label: "Book a demo", value: "sales_book_demo" },
+        { label: "Pricing", value: "sales_pricing" },
+        { label: "Features", value: "sales_features" },
+        { label: "Something else", value: "sales_other" }
+      ]
+    };
+  }
+
+  if (lane === "billing") {
+    return {
+      text: "I can help route billing questions. What do you need help with?",
+      ui_action: "offer_choices",
+      intent: "billing",
+      options: [
+        { label: "Invoice", value: "billing_invoice" },
+        { label: "Subscription", value: "billing_subscription" },
+        { label: "Refund", value: "billing_refund" },
+        { label: "Talk to human", value: "talk_to_human" }
+      ]
+    };
+  }
+
+  return {
+    text: "Sure - tell me a bit more about what you need help with.",
+    ui_action: "free_text_reply",
+    intent: "general"
+  };
+}
+
+function textLooksLikeAiReintro(value: unknown): boolean {
+  const normalized = String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!normalized) return false;
+  return (
+    normalized.includes("what do you need help with") ||
+    normalized.includes("i'm ai agent") ||
+    normalized.includes("i am ai agent") ||
+    normalized.includes("i'm an ai assistant") ||
+    normalized.includes("i am an ai assistant") ||
+    normalized.includes("your ai assistant for this chat")
+  );
+}
+
+function optionsLookTopLevel(options: unknown): boolean {
+  if (!Array.isArray(options) || options.length < 2) return false;
+  const top = new Set(["support", "sales", "billing", "other"]);
+  const normalizedValues = options
+    .map((entry) => {
+      if (!entry || typeof entry !== "object") return "";
+      const option = entry as Record<string, unknown>;
+      const value = String(option.value ?? option.label ?? option.text ?? "").trim().toLowerCase();
+      return value;
+    })
+    .filter(Boolean);
+  if (normalizedValues.length < 2) return false;
+  return normalizedValues.every((value) => top.has(value));
 }
 
 interface RealtimeClientSecretResponse {
@@ -514,23 +706,36 @@ async function applyAiBudgetDegrade(
   const sessionRef = getRtdb().ref(`/widget_sessions/${widgetId}/${sessionId}`);
 
   if (action === "handoff") {
-    await sessionRef.update({
-      status: "agent_requested",
-      agentRequestedAt: { ".sv": "timestamp" },
-      escalatedFromAI: true,
-      escalationReason: "AI usage limit reached"
+    await applySessionTransition({
+      widgetId,
+      sessionId,
+      action: "request_human",
+      actorType: "ai",
+      actorId: "adealo-assistant",
+      source: "adealo-assistant.applyAiBudgetDegrade",
+      reason: "ai_budget_limit",
+      idempotencyKey: `ai_budget_handoff:${widgetId}:${sessionId}:${messageId}`
     });
   }
 
-  await sessionRef.child("messages").push({
-    timestamp: { ".sv": "timestamp" },
-    isUser: false,
-    sender: "ai_agent",
-    text:
-      action === "handoff"
-        ? "AI is temporarily unavailable due to usage limits. Connecting you with a human agent now."
-        : "AI is temporarily unavailable due to usage limits. Please try again later."
-  });
+  const ownershipCheck = await canAiWriteReplyForSession({ widgetId, sessionId });
+  if (ownershipCheck.allowed) {
+    await sessionRef.child("messages").push({
+      timestamp: { ".sv": "timestamp" },
+      isUser: false,
+      sender: "ai_agent",
+      text:
+        action === "handoff"
+          ? "AI is temporarily unavailable due to usage limits. Connecting you with a human agent now."
+          : "AI is temporarily unavailable due to usage limits. Please try again later."
+    });
+  } else {
+    logger.info("Skipping budget-degrade AI notice because ownership changed", {
+      widgetId,
+      sessionId,
+      reason: ownershipCheck.reason
+    });
+  }
 
   await getRtdb()
     .ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`)
@@ -559,7 +764,14 @@ interface MessageData {
   processedAt?: any;
   intent?: string;
   action?: string;
+  ui_action?: string;
   optionValue?: string;
+  event_type?: string;
+  selected_lane?: string;
+  selected_subtopic?: string;
+  request_id?: string;
+  for_message_id?: string;
+  phase_at_request?: string;
   user_timezone?: string;
   user_tz_offset_min?: number;
   page_url?: string;
@@ -575,14 +787,420 @@ interface MessageData {
   utm_campaign?: string;
   gclid?: string;
   fbclid?: string;
+  isTriggerMessage?: boolean;
+  triggerType?: string;
 }
 
-async function addMessageToSession(widgetId: string, sessionId: string, messageData: any) {
+function normalizeUiAction(rawAction: unknown, rawIntent: unknown): UiAction {
+  const normalized = String(rawAction || "").trim().toLowerCase();
+  if (UI_ACTION_SET.has(normalized)) return normalized as UiAction;
+
+  if (normalized === "ask_single_choice" || normalized === "ask_clarify") return "offer_choices";
+  if (normalized === "offer_times") return "offer_times";
+  if (normalized === "request_handoff") return "show_handoff_form";
+  if (normalized === "confirm_handoff") return "confirm_handoff";
+  if (normalized === "handoff_waiting") return "handoff_waiting";
+  if (normalized === "ask_email") return "ask_email";
+  if (normalized === "ask_phone") return "ask_phone";
+  if (normalized === "ask_name") return "ask_name";
+  if (normalized === "ask_reason") return "ask_reason";
+  if (normalized === "ask_description") return "collect_description";
+  if (normalized === "show_articles") return "show_articles";
+  if (
+    normalized === "resolve" ||
+    normalized === "resolved" ||
+    normalized === "close" ||
+    normalized === "close_conversation" ||
+    normalized === "end_conversation"
+  ) {
+    return "confirm_resolution";
+  }
+
+  const intent = String(rawIntent || "").trim().toLowerCase();
+  if (intent === "handoff") return "show_handoff_form";
+  return "free_text_reply";
+}
+
+function defaultOptionsForUiAction(
+  uiAction: UiAction,
+  intentKey: string
+): Array<{ label: string; value: string }> | undefined {
+  if (uiAction === "confirm_resolution") {
+    return [
+      { label: "Yes, solved", value: "yes_solved" },
+      { label: "No, still need help", value: "no_need_help" },
+    ];
+  }
+  if (uiAction === "offer_choices") {
+    return buildClarifyOptions(intentKey || "support");
+  }
+  return undefined;
+}
+
+function applyDeterministicUiContract(data: AIResponse): AIResponse {
+  const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
+  const intentKey = String(data.intent || "").trim().toLowerCase();
+  const sanitizedResponse = typeof data.text === "string"
+    ? data.text.trim()
+    : typeof data.response === "string"
+      ? data.response.trim()
+      : "";
+  const safeResponse =
+    sanitizedResponse ||
+    "I want to make sure I’m accurate. Can you share a bit more detail about your question?";
+
+  const normalizedOptions = sanitizeReplyOptions(data.options);
+  const options = CHOICE_UI_ACTIONS.has(uiAction)
+    ? normalizedOptions || defaultOptionsForUiAction(uiAction, intentKey)
+    : undefined;
+
+  if (uiAction === "ask_email") {
+    data.showEmailInput = true;
+  } else if (uiAction === "ask_phone") {
+    data.showPhoneInput = true;
+  } else if (uiAction === "ask_name") {
+    data.showNameInput = true;
+  } else if (uiAction === "ask_reason") {
+    data.showReasonInput = true;
+  } else if (uiAction === "collect_description") {
+    data.showDescriptionInput = true;
+  } else if (uiAction === "show_handoff_form") {
+    data.showEmailInput = data.showEmailInput !== false;
+    data.showReasonInput = data.showReasonInput !== false;
+    data.showDescriptionInput = data.showDescriptionInput !== false;
+    data.emailRequired = data.emailRequired !== false;
+    data.reasonRequired = data.reasonRequired !== false;
+    data.descriptionRequired = data.descriptionRequired === true;
+    if (!Array.isArray(data.reasonOptions) || data.reasonOptions.length === 0) {
+      data.reasonOptions = ["Sales", "Support", "Billing", "Other"];
+    }
+    if (!data.privacyNote) {
+      data.privacyNote = "We'll use this to follow up about your request.";
+    }
+  }
+
+  if (Array.isArray(options)) {
+    data.options = options.map((option) => ({
+      label: String(option.label || "").trim(),
+      value: String(option.value || "").trim(),
+    })).filter((option) => option.label && option.value).slice(0, 4);
+  } else {
+    data.options = undefined;
+  }
+
+  data.ui_action = uiAction;
+  // Keep action for backward compatibility with existing widget/platform readers.
+  data.action = uiAction;
+  data.text = safeResponse;
+  data.response = safeResponse;
+
+  return data;
+}
+
+function isStarterSelectionMessage(message: MessageData): boolean {
+  const eventType = String(message.event_type || "").trim().toLowerCase();
+  if (eventType === "starter_topic_selected") {
+    return true;
+  }
+
+  const action = String(message.ui_action || message.action || "").trim().toLowerCase();
+  if (action !== "offer_choices") return false;
+
+  const optionValue = String(message.optionValue || "").trim().toLowerCase();
+  if (!optionValue) return false;
+
+  return (
+    optionValue === "support" ||
+    optionValue === "sales" ||
+    optionValue === "billing" ||
+    optionValue === "other" ||
+    optionValue.startsWith("support_") ||
+    optionValue.startsWith("sales_") ||
+    optionValue.startsWith("billing_") ||
+    optionValue === "general_question" ||
+    optionValue === "leave_message"
+  );
+}
+
+function isExplicitHandoffRequest(message: MessageData): boolean {
+  const eventType = String(message.event_type || "").trim().toLowerCase();
+  if (eventType === "handoff_requested") return true;
+
+  const uiAction = normalizeUiAction(message.ui_action || message.action, message.intent);
+  if (uiAction === "show_handoff_form") return true;
+
+  const optionToken = String(message.optionValue || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return (
+    optionToken === "talk_to_human" ||
+    optionToken === "talk_with_human" ||
+    optionToken === "connect_to_human" ||
+    optionToken === "request_human" ||
+    optionToken === "human_handoff" ||
+    optionToken === "handoff" ||
+    optionToken === "handover"
+  );
+}
+
+function enforceStarterSelectionUiPolicy(message: MessageData, data: AIResponse): void {
+  if (!isStarterSelectionMessage(message)) return;
+
+  const eventType = String(message.event_type || "").trim().toLowerCase();
+  if (eventType === "starter_topic_selected") {
+    const lane = inferTopLevelStarterLane(message) || "support";
+    const forced = buildStarterLaneResponse(lane);
+    const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
+    const normalizedOptions = sanitizeReplyOptions(data.options);
+    const responseText = String(data.text || data.response || "");
+    const shouldForceLaneFallback =
+      uiAction === "show_handoff_form" ||
+      uiAction === "confirm_handoff" ||
+      uiAction === "handoff_waiting" ||
+      uiAction === "ask_reason" ||
+      uiAction === "collect_description" ||
+      textLooksLikeAiReintro(responseText) ||
+      optionsLookTopLevel(normalizedOptions) ||
+      (uiAction === "offer_choices" && (!normalizedOptions || normalizedOptions.length < 2));
+
+    if (shouldForceLaneFallback) {
+      data.text = forced.text;
+      data.response = forced.text;
+      data.intent = forced.intent;
+      data.ui_action = forced.ui_action;
+      data.action = forced.ui_action;
+      data.options = forced.options;
+      data.showNameInput = undefined;
+      data.showEmailInput = undefined;
+      data.showPhoneInput = undefined;
+      data.showReasonInput = undefined;
+      data.showDescriptionInput = undefined;
+      return;
+    }
+
+    // Keep runtime AI second turn when valid, but make sure lane context remains stable.
+    data.intent = String(data.intent || forced.intent || "").toLowerCase() || forced.intent;
+    data.ui_action = uiAction;
+    data.action = uiAction;
+    if (uiAction === "offer_choices") {
+      data.options = normalizedOptions || forced.options;
+    }
+    return;
+  }
+
+  const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
+  if (
+    uiAction !== "show_handoff_form" &&
+    uiAction !== "ask_reason" &&
+    uiAction !== "collect_description"
+  ) {
+    return;
+  }
+
+  const intentKey = String(message.intent || data.intent || "support").trim().toLowerCase();
+  const safeIntent =
+    intentKey === "sales" || intentKey === "billing" || intentKey === "support"
+      ? intentKey
+      : "support";
+
+  data.text =
+    "Got it. I can help with that. What would you like to do next?";
+  data.response = data.text;
+  data.intent = safeIntent;
+  data.ui_action = "offer_choices";
+  data.action = "offer_choices";
+  data.options = buildClarifyOptions(safeIntent);
+  data.showNameInput = undefined;
+  data.showEmailInput = undefined;
+  data.showPhoneInput = undefined;
+  data.showReasonInput = undefined;
+  data.showDescriptionInput = undefined;
+}
+
+function enforceLaneContinuationUiPolicy(message: MessageData, data: AIResponse): void {
+  const eventType = String(message.event_type || "").trim().toLowerCase();
+  if (eventType !== "starter_topic_selected" && eventType !== "triage_option_selected") return;
+
+  const selectedLane = inferTopLevelStarterLane(message);
+  if (!selectedLane) return;
+
+  const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
+  const normalizedOptions = sanitizeReplyOptions(data.options);
+  const responseText = String(data.text || data.response || "");
+  const hasRestarted =
+    textLooksLikeAiReintro(responseText) ||
+    optionsLookTopLevel(normalizedOptions);
+
+  if (!hasRestarted) return;
+
+  const forced = buildStarterLaneResponse(selectedLane);
+  data.intent = forced.intent;
+  data.ui_action = forced.ui_action;
+  data.action = forced.ui_action;
+  data.text = forced.text;
+  data.response = forced.text;
+  data.options = forced.options;
+  data.handoff_started = false;
+  data.handoff_id = undefined;
+  data.showNameInput = undefined;
+  data.showEmailInput = undefined;
+  data.showPhoneInput = undefined;
+  data.showReasonInput = undefined;
+  data.showDescriptionInput = undefined;
+}
+
+function enforcePostGreetingUiPolicy(message: MessageData, data: AIResponse): void {
+  const eventType = String(message.event_type || "").trim().toLowerCase();
+  if (eventType !== "post_greeting_user_message") return;
+
+  const selectedLane = String(message.selected_lane || "").trim().toLowerCase();
+  if (selectedLane) return;
+
+  const text = String(message.text || "").trim().toLowerCase();
+  const compact = text.replace(/[!?.]/g, "").trim();
+  const greetingLike =
+    compact.length <= 24 &&
+    /^(hi|hello|hey|yo|ola|olá|bom dia|boa tarde|boa noite|good morning|good afternoon|good evening|test|help)$/.test(compact);
+
+  if (!greetingLike) {
+    return;
+  }
+
+  data.text = "Hi - happy to help. Tell me what you need help with, and I will guide you.";
+  data.response = data.text;
+  data.intent = "support";
+  data.ui_action = "free_text_reply";
+  data.action = "free_text_reply";
+  data.options = undefined;
+  data.showNameInput = undefined;
+  data.showEmailInput = undefined;
+  data.showPhoneInput = undefined;
+  data.showReasonInput = undefined;
+  data.showDescriptionInput = undefined;
+}
+
+function enforceExplicitHandoffGuard(message: MessageData, data: AIResponse): void {
+  if (isExplicitHandoffRequest(message)) return;
+
+  const eventType = String(message.event_type || "").trim().toLowerCase();
+  const isStructuredSelection =
+    eventType === "starter_topic_selected" ||
+    eventType === "triage_option_selected" ||
+    isStarterSelectionMessage(message);
+  if (!isStructuredSelection) return;
+
+  const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
+  const looksLikeHandoff = Boolean(data.handoff_started) || HANDOFF_UI_ACTIONS.has(uiAction);
+  if (!looksLikeHandoff) return;
+
+  const laneHint = String(message.selected_lane || message.intent || "support").trim().toLowerCase();
+  const safeIntent = laneHint === "sales" ? "sales" : "support";
+  data.handoff_started = false;
+  data.handoff_id = undefined;
+  data.intent = safeIntent;
+  data.ui_action = "offer_choices";
+  data.action = "offer_choices";
+  data.text = "Got it - I can help with that. What would you like to do next?";
+  data.response = data.text;
+  data.options = buildClarifyOptions(safeIntent);
+  data.showNameInput = undefined;
+  data.showEmailInput = undefined;
+  data.showPhoneInput = undefined;
+  data.showReasonInput = undefined;
+  data.showDescriptionInput = undefined;
+}
+
+async function addMessageToSession(
+  widgetId: string,
+  sessionId: string,
+  messageData: any
+): Promise<{ skipped: boolean; reason?: string }> {
+  const stripUndefinedDeep = (value: any): any => {
+    if (Array.isArray(value)) {
+      return value.map((entry) => stripUndefinedDeep(entry)).filter((entry) => entry !== undefined);
+    }
+    if (value && typeof value === "object") {
+      const cleaned: Record<string, unknown> = {};
+      for (const [key, entry] of Object.entries(value)) {
+        const normalized = stripUndefinedDeep(entry);
+        if (normalized !== undefined) {
+          cleaned[key] = normalized;
+        }
+      }
+      return cleaned;
+    }
+    return value === undefined ? undefined : value;
+  };
+
+  if (messageData?.sender === "ai_agent") {
+    if (!messageData.ui_action) {
+      messageData.ui_action = normalizeUiAction(messageData.action, messageData.intent);
+    }
+    if (!messageData.action) {
+      messageData.action = messageData.ui_action;
+    }
+    const normalizedOptions = sanitizeReplyOptions(messageData.options);
+    if (CHOICE_UI_ACTIONS.has(messageData.ui_action as UiAction)) {
+      messageData.options = normalizedOptions || defaultOptionsForUiAction(messageData.ui_action, String(messageData.intent || "").toLowerCase());
+    } else {
+      delete messageData.options;
+    }
+
+    const ownershipCheck = await canAiWriteReplyForSession({ widgetId, sessionId });
+    if (!ownershipCheck.allowed) {
+      logger.info("Skipping AI message write because ownership changed", {
+        widgetId,
+        sessionId,
+        reason: ownershipCheck.reason
+      });
+      return { skipped: true, reason: ownershipCheck.reason };
+    }
+  }
+
   const sessionRef = getRtdb().ref(`/widget_sessions/${widgetId}/${sessionId}`);
+  const sanitizedMessageData = stripUndefinedDeep(messageData);
   await sessionRef.child("messages").push({
     timestamp: { ".sv": "timestamp" },
-    ...messageData,
+    ...sanitizedMessageData,
   });
+  return { skipped: false };
+}
+
+export async function canAiWriteReplyForSession(params: {
+  widgetId: string;
+  sessionId: string;
+}): Promise<{ allowed: boolean; reason: string }> {
+  const { widgetId, sessionId } = params;
+  const sessionSnapshot = await getRtdb().ref(`/widget_sessions/${widgetId}/${sessionId}`).once("value");
+  if (!sessionSnapshot.exists()) {
+    return { allowed: false, reason: "session_not_found" };
+  }
+
+  const sessionData = sessionSnapshot.val() || {};
+  const canonical = normalizeCanonicalSessionState(sessionData);
+
+  if (canonical.status === "resolved") {
+    return { allowed: false, reason: "resolved" };
+  }
+
+  if (canonical.ownerType !== "ai") {
+    return { allowed: false, reason: `owner_${canonical.ownerType}` };
+  }
+
+  if (canonical.aiPaused === true || sessionData?.aiDisabled === true) {
+    return { allowed: false, reason: "ai_paused" };
+  }
+
+  const handoffPending =
+    canonical.status === "waiting_on_team" ||
+    canonical.handoverState === "queued_for_human";
+  if (handoffPending) {
+    return { allowed: false, reason: "handoff_pending" };
+  }
+
+  return { allowed: true, reason: "ok" };
 }
 
 async function getWidgetContext(widgetId: string): Promise<{
@@ -592,18 +1210,40 @@ async function getWidgetContext(widgetId: string): Promise<{
   routingAllowsAI: boolean;
   agentId: string | null;
 }> {
+  const normalizeFirstResponderMode = (value: unknown): "human" | "hybrid" | "ai_first" => {
+    const normalized = String(value || "").trim().toLowerCase();
+    if (normalized === "ai" || normalized === "ai_first") return "ai_first";
+    if (normalized === "hybrid") return "hybrid";
+    return "human";
+  };
+
+  const deriveTeamIdFromWidgetId = (id: string): string | null => {
+    const prefix = "primary_widget_";
+    if (typeof id !== "string" || !id.startsWith(prefix)) return null;
+    const derived = id.slice(prefix.length).trim();
+    return derived.length > 0 ? derived : null;
+  };
+
   const widgetDoc = await firestore.collection("widgets").doc(widgetId).get();
   if (!widgetDoc.exists) {
-    return { teamId: null, firstResponder: "human", aiState: "off", routingAllowsAI: false, agentId: null };
+    const derivedTeamId = deriveTeamIdFromWidgetId(widgetId);
+    return {
+      teamId: derivedTeamId,
+      firstResponder: "human",
+      aiState: "off",
+      routingAllowsAI: false,
+      agentId: null
+    };
   }
 
   const widgetData = widgetDoc.data() || {};
-  const teamId = widgetData.teamId || widgetData.base?.teamId || null;
+  const teamId = widgetData.teamId || widgetData.base?.teamId || deriveTeamIdFromWidgetId(widgetId);
   const routing = widgetData?.routing || {};
-  const firstResponder = routing.firstResponder || "human";
-  const aiState = routing.aiState || "off";
+  const firstResponder = normalizeFirstResponderMode(routing.firstResponder || "human");
+  const aiState = String(routing.aiState || "off").toLowerCase();
   const routingAllowsAI =
-    (firstResponder === "ai" || firstResponder === "hybrid") && aiState !== "off";
+    (firstResponder === "ai_first" || firstResponder === "hybrid") &&
+    aiState !== "off";
   const agentId = routing.agentId || widgetData.agentId || widgetData.base?.agentId || null;
 
   return { teamId, firstResponder, aiState, routingAllowsAI, agentId };
@@ -970,13 +1610,29 @@ export const onWidgetSessionCreated = onValueCreated(
         updates.sessionTokenIssuedAt = Date.now();
         updates.sessionTokenExpiresAt = expiresAt;
       }
+
+      if (!sessionData.teamId) {
+        const widgetContext = await getWidgetContext(widgetId);
+        if (widgetContext.teamId) {
+          updates.teamId = widgetContext.teamId;
+        } else {
+          logger.warn("Widget session created without teamId and widget has no teamId", {
+            widgetId,
+            sessionId
+          });
+        }
+      }
     } catch (error: any) {
-      logger.error("Failed to build widget session token", { widgetId, sessionId, error: error?.message || error });
+      logger.error("Failed to initialize widget session metadata", {
+        widgetId,
+        sessionId,
+        error: error?.message || error
+      });
     }
 
     if (Object.keys(updates).length) {
       await getRtdb().ref(`/widget_sessions/${widgetId}/${sessionId}`).update(updates).catch((error) => {
-        logger.warn("Failed to update session token", { widgetId, sessionId, error: error?.message || error });
+        logger.warn("Failed to update session metadata", { widgetId, sessionId, error: error?.message || error });
       });
     }
 
@@ -1009,6 +1665,18 @@ export const onNewMessage = onValueCreated(
       return;
     }
 
+    logger.info("Visitor message metadata", {
+      widgetId,
+      sessionId,
+      messageId,
+      eventType: message.event_type || null,
+      selectedLane: message.selected_lane || null,
+      selectedSubtopic: message.selected_subtopic || null,
+      optionValue: message.optionValue || null,
+      requestId: message.request_id || null,
+      phaseAtRequest: message.phase_at_request || null
+    });
+
     const sessionSnapshot = await getRtdb().ref(`/widget_sessions/${widgetId}/${sessionId}`).once("value");
     const sessionData = sessionSnapshot.val() as any;
     await ensureSessionOwnershipRecord(widgetId, sessionId, sessionData);
@@ -1028,7 +1696,9 @@ export const onNewMessage = onValueCreated(
         logger.warn("Failed to backfill session token", { widgetId, sessionId, error: error?.message || error });
       }
     }
-    const sessionStatus = sessionData?.status;
+    const canonicalSession = normalizeCanonicalSessionState(sessionData);
+    const sessionStatus = canonicalSession.status;
+    const sessionOwnerType = canonicalSession.ownerType;
 
     const widgetContext = await getWidgetContext(widgetId);
     const teamId = sessionData?.teamId || widgetContext.teamId || null;
@@ -1052,9 +1722,7 @@ export const onNewMessage = onValueCreated(
     }
 
     const humanConnected =
-      sessionStatus === "agent_connected" ||
-      sessionStatus === "agent_active" ||
-      !!sessionData?.agentConnectedAt;
+      sessionOwnerType === "agent" || !!sessionData?.agentConnectedAt;
 
     if (humanConnected) {
       logger.info("Skipping AI response because a human agent is connected", {
@@ -1065,12 +1733,60 @@ export const onNewMessage = onValueCreated(
       return;
     }
 
-    if (sessionData?.aiDisabled === true || sessionData?.handoffRequestedAt) {
+    const pendingHumanHandoff =
+      sessionOwnerType === "queue" ||
+      sessionStatus === "waiting_on_team" ||
+      canonicalSession.handoverState === "queued_for_human" ||
+      (canonicalSession.handoverState === "requested" && sessionOwnerType !== "ai");
+
+    if (sessionData?.aiDisabled === true || pendingHumanHandoff) {
       logger.info("Skipping AI response because AI is disabled after handoff", {
         widgetId,
         sessionId,
         status: sessionStatus
       });
+      return;
+    }
+
+    const opsAiMode = String(teamData?.opsControls?.aiMode || "normal").toLowerCase();
+    if (opsAiMode === "disabled" || opsAiMode === "degraded" || opsAiMode === "handoff_only") {
+      const sessionRef = getRtdb().ref(`/widget_sessions/${widgetId}/${sessionId}`);
+
+      if (opsAiMode === "handoff_only") {
+        await applyAiBudgetDegrade(widgetId, sessionId, messageId, "handoff");
+        return;
+      }
+
+      const noticeFlag =
+        opsAiMode === "disabled" ? "opsDisabledNoticeAt" : "opsDegradedNoticeAt";
+      if (!sessionData?.[noticeFlag]) {
+        await sessionRef.update({
+          [noticeFlag]: { ".sv": "timestamp" }
+        });
+        const noticeWrite = await addMessageToSession(widgetId, sessionId, {
+          isUser: false,
+          sender: "ai_agent",
+          text:
+            opsAiMode === "disabled"
+              ? "AI is temporarily disabled for this workspace. A human agent will respond as soon as possible."
+              : "AI is currently in degraded mode. Please try again shortly, or request a human agent."
+        });
+        if (noticeWrite.skipped) {
+          logger.info("Skipped ops-mode AI notice due to ownership recheck", {
+            widgetId,
+            sessionId,
+            reason: noticeWrite.reason
+          });
+        }
+      }
+
+      await getRtdb()
+        .ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`)
+        .update({
+          aiProcessed: true,
+          processedBy: "ai",
+          processedAt: { ".sv": "timestamp" }
+        });
       return;
     }
 
@@ -1080,7 +1796,7 @@ export const onNewMessage = onValueCreated(
     const isTrialing = billingStatus === "trialing";
     const isActive = billingStatus === "active";
     // planType is intended paid plan, not entitlement source of truth
-    const hasPaidAIPlan = planType === "assist_automate" || planType === "ai_manual";
+    const hasPaidAIPlan = hasAiIncludedPlan(planType);
     const aiEntitled = (isTrialing || (hasPaidAIPlan && isActive)) && !billingBlocked;
 
     const isTestState = widgetContext.aiState === "test";
@@ -1090,7 +1806,8 @@ export const onNewMessage = onValueCreated(
       sessionData?.testMode === true;
     const testAllowed = !isTestState || sessionAllowsTest;
     const hybridAllows =
-      widgetContext.firstResponder !== "hybrid" || sessionData?.allowAI === true;
+      widgetContext.firstResponder !== "hybrid" ||
+      sessionData?.allowAIAtCreation === true;
 
     if (!widgetContext.routingAllowsAI || !aiEntitled || !testAllowed || !hybridAllows) {
       logger.info("Skipping AI response because AI is disabled", {
@@ -1129,7 +1846,14 @@ export const onNewMessage = onValueCreated(
       agent_id: agentId || undefined,
       intent: message.intent,
       action: message.action,
+      ui_action: message.ui_action,
       optionValue: message.optionValue,
+      event_type: message.event_type,
+      selected_lane: message.selected_lane,
+      selected_subtopic: message.selected_subtopic,
+      request_id: message.request_id,
+      for_message_id: message.for_message_id,
+      phase_at_request: message.phase_at_request,
 
       user_timezone: message.user_timezone,
       user_tz_offset_min: message.user_tz_offset_min,
@@ -1146,6 +1870,8 @@ export const onNewMessage = onValueCreated(
       utm_campaign: message.utm_campaign,
       gclid: message.gclid,
       fbclid: message.fbclid,
+      isTriggerMessage: message.isTriggerMessage === true,
+      triggerType: message.triggerType,
     };
 
     let data: AIResponse;
@@ -1166,18 +1892,26 @@ export const onNewMessage = onValueCreated(
       throw err;
     }
     const sanitizedSources = sanitizeSources(data.sources);
-    const actionKey = (data.action || "").toLowerCase();
+    applyDeterministicUiContract(data);
+    enforceStarterSelectionUiPolicy(message, data);
+    enforcePostGreetingUiPolicy(message, data);
+    enforceExplicitHandoffGuard(message, data);
+    enforceLaneContinuationUiPolicy(message, data);
+    const actionKey = (data.ui_action || data.action || "").toLowerCase();
     const intentKey = (data.intent || "").toLowerCase();
     const noSourceOkActions = new Set([
-      "request_handoff",
+      "show_handoff_form",
       "confirm_handoff",
+      "handoff_waiting",
       "offer_times",
+      "offer_choices",
       "ask_email",
       "ask_name",
       "ask_phone",
       "ask_reason",
-      "ask_description",
-      "resolve"
+      "collect_description",
+      "confirm_resolution",
+      "resolved_state"
     ]);
     const noSourceOkIntents = new Set(["book_demo", "sales", "handoff"]);
     const allowNoSources =
@@ -1189,17 +1923,62 @@ export const onNewMessage = onValueCreated(
       data.showReasonInput ||
       data.showDescriptionInput;
 
-    if (!data.handoff_started && sanitizedSources.length === 0 && !allowNoSources) {
+    if (actionKey === "offer_choices" && (!data.options || data.options.length === 0)) {
+      data.options = buildClarifyOptions(intentKey);
+    }
+
+    logger.info("AI response received from Cloud Run", {
+      widgetId,
+      sessionId,
+      messageId,
+      handoffStarted: Boolean(data.handoff_started),
+      intent: data.intent || null,
+      action: data.action || null,
+      uiAction: data.ui_action || null,
+      responseLength: typeof data.response === "string" ? data.response.length : 0,
+      sourceCount: sanitizedSources.length
+    });
+
+    const inboundIntentKey = String(message.intent || "").toLowerCase();
+    const supportNoSourceFallback =
+      !data.handoff_started &&
+      sanitizedSources.length === 0 &&
+      !allowNoSources &&
+      (intentKey === "support" || inboundIntentKey === "support");
+
+    if (supportNoSourceFallback) {
       data.response =
         "I want to make sure I’m accurate. Can you share a bit more detail about your question?";
-      data.intent = data.intent || "support";
-      data.action = "ask_clarify";
-      data.options = undefined;
+      data.text = data.response;
+      data.intent = "support";
+      data.ui_action = "offer_choices";
+      data.action = "offer_choices";
+      data.options = buildClarifyOptions("support");
       data.showNameInput = undefined;
       data.showEmailInput = undefined;
       data.showPhoneInput = undefined;
       data.showReasonInput = undefined;
       data.showDescriptionInput = undefined;
+    }
+
+    const postLlmOwnership = await canAiWriteReplyForSession({ widgetId, sessionId });
+    if (!postLlmOwnership.allowed) {
+      logger.info("Skipping AI write after post-LLM ownership recheck", {
+        widgetId,
+        sessionId,
+        messageId,
+        reason: postLlmOwnership.reason
+      });
+
+      await getRtdb()
+        .ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`)
+        .update({
+          aiProcessed: true,
+          processedBy: "ai_skipped_owner_recheck",
+          aiSkipReason: postLlmOwnership.reason,
+          processedAt: { ".sv": "timestamp" }
+        });
+      return;
     }
 
     // Mark the user message as processed to make this trigger idempotent
@@ -1211,10 +1990,10 @@ export const onNewMessage = onValueCreated(
         processedAt: { ".sv": "timestamp" }
       });
 
-    await addMessageToSession(widgetId, sessionId, {
+    const finalWrite = await addMessageToSession(widgetId, sessionId, {
       isUser: false,
       sender: "ai_agent",
-      text: data.response,
+      text: data.text || data.response,
       agent_name: data.agent_name || "Assistant",
       intent_detected: data.intent_detected,
       response_time_ms: data.response_time_ms,
@@ -1222,8 +2001,10 @@ export const onNewMessage = onValueCreated(
       search_strategy: data.search_strategy,
       handoff_started: data.handoff_started || false,
       handoff_id: data.handoff_id,
+      trust_state: data.trust_state,
       sources: sanitizedSources,
       intent: data.intent,
+      ui_action: data.ui_action,
       action: data.action,
       options: data.options,
       showNameInput: data.showNameInput,
@@ -1237,12 +2018,34 @@ export const onNewMessage = onValueCreated(
       descriptionRequired: data.descriptionRequired,
       reasonOptions: data.reasonOptions,
       privacyNote: data.privacyNote,
+      event_type: "ai_response",
+      selected_lane: message.selected_lane,
+      selected_subtopic: message.selected_subtopic,
+      request_id: message.request_id,
+      for_message_id: messageId,
+      phase_at_request: message.phase_at_request,
     });
+    if (finalWrite.skipped) {
+      logger.info("Skipping final AI message write after pre-write ownership recheck", {
+        widgetId,
+        sessionId,
+        messageId,
+        reason: finalWrite.reason || "owner_changed_before_write"
+      });
+      await getRtdb()
+        .ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`)
+        .update({
+          processedBy: "ai_skipped_owner_recheck",
+          aiSkipReason: finalWrite.reason || "owner_changed_before_write",
+          processedAt: { ".sv": "timestamp" }
+        });
+      return;
+    }
 
     if (teamId) {
       try {
-        await incrementTeamUsage(teamId, { aiResolutions: 1 });
-        await incrementDailyUsage(teamId, { aiRequests: 1, aiResolutions: 1 });
+        // Resolution billing is tracked separately from message generation.
+        await incrementDailyUsage(teamId, { aiRequests: 1 });
       } catch (usageError: any) {
         logger.warn("Failed to increment AI usage", {
           teamId,

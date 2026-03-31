@@ -33,15 +33,17 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.cleanupRetentionData = exports.deleteUserData = exports.exportConversation = exports.updatePrivacySettings = void 0;
+exports.cleanupRetentionData = exports.deleteOwnAccount = exports.deleteUserData = exports.exportConversation = exports.updatePrivacySettings = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const https_2 = require("firebase-functions/v2/https");
 const app_1 = require("firebase-admin/app");
+const auth_1 = require("firebase-admin/auth");
 const database_1 = require("firebase-admin/database");
 const firestore_1 = require("firebase-admin/firestore");
 const crypto = __importStar(require("crypto"));
 const audit_1 = require("./audit");
+const emails_1 = require("./emails");
 const logger_1 = require("./utils/logger");
 try {
     (0, app_1.initializeApp)();
@@ -125,6 +127,19 @@ const deleteCollectionOlderThan = async (collection, field, cutoff) => {
         total += deleted;
         if (deleted === 0)
             break;
+    }
+    return total;
+};
+const deleteCollection = async (collection, limitCount = 250) => {
+    let total = 0;
+    while (true) {
+        const snapshot = await collection.limit(limitCount).get();
+        if (snapshot.empty)
+            break;
+        const batch = db.batch();
+        snapshot.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+        await batch.commit();
+        total += snapshot.size;
     }
     return total;
 };
@@ -212,7 +227,7 @@ exports.exportConversation = (0, https_1.onCall)({ enforceAppCheck: true }, asyn
     const filename = `conversation-${conversationId}-${Date.now()}.json`;
     return { filename, content: JSON.stringify(payload, null, 2) };
 });
-exports.deleteUserData = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.deleteUserData = (0, https_1.onCall)({ enforceAppCheck: true, secrets: [emails_1.resendApiKey] }, async (request) => {
     if (!request.auth) {
         throw new https_2.HttpsError('unauthenticated', 'Authentication required');
     }
@@ -308,11 +323,97 @@ exports.deleteUserData = (0, https_1.onCall)({ enforceAppCheck: true }, async (r
         actorUserId: request.auth.uid,
         diffSummary: `Deleted user data for ${emailNorm}`
     });
+    // Best effort confirmation email to deleted user email.
+    const apiKey = emails_1.resendApiKey.value();
+    const emailContext = (0, emails_1.getEmailContext)();
+    if (apiKey && emailNorm.includes('@')) {
+        await (0, emails_1.sendTransactionalEmail)({
+            apiKey,
+            to: emailNorm,
+            template: 'privacy-data-deleted',
+            tags: [
+                { name: 'team_id', value: teamId },
+                { name: 'user_id', value: request.auth.uid }
+            ],
+            payload: {
+                userName: emailNorm,
+                privacyUrl: emailContext.privacyUrl
+            }
+        }).catch((error) => {
+            logger.warn('Failed to send privacy-data-deleted email', { teamId, email: emailNorm, error });
+        });
+    }
     return {
         success: true,
         deletedConversations: conversationIds.size,
         deletedSessions
     };
+});
+exports.deleteOwnAccount = (0, https_1.onCall)({ enforceAppCheck: true, secrets: [emails_1.resendApiKey] }, async (request) => {
+    if (!request.auth) {
+        throw new https_2.HttpsError('unauthenticated', 'Authentication required');
+    }
+    const uid = request.auth.uid;
+    const ownedTeamsSnap = await db.collection('teams').where('ownerId', '==', uid).limit(1).get();
+    if (!ownedTeamsSnap.empty) {
+        throw new https_2.HttpsError('failed-precondition', 'Transfer ownership or delete your workspace before deleting your account.');
+    }
+    const [memberSnap, userSnap] = await Promise.all([
+        db.collection('teamMembers').doc(uid).get(),
+        db.collection('users').doc(uid).get()
+    ]);
+    const memberData = memberSnap.data() || {};
+    const teamId = typeof memberData.teamId === 'string' ? memberData.teamId : null;
+    const userData = userSnap.data() || {};
+    const accountEmail = normalizeEmail(String(userData.email || '')) ||
+        normalizeEmail(String(request.auth.token?.email || ''));
+    const userRef = userSnap.ref;
+    await Promise.all([
+        deleteCollection(userRef.collection('notifications')).catch(() => 0),
+        deleteCollection(userRef.collection('notificationSettings')).catch(() => 0)
+    ]);
+    if (userSnap.exists) {
+        await userRef.delete().catch(() => null);
+    }
+    if (memberSnap.exists) {
+        await memberSnap.ref.delete().catch(() => null);
+    }
+    if (teamId) {
+        await (0, audit_1.writeAuditEvent)({
+            teamId,
+            type: 'privacy.account_deleted',
+            actorUserId: uid,
+            diffSummary: `User ${uid} deleted own account`
+        });
+    }
+    const apiKey = emails_1.resendApiKey.value();
+    const emailContext = (0, emails_1.getEmailContext)();
+    if (apiKey && accountEmail.includes('@')) {
+        await (0, emails_1.sendTransactionalEmail)({
+            apiKey,
+            to: accountEmail,
+            template: 'account-deleted',
+            tags: [
+                { name: 'team_id', value: teamId || '' },
+                { name: 'user_id', value: uid }
+            ].filter((tag) => Boolean(tag.value)),
+            payload: {
+                userName: userData.displayName || accountEmail,
+                supportEmail: emailContext.supportEmail
+            }
+        }).catch((error) => {
+            logger.warn('Failed to send account-deleted email', { uid, accountEmail, error });
+        });
+    }
+    try {
+        await (0, auth_1.getAuth)().deleteUser(uid);
+    }
+    catch (error) {
+        if (error?.code !== 'auth/user-not-found') {
+            throw new https_2.HttpsError('internal', 'Failed to delete authentication account');
+        }
+    }
+    return { success: true };
 });
 exports.cleanupRetentionData = (0, scheduler_1.onSchedule)({ schedule: 'every 24 hours', region: 'us-central1', timeoutSeconds: 540 }, async () => {
     const teamsSnap = await db.collection('teams').get();

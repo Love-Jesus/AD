@@ -1,23 +1,56 @@
-import React, { useState, useRef } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { LucideIcon, User, Mail, Store, UserCheck, Clock, Calendar, Hash, Edit3, Check, X, Phone, ChevronDown, ChevronUp } from 'lucide-react';
 import { AgentSession, updateAgentSession } from '@/services/agentHandover';
 import { format } from 'date-fns';
+import { getDatabase, ref, get } from 'firebase/database';
 
 interface ProfileSectionProps {
   session: AgentSession;
 }
 
+const isPermissionDeniedError = (error: unknown): boolean => {
+  const asAny = error as { code?: string; message?: string };
+  if (
+    typeof asAny?.code === 'string' &&
+    (asAny.code.includes('permission-denied') || asAny.code.includes('permission_denied'))
+  ) {
+    return true;
+  }
+  const message = typeof asAny?.message === 'string' ? asAny.message.toLowerCase() : '';
+  return (
+    message.includes('permission denied') ||
+    message.includes('permission_denied') ||
+    message.includes('insufficient permissions')
+  );
+};
+
 export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
+  const visitor = useMemo(
+    () =>
+      session.visitor || {
+        firstSeen: 0,
+        url: '',
+        referrer: '',
+        userAgent: '',
+        email: '',
+        name: '',
+        phone: '',
+        qualificationAnswers: {}
+      },
+    [session.visitor]
+  );
+  const visitorCompany = (visitor as { company?: string } | null)?.company || '';
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const fetchedSessionKeyRef = useRef<string | null>(null);
   
   // Keep track of the last known good values
   const lastKnownValuesRef = useRef({
-    name: session.visitor.name || '',
-    email: session.visitor.email || '',
-    company: (session.visitor as any).company || '',
-    phone: session.visitor.phone || '',
+    name: visitor.name || '',
+    email: visitor.email || '',
+    company: visitorCompany || '',
+    phone: visitor.phone || '',
   });
 
   // Editing state
@@ -33,10 +66,10 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
 
     // For real-time updates within the same session, preserve existing non-null values
     // but allow new non-null values to override
-    const newName = session.visitor.name ?? lastKnownValuesRef.current.name;
-    const newEmail = session.visitor.email ?? lastKnownValuesRef.current.email;
-    const newCompany = (session.visitor as any).company ?? lastKnownValuesRef.current.company;
-    const newPhone = session.visitor.phone ?? lastKnownValuesRef.current.phone;
+    const newName = visitor?.name ?? lastKnownValuesRef.current.name;
+    const newEmail = visitor?.email ?? lastKnownValuesRef.current.email;
+    const newCompany = visitorCompany ?? lastKnownValuesRef.current.company;
+    const newPhone = visitor?.phone ?? lastKnownValuesRef.current.phone;
 
     // Only update if values actually changed
     if (newName !== lastKnownValuesRef.current.name ||
@@ -56,15 +89,32 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
       setEditedCompany(newCompany);
       setEditedPhone(newPhone);
     }
-  }, [session.visitor.name, session.visitor.email, (session.visitor as any).company, session.visitor.phone, isEditing, isSaving]);
+  }, [visitor, visitorCompany, isEditing, isSaving]);
 
   // Handle session switches - fetch latest data from database when session ID changes
   React.useEffect(() => {
     if (isEditing || isSaving) return;
+    const sessionKey = `${session.widgetId || ''}:${session.id || ''}`;
+    if (fetchedSessionKeyRef.current === sessionKey) return;
+    fetchedSessionKeyRef.current = sessionKey;
+
+    if (!session.id || !session.widgetId || session.channelType === 'email') {
+      const fallbackValues = {
+        name: visitor.name || '',
+        email: visitor.email || '',
+        company: visitorCompany || '',
+        phone: visitor.phone || '',
+      };
+      lastKnownValuesRef.current = fallbackValues;
+      setEditedName(fallbackValues.name);
+      setEditedEmail(fallbackValues.email);
+      setEditedCompany(fallbackValues.company);
+      setEditedPhone(fallbackValues.phone);
+      return;
+    }
 
     const fetchVisitorData = async () => {
       try {
-        const { getDatabase, ref, get } = await import('firebase/database');
         const rtdb = getDatabase();
         const visitorRef = ref(rtdb, `widget_sessions/${session.widgetId}/${session.id}/visitor`);
         const snapshot = await get(visitorRef);
@@ -81,10 +131,10 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
         } else {
           // Fallback to session prop data if no database data
           newValues = {
-            name: session.visitor.name || '',
-            email: session.visitor.email || '',
-            company: (session.visitor as any).company || '',
-            phone: session.visitor.phone || '',
+            name: visitor.name || '',
+            email: visitor.email || '',
+            company: visitorCompany || '',
+            phone: visitor.phone || '',
           };
         }
 
@@ -94,13 +144,15 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
         setEditedCompany(newValues.company);
         setEditedPhone(newValues.phone);
       } catch (error) {
-        console.error('Error fetching visitor data:', error);
+        if (!isPermissionDeniedError(error)) {
+          console.error('Error fetching visitor data:', error);
+        }
         // Fallback to session prop data on error
         const newValues = {
-          name: session.visitor.name || '',
-          email: session.visitor.email || '',
-          company: (session.visitor as any).company || '',
-          phone: session.visitor.phone || '',
+          name: visitor.name || '',
+          email: visitor.email || '',
+          company: visitorCompany || '',
+          phone: visitor.phone || '',
         };
 
         lastKnownValuesRef.current = newValues;
@@ -112,12 +164,22 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
     };
 
     fetchVisitorData();
-  }, [session.id, session.widgetId, isEditing, isSaving]);
+  }, [
+    session.id,
+    session.widgetId,
+    session.channelType,
+    isEditing,
+    isSaving,
+    visitor.name,
+    visitor.email,
+    visitor.phone,
+    visitorCompany
+  ]);
 
   // Format dates for display
   const formattedFirstSeen = React.useMemo(() => {
-    return session.visitor.firstSeen ? format(new Date(session.visitor.firstSeen), 'PPP') : 'N/A';
-  }, [session.visitor.firstSeen]);
+    return visitor.firstSeen ? format(new Date(visitor.firstSeen), 'PPP') : 'N/A';
+  }, [visitor.firstSeen]);
 
   const formattedLastActive = React.useMemo(() => {
     const timestamp = session.lastMessageTimestamp || session.createdAt;

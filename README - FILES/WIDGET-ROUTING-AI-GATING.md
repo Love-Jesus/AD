@@ -35,7 +35,7 @@ Defaults are normalized to **Human + AI off** if missing.
 `functions/src/widget-config.ts` computes `runtime.ai.enabled` and blocks AI if any gate fails.
 
 **Server gates** (must pass):
-- Plan allows AI (`planType === assist_automate`) and billing not blocked.
+- Plan allows AI (`planType === autonomous`) and billing not blocked.
 - `firstResponder` is `ai`/`hybrid` and `aiState !== off`.
 - `talkToHumanEnabled === true`.
 - Disclosure badge is enabled (`endUserDisclosure.showAIBadge !== false`).

@@ -205,7 +205,7 @@ export interface ChatConfig {
   };
 }
 
-export type FirstResponderMode = 'human' | 'ai' | 'hybrid';
+export type FirstResponderMode = 'human' | 'ai_first' | 'hybrid';
 export type AIState = 'off' | 'test' | 'live';
 export type AwayBehavior = 'hideWidget' | 'showContactForm' | 'allowAI';
 export type OfflineMode = 'contactForm' | 'aiIfEnabled' | 'hideWidget';

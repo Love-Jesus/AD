@@ -1,10 +1,10 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Save, Bell, Mail, Volume2 } from "lucide-react";
+import { Bell, Mail, Volume2 } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import { auth } from "@/lib/firebase";
 import { listenToNotificationSettings, saveNotificationSettings } from "@/services/notifications";
@@ -21,6 +21,12 @@ interface NotificationSettings {
   };
 }
 
+const serializeSettings = (value: NotificationSettings) =>
+  JSON.stringify({
+    email: value.email,
+    push: value.push,
+  });
+
 export function NotificationSettings() {
   const [settings, setSettings] = useState<NotificationSettings>({
     email: {
@@ -34,21 +40,71 @@ export function NotificationSettings() {
     },
   });
   const [isSaving, setIsSaving] = useState(false);
+  const [hasSaved, setHasSaved] = useState(false);
+  const hasLoadedSettingsRef = useRef(false);
+  const persistedSnapshotRef = useRef<string>("");
 
   useEffect(() => {
     const userId = auth.currentUser?.uid;
     if (!userId) return;
     const unsubscribe = listenToNotificationSettings(userId, (data) => {
-      setSettings(prev => ({
-        ...prev,
+      const nextSettings: NotificationSettings = {
+        email: {
+          teamUpdates: data.emailTeamUpdates ?? true,
+          billingUpdates: data.emailBillingUpdates ?? true,
+          leadAlerts: data.emailLeadAlerts ?? true,
+        },
         push: {
           enabled: data.pushEnabled,
           sound: data.pushSound
         }
-      }));
+      };
+      persistedSnapshotRef.current = serializeSettings(nextSettings);
+      setSettings((prev) => (
+        serializeSettings(prev) === persistedSnapshotRef.current ? prev : nextSettings
+      ));
+      hasLoadedSettingsRef.current = true;
     });
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!hasLoadedSettingsRef.current) return;
+    const userId = auth.currentUser?.uid;
+    if (!userId) return;
+    const currentSnapshot = serializeSettings(settings);
+    if (currentSnapshot === persistedSnapshotRef.current) return;
+
+    setHasSaved(false);
+    const timeoutId = setTimeout(() => {
+      const persist = async () => {
+        setIsSaving(true);
+        try {
+          await saveNotificationSettings(userId, {
+            pushEnabled: settings.push.enabled,
+            pushSound: settings.push.sound,
+            emailTeamUpdates: settings.email.teamUpdates,
+            emailBillingUpdates: settings.email.billingUpdates,
+            emailLeadAlerts: settings.email.leadAlerts,
+          });
+          persistedSnapshotRef.current = currentSnapshot;
+          setHasSaved(true);
+        } catch (error) {
+          console.error("Error saving settings:", error);
+          toast({
+            title: "Error",
+            description: "Failed to save settings. Please try again.",
+          });
+        } finally {
+          setIsSaving(false);
+        }
+      };
+
+      void persist();
+    }, 350);
+
+    return () => clearTimeout(timeoutId);
+  }, [settings]);
 
   const handleEmailSettingChange = (key: keyof NotificationSettings['email'], value: boolean) => {
     setSettings(prev => ({
@@ -68,31 +124,6 @@ export function NotificationSettings() {
         [key]: value
       }
     }));
-  };
-
-  const handleSaveSettings = async () => {
-    setIsSaving(true);
-    try {
-      const userId = auth.currentUser?.uid;
-      if (!userId) throw new Error("User not authenticated");
-      await saveNotificationSettings(userId, {
-        pushEnabled: settings.push.enabled,
-        pushSound: settings.push.sound
-      });
-      
-      toast({
-        title: "Settings saved",
-        description: "Your notification preferences have been updated.",
-      });
-    } catch (error) {
-      console.error("Error saving settings:", error);
-      toast({
-        title: "Error",
-        description: "Failed to save settings. Please try again.",
-      });
-    } finally {
-      setIsSaving(false);
-    }
   };
 
   const requestNotificationPermission = async () => {
@@ -265,19 +296,12 @@ export function NotificationSettings() {
               </p>
             </div>
           )}
+
+          <div className="pt-1 text-xs text-muted-foreground">
+            {isSaving ? "Saving changes…" : hasSaved ? "Saved" : "Changes save automatically"}
+          </div>
         </CardContent>
       </Card>
-
-      <div className="flex justify-end">
-        <Button 
-          onClick={handleSaveSettings} 
-          disabled={isSaving}
-          className="w-full sm:w-auto"
-        >
-          <Save className="h-4 w-4 mr-2" />
-          {isSaving ? "Saving..." : "Save Preferences"}
-        </Button>
-      </div>
     </div>
   );
 }

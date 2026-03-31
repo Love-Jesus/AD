@@ -18,6 +18,23 @@ import { AgentConfig, defaultAgentConfig } from "@/types/agent";
 import { getPrimaryTeamId } from "@/services/getUserTeams";
 
 const agentsCollection = () => collection(db, "agents");
+const DEFAULT_AGENT_NAME = (defaultAgentConfig.agent_name || "Assistant").trim();
+
+const normalizeAgentName = (agentName: unknown, labelName: unknown): string => {
+  const pick = (value: unknown): string =>
+    typeof value === "string" ? value.trim() : "";
+  return pick(agentName) || pick(labelName) || DEFAULT_AGENT_NAME;
+};
+
+const normalizeAvatarUrl = (data: Record<string, any>): string => {
+  const candidates = [data.avatarUrl, data.agent_avatar_url, data.agentAvatarUrl];
+  for (const value of candidates) {
+    if (typeof value === "string" && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+  return "";
+};
 
 const toDate = (value: any): Date | undefined => {
   if (!value) return undefined;
@@ -28,11 +45,17 @@ const toDate = (value: any): Date | undefined => {
 
 const convertToAgent = (snap: DocumentSnapshot): AgentConfig => {
   const data = snap.data() || {};
+  const canonicalName = normalizeAgentName(data.agent_name, data.name);
+  const systemPromptTemplate =
+    typeof data.system_prompt_template === "string" && data.system_prompt_template.trim().length > 0
+      ? data.system_prompt_template
+      : defaultAgentConfig.system_prompt_template;
   return {
     id: snap.id,
     teamId: data.teamId,
-    name: data.name || data.agent_name || "Agent",
-    agent_name: data.agent_name || data.name || "Agent",
+    name: canonicalName,
+    avatarUrl: normalizeAvatarUrl(data),
+    agent_name: canonicalName,
     agent_personality: data.agent_personality || "",
     company_name: data.company_name || "",
     company_description: data.company_description || "",
@@ -40,7 +63,7 @@ const convertToAgent = (snap: DocumentSnapshot): AgentConfig => {
     business_hours_start: data.business_hours_start ?? 9,
     business_hours_end: data.business_hours_end ?? 17,
     meeting_duration_minutes: data.meeting_duration_minutes ?? 30,
-    system_prompt_template: data.system_prompt_template || "",
+    system_prompt_template: systemPromptTemplate,
     system_prompt_version: data.system_prompt_version ?? 0,
     system_prompt_enabled: data.system_prompt_enabled !== false,
     handoff_settings: data.handoff_settings,
@@ -72,8 +95,11 @@ export const getAgentById = async (agentId: string): Promise<AgentConfig | null>
 };
 
 export const createAgent = async (agent: AgentConfig): Promise<string> => {
+  const canonicalName = normalizeAgentName(agent.agent_name, agent.name);
   const payload = {
     ...agent,
+    name: canonicalName,
+    agent_name: canonicalName,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   };
@@ -86,8 +112,11 @@ export const updateAgent = async (agent: AgentConfig): Promise<void> => {
   if (!agent.id) {
     throw new Error("Agent ID is required for updates.");
   }
+  const canonicalName = normalizeAgentName(agent.agent_name, agent.name);
   const payload = {
     ...agent,
+    name: canonicalName,
+    agent_name: canonicalName,
     updatedAt: serverTimestamp()
   };
   delete (payload as { id?: string }).id;
@@ -132,11 +161,12 @@ export const ensureDefaultAgent = async (teamId: string): Promise<{
 
   const teamSnap = await getDoc(doc(db, "teams", teamId));
   const teamData = teamSnap.data() || {};
+  const canonicalName = normalizeAgentName(teamData.agent_name, teamData.name);
 
   const agentPayload: AgentConfig = {
     teamId,
-    name: teamData.agent_name || defaultAgentConfig.name,
-    agent_name: teamData.agent_name || defaultAgentConfig.agent_name,
+    name: canonicalName,
+    agent_name: canonicalName,
     agent_personality: teamData.agent_personality || defaultAgentConfig.agent_personality,
     company_name: teamData.company_name || defaultAgentConfig.company_name,
     company_description: teamData.company_description || defaultAgentConfig.company_description,

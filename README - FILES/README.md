@@ -28,6 +28,8 @@ Adealo is a platform for customer engagement with an embedded AI chat widget, hu
 - `PROJECT-MAP.md` — repo layout, runtime components, data stores
 - `WIDGET-SYSTEM-README.md` — widget runtime and message flow
 - `AGENT-HANDOVER-GUIDE.md` — handover, queueing, and statuses
+- `INBOX-EMAIL-SYSTEM.md` — Team/Personal inbox model, Microsoft flow, routing integrity, and Personal setup toggle
+- `TRIAL-BILLING-FLOW.md` — billing architecture, Stripe setup, metered AI overage, and tests
 - `WIDGET-CONFIGURATION-GUIDE.md` — widget config fields and usage
 - `DEPLOYMENT.md` — deployment steps
 

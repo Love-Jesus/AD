@@ -32,8 +32,16 @@ const API_BASE =
   DEFAULT_API_BASE;
 
 const RESERVED_SEGMENTS = new Set(['articles', 'article', 'categories', 'category', 'search']);
+const PATH_TEAM_SLUG_HOSTS = new Set(['help.adealo.com', 'www.help.adealo.com', 'localhost', '127.0.0.1']);
+
+const supportsPathTeamSlug = () => {
+  const host = (window.location.hostname || '').toLowerCase();
+  if (!host) return false;
+  return PATH_TEAM_SLUG_HOSTS.has(host);
+};
 
 const getTeamSlugFromPath = () => {
+  if (!supportsPathTeamSlug()) return null;
   const path = window.location.pathname.replace(/^\/+/, '');
   if (!path) return null;
   const segment = path.split('/')[0];
@@ -82,14 +90,40 @@ const buildUrl = (path: string, extra?: Record<string, string | number | undefin
   return `${API_BASE}/help/${path}${qs ? `?${qs}` : ''}`;
 };
 
-export type ApiError = Error & { status?: number };
+export type ApiError = Error & { status?: number; code?: string; payload?: unknown };
+
+const inferApiErrorCode = (status: number, message: string) => {
+  const text = (message || '').toLowerCase();
+  if (status === 404 && text.includes('team not found')) return 'TEAM_NOT_FOUND';
+  if (status === 404 && text.includes('help center disabled')) return 'HELP_CENTER_DISABLED';
+  if (status === 404 && text.includes('article not found')) return 'ARTICLE_NOT_FOUND';
+  if (status === 404 && text.includes('category not found')) return 'CATEGORY_NOT_FOUND';
+  if (status === 429) return 'RATE_LIMIT';
+  return undefined;
+};
 
 const fetchJson = async <T>(url: string, signal?: AbortSignal): Promise<T> => {
   const response = await fetch(url, { method: 'GET', signal });
   if (!response.ok) {
     const text = await response.text();
-    const error = new Error(text || `Request failed (${response.status})`) as ApiError;
+    let parsed: any = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    const message =
+      (parsed && typeof parsed.error === 'string' && parsed.error) ||
+      (parsed && typeof parsed.message === 'string' && parsed.message) ||
+      text ||
+      `Request failed (${response.status})`;
+    const code =
+      (parsed && typeof parsed.code === 'string' && parsed.code) ||
+      inferApiErrorCode(response.status, message);
+    const error = new Error(message) as ApiError;
     error.status = response.status;
+    if (code) error.code = code;
+    if (parsed) error.payload = parsed;
     throw error;
   }
   return response.json();

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Widget } from "./widget-types";
+import { getWidgetScriptUrl } from "@/lib/runtime-config";
 
 interface EmbeddedWidgetPreviewProps {
   widget: Widget;
@@ -9,9 +10,10 @@ interface EmbeddedWidgetPreviewProps {
 export function EmbeddedWidgetPreview({ widget, previewDevice }: EmbeddedWidgetPreviewProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [iframeLoaded, setIframeLoaded] = useState(false);
+  const widgetScriptSrc = getWidgetScriptUrl();
 
   // Create a minimal HTML page that loads the widget script with the current configuration
-  const generatePreviewHtml = () => {
+  const previewHtml = useMemo(() => {
     // Convert the widget configuration to a JSON string
     const widgetConfigJson = JSON.stringify(widget, null, 2);
     
@@ -86,11 +88,11 @@ export function EmbeddedWidgetPreview({ widget, previewDevice }: EmbeddedWidgetP
         </script>
         
         <!-- Load the actual widget script -->
-        <script src="/dist/widget.js"></script>
+        <script src="${widgetScriptSrc}"></script>
       </body>
       </html>
     `;
-  };
+  }, [widget, widgetScriptSrc]);
 
   // Update the iframe content when the widget configuration changes
   useEffect(() => {
@@ -103,14 +105,14 @@ export function EmbeddedWidgetPreview({ widget, previewDevice }: EmbeddedWidgetP
         if (iframeDoc) {
           // Write the new HTML content
           iframeDoc.open();
-          iframeDoc.write(generatePreviewHtml());
+          iframeDoc.write(previewHtml);
           iframeDoc.close();
         }
       } catch (error) {
         console.error("Error updating iframe content:", error);
       }
     }
-  }, [widget, iframeLoaded]);
+  }, [iframeLoaded, previewHtml]);
 
   // Get container class based on device
   const getContainerClass = () => {
@@ -131,7 +133,7 @@ export function EmbeddedWidgetPreview({ widget, previewDevice }: EmbeddedWidgetP
         ref={iframeRef}
         className="w-full h-full border-0 rounded-lg"
         style={{ height: '700px' }}
-        srcDoc={generatePreviewHtml()}
+        srcDoc={previewHtml}
         onLoad={() => setIframeLoaded(true)}
         title="Widget Preview"
         sandbox="allow-scripts allow-same-origin"

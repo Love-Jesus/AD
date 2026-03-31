@@ -35,17 +35,15 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendInstallEmail = void 0;
 const https_1 = require("firebase-functions/v2/https");
-const params_1 = require("firebase-functions/params");
 const admin = __importStar(require("firebase-admin"));
-const resend_1 = require("resend");
-const resendApiKey = (0, params_1.defineSecret)('RESEND_API_KEY');
+const emails_1 = require("../emails");
 try {
     admin.initializeApp();
 }
 catch (error) {
     console.log('Firebase admin already initialized');
 }
-exports.sendInstallEmail = (0, https_1.onCall)({ enforceAppCheck: true, secrets: [resendApiKey], cors: true }, async (request) => {
+exports.sendInstallEmail = (0, https_1.onCall)({ enforceAppCheck: true, secrets: [emails_1.resendApiKey], cors: true }, async (request) => {
     if (!request.auth) {
         throw new Error('The function must be called while authenticated.');
     }
@@ -56,7 +54,7 @@ exports.sendInstallEmail = (0, https_1.onCall)({ enforceAppCheck: true, secrets:
     if (!toEmail || typeof toEmail !== 'string' || !toEmail.includes('@')) {
         throw new Error('A valid recipient email is required.');
     }
-    const apiKey = resendApiKey.value();
+    const apiKey = emails_1.resendApiKey.value();
     if (!apiKey) {
         throw new Error('Resend API key not configured.');
     }
@@ -87,19 +85,24 @@ exports.sendInstallEmail = (0, https_1.onCall)({ enforceAppCheck: true, secrets:
             throw new Error('You do not have access to this widget.');
         }
     }
-    const embedCode = `<script src="https://adealo.com/dist/widget.js" data-widget-id="${widgetId}" async></script>`;
-    const html = `
-      <p>Hi there,</p>
-      <p>Here is the install snippet for the widget <strong>${widgetName}</strong>:</p>
-      <pre style="background:#f4f4f5;padding:12px;border-radius:8px;font-size:12px;">${embedCode}</pre>
-      <p>Paste it right before the closing &lt;/body&gt; tag.</p>
-    `;
-    const resend = new resend_1.Resend(apiKey);
-    await resend.emails.send({
-        from: 'noreply@adealo.com',
+    const emailCtx = (0, emails_1.getEmailContext)();
+    const installUrl = `${emailCtx.appBaseUrl}/widgets`;
+    const embedCode = `<script src="https://widget.adealo.com/widget.js" data-widget-id="${widgetId}" async></script>`;
+    await (0, emails_1.sendTransactionalEmail)({
+        apiKey,
         to: toEmail,
-        subject: `Install ${widgetName} on your site`,
-        html
+        template: 'widget-install',
+        tags: [
+            { name: 'team_id', value: String(widgetTeamId || '') },
+            { name: 'user_id', value: request.auth.uid }
+        ].filter((tag) => Boolean(tag.value)),
+        payload: {
+            userName: toEmail,
+            workspaceName: widgetData.workspaceName || widgetData.teamName || 'Your workspace',
+            widgetName,
+            installUrl,
+            embedCode
+        }
     });
     const existingWindowStart = rateDoc.exists ? rateDoc.data()?.windowStart || 0 : 0;
     const nextWindowStart = now - existingWindowStart < oneHourMs ? existingWindowStart : now;

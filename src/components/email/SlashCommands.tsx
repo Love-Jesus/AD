@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Zap, Plus, Settings } from 'lucide-react';
+import { Zap, Plus, Settings, Pencil, Trash2 } from 'lucide-react';
 
 interface CannedResponse {
   id: string;
@@ -18,6 +18,8 @@ interface SlashCommandsProps {
   cannedResponses: CannedResponse[];
   onCreateNew?: (title: string, content: string) => void;
   onManageResponses?: () => void;
+  onEditResponse?: (response: CannedResponse) => void;
+  onDeleteResponse?: (response: CannedResponse) => void;
   position?: { top: number; left: number };
 }
 
@@ -28,6 +30,8 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
   cannedResponses,
   onCreateNew,
   onManageResponses,
+  onEditResponse,
+  onDeleteResponse,
   position
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -120,7 +124,7 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
   return (
     <div
       ref={containerRef}
-      className="fixed z-50 bg-gray-800 border border-gray-700 rounded-lg shadow-xl overflow-hidden min-w-[320px] max-w-[400px]"
+      className="fixed z-50 min-w-[320px] max-w-[400px] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl"
       style={{
         top: position?.top || '50%',
         left: position?.left || '50%',
@@ -128,31 +132,31 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
       }}
     >
       {/* Header */}
-      <div className="p-3 border-b border-gray-700">
+      <div className="border-b border-border bg-muted/30 p-3">
         <div className="flex items-center gap-2 mb-2">
-          <Zap className="h-4 w-4 text-yellow-400" />
-          <span className="text-sm font-medium text-gray-200">Canned Responses</span>
+          <Zap className="h-4 w-4 text-primary" />
+          <span className="text-sm font-medium text-foreground">Canned Responses</span>
         </div>
         <Input
           ref={inputRef}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search responses..."
-          className="bg-gray-700 border-gray-600 text-gray-200 placeholder:text-gray-400 focus:border-blue-500"
+          className="border-border bg-background text-foreground placeholder:text-muted-foreground"
         />
       </div>
 
       {/* Content */}
       <div className="max-h-[300px] overflow-y-auto">
         {filteredResponses.length === 0 && searchQuery.trim() ? (
-          <div className="p-3 text-center text-gray-400">
+          <div className="p-3 text-center text-muted-foreground">
             <div className="text-sm mb-2">No responses found</div>
             {onCreateNew && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={handleCreateNew}
-                className="bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600"
+                className="border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
               >
                 <Plus className="h-3 w-3 mr-1" />
                 Create "{searchQuery}"
@@ -166,33 +170,69 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
               <button
                 key={response.id}
                 onClick={() => handleResponseSelect(response)}
-                className={`w-full p-3 text-left border-b border-gray-700/50 hover:bg-gray-700/50 transition-colors ${
-                  index === selectedIndex ? 'bg-gray-700' : ''
+                className={`w-full border-b border-border/70 p-3 text-left transition-colors hover:bg-accent/60 ${
+                  index === selectedIndex ? 'bg-accent/70 text-accent-foreground' : ''
                 }`}
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-gray-200 truncate">
+                    <div className="truncate text-sm font-medium text-foreground">
                       {response.title}
                     </div>
-                    <div className="text-xs text-gray-400 truncate mt-1">
+                    <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
                       {response.content.length > 80
                         ? `${response.content.substring(0, 80)}...`
                         : response.content
                       }
                     </div>
                     {response.category && (
-                      <div className="text-xs text-blue-400 mt-1">
+                      <div className="mt-1 text-xs text-primary">
                         {response.category}
                       </div>
                     )}
                   </div>
                   {response.usageCount !== undefined && response.usageCount > 0 && (
-                    <div className="text-xs text-gray-500 ml-2 flex-shrink-0">
+                    <div className="ml-2 flex-shrink-0 text-xs text-muted-foreground">
                       {response.usageCount} uses
                     </div>
                   )}
                 </div>
+                {(onEditResponse || onDeleteResponse) && (
+                  <div className="mt-2 flex items-center justify-end gap-1">
+                    {onEditResponse && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 border-border bg-background/60 px-2 text-xs text-foreground hover:bg-accent hover:text-accent-foreground"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          onEditResponse(response);
+                        }}
+                      >
+                        <Pencil className="h-3 w-3 mr-1" />
+                        Edit
+                      </Button>
+                    )}
+                    {onDeleteResponse && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 border-border bg-background/60 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          onDeleteResponse(response);
+                        }}
+                      >
+                        <Trash2 className="h-3 w-3 mr-1" />
+                        Delete
+                      </Button>
+                    )}
+                  </div>
+                )}
               </button>
             ))}
 
@@ -200,11 +240,11 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
             {onCreateNew && searchQuery.trim() && filteredResponses.length > 0 && (
               <button
                 onClick={handleCreateNew}
-                className={`w-full p-3 text-left border-b border-gray-700/50 hover:bg-gray-700/50 transition-colors ${
-                  selectedIndex === filteredResponses.length ? 'bg-gray-700' : ''
+                className={`w-full border-b border-border/70 p-3 text-left transition-colors hover:bg-accent/60 ${
+                  selectedIndex === filteredResponses.length ? 'bg-accent/70 text-accent-foreground' : ''
                 }`}
               >
-                <div className="flex items-center gap-2 text-gray-300">
+                <div className="flex items-center gap-2 text-foreground">
                   <Plus className="h-4 w-4" />
                   <span className="text-sm">Create "{searchQuery}"</span>
                 </div>
@@ -215,8 +255,8 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
       </div>
 
       {/* Footer */}
-      <div className="p-2 border-t border-gray-700 flex items-center justify-between">
-        <div className="text-xs text-gray-400">
+      <div className="flex items-center justify-between border-t border-border bg-muted/20 p-2">
+        <div className="text-xs text-muted-foreground">
           {filteredResponses.length} response{filteredResponses.length !== 1 ? 's' : ''}
         </div>
         <div className="flex items-center gap-1">
@@ -228,13 +268,13 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
                 onManageResponses();
                 onClose();
               }}
-              className="h-6 px-2 text-xs text-gray-400 hover:text-gray-200"
+              className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
             >
               <Settings className="h-3 w-3 mr-1" />
               Manage
             </Button>
           )}
-          <div className="text-xs text-gray-500">
+          <div className="text-xs text-muted-foreground">
             ↑↓ to navigate • Enter to select • Esc to close
           </div>
         </div>

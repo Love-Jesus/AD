@@ -1,12 +1,8 @@
 import { onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { defineSecret } from 'firebase-functions/params';
 import * as admin from 'firebase-admin';
-import { Resend } from 'resend';
-import cors = require('cors');
-
-// Define secrets for Firebase Functions v2
-const resendApiKey = defineSecret('RESEND_API_KEY');
+import cors from 'cors';
+import { getEmailContext, resendApiKey, sendTransactionalEmail } from './emails';
 
 // Initialize Firebase Admin if not already initialized
 try {
@@ -127,13 +123,10 @@ export const sendInvitationEmail = onCall(
       throw new Error('The function must be called while authenticated.');
     }
 
-    // Initialize Resend with API key
     const apiKey = resendApiKey.value();
     if (!apiKey) {
       throw new Error('Resend API key not configured');
     }
-
-    const resend = new Resend(apiKey);
 
     try {
       const { invitationId } = request.data;
@@ -175,39 +168,26 @@ export const sendInvitationEmail = onCall(
       const inviterData = inviterDoc.data();
 
       // Generate invitation URL
-      const baseUrl = 'https://adealo-ce238.web.app'; // Replace with your actual domain
+      const baseUrl = getEmailContext().appBaseUrl;
       const invitationUrl = `${baseUrl}/invitation/${invitationData.token}`;
-
-      // Fetch email template from database
-      const templateDoc = await db.collection('templates').where('name', '==', 'team-invitation').limit(1).get();
-
-      if (templateDoc.empty) {
-        throw new Error('Email template "team-invitation" not found');
-      }
-
-      const template = templateDoc.docs[0].data();
-      const { html: templateHtml, subject: templateSubject } = template;
-
-      // Replace placeholders in subject
-      const subject = templateSubject
-        .replace(/\{\{teamName\}\}/g, teamData.name);
-
-      // Replace placeholders in HTML
-      const html = templateHtml
-        .replace(/\{\{inviterName\}\}/g, inviterData.displayName || 'A team admin')
-        .replace(/\{\{teamName\}\}/g, teamData.name)
-        .replace(/\{\{role\}\}/g, invitationData.role)
-        .replace(/\{\{\{invitationUrl\}\}\}/g, invitationUrl)
-        .replace(/\{\{expirationHours\}\}/g, '48');
 
       console.log(`Sending invitation email to ${invitationData.email}`);
 
-      // Send email using Resend
-      await resend.emails.send({
-        from: 'noreply@adealo.com', // Replace with your verified sender
+      await sendTransactionalEmail({
+        apiKey,
         to: invitationData.email,
-        subject: subject,
-        html: html,
+        template: 'team-invitation',
+        tags: [
+          { name: 'team_id', value: invitationData.teamId },
+          { name: 'user_id', value: invitationData.createdBy || request.auth.uid }
+        ],
+        payload: {
+          userName: invitationData.email || '',
+          inviterName: inviterData.displayName || 'A team admin',
+          teamName: teamData.name || 'your team',
+          invitationUrl,
+          role: invitationData.role || 'member'
+        }
       });
 
       console.log('Invitation email sent successfully');

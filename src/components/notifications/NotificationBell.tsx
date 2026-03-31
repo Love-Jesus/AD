@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '@/lib/firebase';
@@ -79,29 +79,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ collapsed, h
     return () => unsubscribe();
   }, [userId]);
 
-  useEffect(() => {
-    if (!userId) return;
-    const unsubscribe = listenToNotifications(userId, (items) => {
-      setNotifications(items);
-      const now = Date.now();
-      const freshItems = items.filter(
-        (item) =>
-          !notifiedIdsRef.current.has(item.id) &&
-          !item.readAt &&
-          item.createdAt &&
-          now - item.createdAt.getTime() < 60000
-      );
-      if (freshItems.length > 0) {
-        freshItems.forEach((item) => {
-          notifiedIdsRef.current.add(item.id);
-          maybeTriggerBrowserNotification(item, settings);
-        });
-      }
-    });
-    return () => unsubscribe();
-  }, [userId, settings.pushEnabled, settings.pushSound]);
-
-  const maybeTriggerBrowserNotification = (notification: AppNotification, prefs: NotificationSettings) => {
+  const maybeTriggerBrowserNotification = useCallback((notification: AppNotification, prefs: NotificationSettings) => {
     if (!prefs.pushEnabled) return;
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
@@ -144,7 +122,29 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ collapsed, h
         audio.play().catch(() => undefined);
       }
     }
-  };
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const unsubscribe = listenToNotifications(userId, (items) => {
+      setNotifications(items);
+      const now = Date.now();
+      const freshItems = items.filter(
+        (item) =>
+          !notifiedIdsRef.current.has(item.id) &&
+          !item.readAt &&
+          item.createdAt &&
+          now - item.createdAt.getTime() < 60000
+      );
+      if (freshItems.length > 0) {
+        freshItems.forEach((item) => {
+          notifiedIdsRef.current.add(item.id);
+          maybeTriggerBrowserNotification(item, settings);
+        });
+      }
+    });
+    return () => unsubscribe();
+  }, [maybeTriggerBrowserNotification, settings, userId]);
 
   const handleNotificationClick = async (notification: AppNotification) => {
     if (!userId) return;
@@ -172,7 +172,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ collapsed, h
             title={collapsed && !hoverExpanded ? 'Notifications' : undefined}
           >
             <span className="intercom-sidebar-nav-icon">
-              <Bell className="w-4 h-4" />
+              <Bell />
             </span>
             <span className="intercom-sidebar-nav-text">Notifications</span>
             {unreadNotifications.length > 0 && (

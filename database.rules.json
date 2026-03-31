@@ -27,8 +27,44 @@
             ".validate": "newData.isString() && newData.val().length > 0"
           },
           "status": {
-            ".write": "(newData.val() == 'active' && auth != null && newData.parent().child('visitorUid').val() == auth.uid) || (newData.val() == 'agent_requested' && auth != null && data.child('visitorUid').val() == auth.uid) || ((newData.val() == 'agent_connected' || newData.val() == 'ended' || newData.val() == 'resolved' || newData.val() == 'in_queue' || newData.val() == 'assigned_pending') && auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
-            ".validate": "newData.isString() && (newData.val() == 'active' || newData.val() == 'agent_requested' || newData.val() == 'agent_connected' || newData.val() == 'ended' || newData.val() == 'resolved' || newData.val() == 'in_queue' || newData.val() == 'assigned_pending')"
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isString() && (newData.val() == 'open' || newData.val() == 'waiting_on_customer' || newData.val() == 'waiting_on_team' || newData.val() == 'resolved')"
+          },
+          "ownerType": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isString() && (newData.val() == 'ai' || newData.val() == 'queue' || newData.val() == 'agent' || newData.val() == 'none')"
+          },
+          "ownerId": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isString() || newData.val() == null || !newData.exists()"
+          },
+          "handoverState": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isString() && (newData.val() == 'none' || newData.val() == 'requested' || newData.val() == 'queued_for_human' || newData.val() == 'human_engaged')"
+          },
+          "humanFollowUpRequired": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isBoolean()"
+          },
+          "modeAtCreation": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isString() && (newData.val() == 'human' || newData.val() == 'hybrid' || newData.val() == 'ai_first')"
+          },
+          "allowAIAtCreation": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isBoolean()"
+          },
+          "routingSnapshot": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.val() == null || (newData.child('firstResponder').isString() && newData.child('aiState').isString() && newData.child('routingAllowsAI').isBoolean() && newData.child('evaluatedAt').isNumber())"
+          },
+          "ownershipUpdatedAt": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isNumber()"
+          },
+          "statusUpdatedAt": {
+            ".write": "!data.parent().exists() && auth != null && newData.parent().child('visitorUid').val() == auth.uid",
+            ".validate": "newData.isNumber()"
           },
           "snoozeUntil": {
             ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
@@ -73,6 +109,13 @@
           "endedBy": {
             ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "newData.isString()"
+          },
+          "transitionRequests": {
+            "$requestId": {
+              ".read": "auth != null && ((data.parent().parent().child('visitorUid').val() == auth.uid) || root.child('team_auth').child(data.parent().parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+              ".write": "auth != null && !data.exists() && ((newData.parent().parent().child('visitorUid').val() == auth.uid) || root.child('team_auth').child(newData.parent().parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true)",
+              ".validate": "newData.hasChildren(['action', 'actorType', 'idempotencyKey', 'createdAt', 'requestStatus']) && newData.child('action').isString() && newData.child('actorType').isString() && newData.child('idempotencyKey').isString() && newData.child('createdAt').isNumber() && newData.child('requestStatus').val() == 'pending'"
+            }
           },
           "visitor": {
             ".validate": "newData.hasChildren(['firstSeen', 'url', 'referrer', 'userAgent'])",
@@ -213,8 +256,32 @@
               "action": {
                 ".validate": "!newData.exists() || newData.isString()"
               },
+              "ui_action": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "event_type": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "selected_lane": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "selected_subtopic": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "request_id": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "for_message_id": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
+              "phase_at_request": {
+                ".validate": "!newData.exists() || newData.isString()"
+              },
               "messageType": {
                 ".validate": "newData.isString()"
+              },
+              "type": {
+                ".validate": "!newData.exists() || newData.isString()"
               },
               "schemaVersion": {
                 ".validate": "newData.isNumber()"

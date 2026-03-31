@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { EmailAddress } from '@/services/microsoftMail';
 import { useEmailSettings } from '@/hooks/useEmailSettings';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { toUserFacingEmailSendMessage } from '@/services/email-error-map';
 
 export interface EmailComposerProps {
   initialData?: {
@@ -27,12 +28,14 @@ export interface EmailComposerProps {
     fromAlias?: string;
   }) => Promise<boolean>;
   onClose: () => void;
+  mailboxId?: string | null;
 }
 
 export const EmailComposer: React.FC<EmailComposerProps> = ({
   initialData = {},
   onSend,
-  onClose
+  onClose,
+  mailboxId = null
 }) => {
   const [to, setTo] = useState<string>(initialData.to?.map(recipient => recipient.email).join(', ') || '');
   const [cc, setCc] = useState<string>(initialData.cc?.map(recipient => recipient.email).join(', ') || '');
@@ -45,7 +48,7 @@ export const EmailComposer: React.FC<EmailComposerProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [fromAlias, setFromAlias] = useState<string>('');
 
-  const { settings: emailSettings } = useEmailSettings();
+  const { settings: emailSettings } = useEmailSettings(mailboxId);
   const aliasOptions = (emailSettings.allowedAliases || []).filter(Boolean);
   const displayFromName = emailSettings.fromName || 'Support';
   
@@ -129,11 +132,11 @@ export const EmailComposer: React.FC<EmailComposerProps> = ({
       const success = await onSend(emailData);
       
       if (!success) {
-        setError('Failed to send email. Please try again.');
+        setError(toUserFacingEmailSendMessage(undefined));
         setIsSending(false);
       }
-    } catch (err) {
-      setError('An error occurred while sending the email.');
+    } catch (err: any) {
+      setError(toUserFacingEmailSendMessage(err));
       setIsSending(false);
       console.error('Error sending email:', err);
     }
@@ -162,7 +165,7 @@ export const EmailComposer: React.FC<EmailComposerProps> = ({
           {aliasOptions.length > 0 ? (
             <Select value={fromAlias || emailSettings.defaultAlias || aliasOptions[0]} onValueChange={setFromAlias}>
               <SelectTrigger className="h-8 flex-1 border-white/10 bg-white/5 text-xs text-slate-200">
-                <SelectValue placeholder="Select alias" />
+                <SelectValue placeholder="Select from address" />
               </SelectTrigger>
               <SelectContent>
                 {aliasOptions.map((alias) => (
@@ -173,7 +176,7 @@ export const EmailComposer: React.FC<EmailComposerProps> = ({
               </SelectContent>
             </Select>
           ) : (
-            <span className="text-sm text-gray-200">Shared inbox</span>
+            <span className="text-sm text-gray-200">Connected inbox</span>
           )}
         </div>
 

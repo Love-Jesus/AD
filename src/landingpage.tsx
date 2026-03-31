@@ -125,13 +125,20 @@ const TypingDots = () => (
 );
 
 // --- CHAT DEMO (Auto Loop with Typing) ---
+type ChatDemoMessage = {
+  role: 'agent' | 'user' | 'system' | 'system-event' | 'human';
+  text: string;
+  type?: 'calendar' | 'options';
+  options?: string[];
+};
+
 const ChatDemo = () => {
   const [activeScenario, setActiveScenario] = useState<'sales' | 'support'>('sales');
   const chatBodyRef = useRef<HTMLDivElement>(null);
   const [isTyping, setIsTyping] = useState(false);
   
   // Sales Scenario Data
-  const salesMessages = [
+  const salesMessages: ChatDemoMessage[] = [
     { role: 'agent', text: 'Hey 👋\nAre you looking at Adealo for sales, support, or both?' },
     { role: 'user', text: 'Mostly sales, but support too.' },
     { role: 'agent', text: 'Got it.\nRoughly how big is your team?' },
@@ -149,7 +156,7 @@ const ChatDemo = () => {
   ];
 
   // Support Scenario Data
-  const supportMessages = [
+  const supportMessages: ChatDemoMessage[] = [
     { role: 'agent', text: 'Hi there! I’m Adealo. How can I help you today?' },
     { role: 'user', text: 'I’m getting a 403 error when hitting the bulk export API.' },
     { role: 'agent', text: 'I can help with that. Are you using the v1 or v2 endpoint?' },
@@ -159,8 +166,8 @@ const ChatDemo = () => {
     { role: 'human', text: 'Hi! Johanna here @ Support 👋\nI see you\'re hitting 403s on v2. I\'m checking your token scopes now... Ah, looks like the "export:read" scope is missing from your generated key.' }
   ];
 
-  const [currentScenarioData, setCurrentScenarioData] = useState(salesMessages);
-  const [messages, setMessages] = useState([salesMessages[0]]);
+  const [currentScenarioData, setCurrentScenarioData] = useState<ChatDemoMessage[]>(salesMessages);
+  const [messages, setMessages] = useState<ChatDemoMessage[]>([salesMessages[0]]);
   const [step, setStep] = useState(0);
   const [agentName, setAgentName] = useState('Adealo AI Agent');
 
@@ -290,7 +297,6 @@ const ChatDemo = () => {
                      <div key={idx} style={{ minHeight: line === '' ? 8 : 'auto' }}>{line}</div>
                    ))}
                    
-                   {/* @ts-ignore */}
                    {m.type === 'calendar' && (
                      <div className="chat-options vertical">
                        <div className="chat-option-btn">Tomorrow · 10:00</div>
@@ -299,10 +305,8 @@ const ChatDemo = () => {
                      </div>
                    )}
 
-                   {/* @ts-ignore */}
                    {m.type === 'options' && m.options && (
                       <div className="chat-options">
-                        {/* @ts-ignore */}
                         {m.options.map((opt, oid) => (
                            <div key={oid} className="chat-option-btn">{opt}</div>
                         ))}

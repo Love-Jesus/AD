@@ -9,9 +9,7 @@ import "./styles/global-fixes.css";
 import { ThemeProvider } from "./components/theme-provider";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <ThemeProvider defaultTheme="system" storageKey="prospecting-theme">
-      <App />
-    </ThemeProvider>
-  </React.StrictMode>
+  <ThemeProvider defaultTheme="system" storageKey="prospecting-theme">
+    <App />
+  </ThemeProvider>
 );

@@ -18,6 +18,8 @@ export const createReport = (reportPath) => {
   };
 
   const finalize = () => {
+    const dir = path.dirname(resolvedPath);
+    fs.mkdirSync(dir, { recursive: true });
     state.finishedAt = new Date().toISOString();
     fs.writeFileSync(resolvedPath, JSON.stringify(state, null, 2));
   };

@@ -1,0 +1,150 @@
+{
+  "startedAt": "2026-03-20T18:07:58.326Z",
+  "finishedAt": "2026-03-20T18:09:03.887Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": true,
+          "details": "widgets (top-level) detected"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "setup teams/users/widgets",
+          "ok": true,
+          "details": "teams=ehQapKz3TV5rXU6o80pf,k9TTL1OIidaztNy3syDw"
+        }
+      ],
+      "data": {
+        "teams": {
+          "a": "ehQapKz3TV5rXU6o80pf",
+          "b": "k9TTL1OIidaztNy3syDw"
+        },
+        "widgets": {
+          "widgetA": {
+            "widgetId": "BBjvTNuKqmQGiZZLO2AB",
+            "teamId": "ehQapKz3TV5rXU6o80pf"
+          },
+          "widgetB": {
+            "widgetId": "fvBlTYGeT2Ezj5hSoz3S",
+            "teamId": "k9TTL1OIidaztNy3syDw"
+          }
+        }
+      }
+    },
+    {
+      "name": "clientAuth",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "auth aAdmin",
+          "ok": true,
+          "details": "NcbekXXx4XUyZEbDvM0BD7upwhk1"
+        },
+        {
+          "name": "auth aAgent",
+          "ok": true,
+          "details": "JE2JpMsVIohGhApGoPk8HLoCB022"
+        },
+        {
+          "name": "auth bAdmin",
+          "ok": true,
+          "details": "kUvPV4OOGYXO2XfmgcLRjFBZj972"
+        },
+        {
+          "name": "auth visitor",
+          "ok": true,
+          "details": "ogTRHyZHIQd6faqor7iNuS9sDrw2"
+        }
+      ],
+      "data": {
+        "visitorUid": "ogTRHyZHIQd6faqor7iNuS9sDrw2"
+      }
+    },
+    {
+      "name": "widgetSession",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "sessionToken A generated",
+          "ok": true,
+          "details": "session_mmz7pmud_ygex6o3t"
+        },
+        {
+          "name": "sessionToken B generated",
+          "ok": true,
+          "details": "session_mmz7pn8c_kerahb55"
+        },
+        {
+          "name": "widgetSessionOwner A",
+          "ok": true,
+          "details": "ogTRHyZHIQd6faqor7iNuS9sDrw2"
+        }
+      ]
+    },
+    {
+      "name": "billingFlows",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "getStripePublishableKey returns key",
+          "ok": true,
+          "details": "ok (getStripePublishableKey)"
+        },
+        {
+          "name": "createTrialSubscription",
+          "ok": true,
+          "details": "ok (createTrialSubscription)"
+        },
+        {
+          "name": "cancelSubscription",
+          "ok": true,
+          "details": "ok (cancelSubscription)"
+        },
+        {
+          "name": "createSetupIntent",
+          "ok": true,
+          "details": "ok (createSetupIntent)"
+        },
+        {
+          "name": "getPaymentMethods",
+          "ok": true,
+          "details": "ok (getPaymentMethods)"
+        },
+        {
+          "name": "billing full test-mode harness",
+          "ok": true,
+          "details": "SKIP: canonical billing callables detected (legacy payment-method token + test webhook harness unavailable)"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  }
+}

@@ -13,6 +13,7 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/useAuth";
 import { getPrimaryTeamId } from "@/services/getUserTeams";
 import { getAIEntitlement } from "@/services/entitlements";
+import { DEFAULT_SYSTEM_PROMPT_TEMPLATE } from "@/types/agent";
 
 interface TeamConfig {
   agent_name: string;
@@ -64,7 +65,7 @@ export function TeamConfigurationSettings() {
     business_hours_start: 9,
     business_hours_end: 17,
     meeting_duration_minutes: 30,
-    system_prompt_template: "",
+    system_prompt_template: DEFAULT_SYSTEM_PROMPT_TEMPLATE,
     system_prompt_version: 0,
     system_prompt_enabled: true,
     handoff_settings: {
@@ -119,7 +120,7 @@ export function TeamConfigurationSettings() {
             business_hours_start: data.business_hours_start || 9,
             business_hours_end: data.business_hours_end || 17,
             meeting_duration_minutes: data.meeting_duration_minutes || 30,
-            system_prompt_template: data.system_prompt_template || "",
+            system_prompt_template: data.system_prompt_template || DEFAULT_SYSTEM_PROMPT_TEMPLATE,
             system_prompt_version: data.system_prompt_version || 0,
             system_prompt_enabled: data.system_prompt_enabled !== false,
             handoff_settings: {

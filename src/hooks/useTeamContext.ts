@@ -107,26 +107,13 @@ export const useTeamContext = () => {
         logger.error('Error details:', error.message, error.stack);
       }
 
-      // Try to provide a fallback team ID if we know the user should have access
-      let fallbackTeamId = null;
-      try {
-        // Clear any corrupted localStorage data
-        localStorage.removeItem('currentTeamId');
+      // Never force a hardcoded fallback team into localStorage.
+      // A stale/foreign team ID causes permission-denied writes (widgets, settings, etc).
+      localStorage.removeItem('currentTeamId');
 
-        // If we know the team ID from the error messages, use it as fallback
-        const knownTeamId = 'dHZmNcwJjboJzh7c2Yyu'; // From the error logs
-        logger.debug('Attempting fallback with known team ID:', knownTeamId);
-
-        // Set the fallback team ID
-        localStorage.setItem('currentTeamId', knownTeamId);
-        fallbackTeamId = knownTeamId;
-      } catch (fallbackError) {
-        logger.error('Fallback team ID setting failed:', fallbackError);
-      }
-      
       setState({
-        currentTeamId: fallbackTeamId,
-        userTeams: fallbackTeamId ? [fallbackTeamId] : [],
+        currentTeamId: null,
+        userTeams: [],
         loading: false,
         error: error instanceof Error ? error.message : 'Unknown error'
       });
@@ -145,8 +132,7 @@ export const useTeamContext = () => {
       if (!currentUserTeams.includes(teamId)) {
         logger.error('Team access validation failed:', {
           requestedTeam: teamId,
-          availableTeams: currentUserTeams,
-          stateTeams: state.userTeams
+          availableTeams: currentUserTeams
         });
         throw new Error(`User does not have access to team: ${teamId}`);
       }

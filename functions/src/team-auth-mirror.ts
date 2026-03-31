@@ -4,6 +4,8 @@ import {
   onDocumentDeleted,
   DocumentSnapshot,
 } from "firebase-functions/v2/firestore";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { getFirestore } from "firebase-admin/firestore";
 import { getDatabase } from "firebase-admin/database";
 import { logger } from "firebase-functions/v2";
 
@@ -26,6 +28,15 @@ function toMirrorPayload(m: TeamMember) {
     mirroredAt: Date.now(),
   };
 }
+
+const upsertMirrorEntry = async (teamId: string, userId: string, role: string, status?: string) => {
+  const db = getDatabase();
+  await db.ref(`team_auth/${teamId}/members/${userId}`).set({
+    role: role || "member",
+    isActive: isActiveTeamMemberStatus(status),
+    mirroredAt: Date.now(),
+  });
+};
 
 // CREATED: event.data is the created DocumentSnapshot
 export const mirrorTeamMemberCreated = onDocumentCreated(
@@ -82,5 +93,70 @@ export const mirrorTeamMemberDeleted = onDocumentDeleted(
     await db.ref(`team_auth/${data.teamId}/members/${data.userId}`).remove();
 
     logger.info("Removed team member from mirror", { teamId: data.teamId, userId: data.userId });
+  }
+);
+
+export const ensureTeamAuthMirror = onCall(
+  { enforceAppCheck: true, cors: true, region: "us-central1" },
+  async (request) => {
+    if (!request.auth?.uid) {
+      throw new HttpsError("unauthenticated", "Authentication required");
+    }
+
+    const uid = request.auth.uid;
+    const requestedTeamId = typeof request.data?.teamId === "string" ? request.data.teamId.trim() : "";
+    const fs = getFirestore();
+
+    const memberQuerySnap = await fs
+      .collection("teamMembers")
+      .where("userId", "==", uid)
+      .get();
+
+    const memberDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [...memberQuerySnap.docs];
+    if (memberDocs.length === 0) {
+      const directDoc = await fs.collection("teamMembers").doc(uid).get();
+      if (directDoc.exists) {
+        memberDocs.push(directDoc as FirebaseFirestore.QueryDocumentSnapshot);
+      }
+    }
+
+    const mirroredTeams: string[] = [];
+
+    for (const docSnap of memberDocs) {
+      const data = docSnap.data() as TeamMember | undefined;
+      if (!data?.teamId || !data?.userId) continue;
+      if (data.userId !== uid) continue;
+      if (requestedTeamId && data.teamId !== requestedTeamId) continue;
+      if (!isActiveTeamMemberStatus(data.status)) continue;
+
+      await upsertMirrorEntry(data.teamId, uid, data.role || "member", data.status);
+      mirroredTeams.push(data.teamId);
+    }
+
+    if (mirroredTeams.length === 0 && requestedTeamId) {
+      const ownerTeamSnap = await fs.collection("teams").doc(requestedTeamId).get();
+      if (ownerTeamSnap.exists) {
+        const ownerData = ownerTeamSnap.data() as { ownerId?: string } | undefined;
+        if (ownerData?.ownerId === uid) {
+          await upsertMirrorEntry(requestedTeamId, uid, "admin", "active");
+          mirroredTeams.push(requestedTeamId);
+        }
+      }
+    }
+
+    if (mirroredTeams.length === 0) {
+      throw new HttpsError("permission-denied", "No active team membership found for team_auth mirror.");
+    }
+
+    logger.info("Ensured team_auth mirror membership", {
+      uid,
+      requestedTeamId: requestedTeamId || null,
+      mirroredTeams
+    });
+
+    return {
+      ok: true,
+      mirroredTeams
+    };
   }
 );

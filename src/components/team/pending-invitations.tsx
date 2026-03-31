@@ -120,9 +120,10 @@ export function PendingInvitations({ onInvitationChange }: PendingInvitationsPro
       }
     } catch (err) {
       console.error('Error resending invitation:', err);
+      const details = err instanceof Error ? err.message : 'Check invitation status and try again.';
       toast({
-        title: 'Error',
-        description: 'Failed to resend invitation. Please try again.',
+        title: 'Could not resend invitation',
+        description: details,
       });
     }
   };

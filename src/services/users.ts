@@ -18,7 +18,7 @@ export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
-  trialType: 'team_support' | 'assist_automate';
+  trialType: 'core' | 'autonomous';
   jobRole?: string; // Optional job role for invited users
   bio?: string; // Optional user bio
   photoURL?: string; // Optional profile picture URL
@@ -41,7 +41,7 @@ export const createUserEcosystem = async (userData: {
   uid: string;
   email: string;
   displayName: string;
-  trialType: 'team_support' | 'assist_automate';
+  trialType: 'core' | 'autonomous';
   companyName: string;
   companySize: string;
 }): Promise<{
@@ -113,7 +113,7 @@ export const createUserProfile = async (userData: {
   uid: string;
   email: string;
   displayName: string;
-  trialType: 'team_support' | 'assist_automate';
+  trialType: 'core' | 'autonomous';
   jobRole?: string;
 }): Promise<void> => {
   try {

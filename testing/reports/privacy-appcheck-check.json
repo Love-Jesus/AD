@@ -1,0 +1,145 @@
+{
+  "startedAt": "2026-03-18T11:21:41.695Z",
+  "finishedAt": "2026-03-18T11:22:24.618Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": true,
+          "details": "widgets (top-level) detected"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "setup teams/users/widgets",
+          "ok": true,
+          "details": "teams=i16Owb127MbHQioYxkNr,UI2CuGOEgYpO6CnhxnzT"
+        }
+      ],
+      "data": {
+        "teams": {
+          "a": "i16Owb127MbHQioYxkNr",
+          "b": "UI2CuGOEgYpO6CnhxnzT"
+        },
+        "widgets": {
+          "widgetA": {
+            "widgetId": "m6ZZ8WNfcD5ESgAQzHYn",
+            "teamId": "i16Owb127MbHQioYxkNr"
+          },
+          "widgetB": {
+            "widgetId": "N8oe4HVPT2o1WNH4zvr3",
+            "teamId": "UI2CuGOEgYpO6CnhxnzT"
+          }
+        }
+      }
+    },
+    {
+      "name": "clientAuth",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "auth aAdmin",
+          "ok": true,
+          "details": "Pqpu37RAFacYq0m8ps84xCOJX4j2"
+        },
+        {
+          "name": "auth aAgent",
+          "ok": true,
+          "details": "FubQPGLhThgAZqcMn2EFi0UrwA32"
+        },
+        {
+          "name": "auth bAdmin",
+          "ok": true,
+          "details": "R0phIhDlJDPVxoJfPWvDTKyEYc13"
+        },
+        {
+          "name": "auth visitor",
+          "ok": true,
+          "details": "NZ8T9r0J4bREDJTr5kexSGaTue92"
+        }
+      ],
+      "data": {
+        "visitorUid": "NZ8T9r0J4bREDJTr5kexSGaTue92"
+      }
+    },
+    {
+      "name": "widgetSession",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "sessionToken A generated",
+          "ok": true,
+          "details": "session_mmvybgw2_e4ekusjd"
+        },
+        {
+          "name": "sessionToken B generated",
+          "ok": true,
+          "details": "session_mmvybh9e_39rkakyy"
+        },
+        {
+          "name": "widgetSessionOwner A",
+          "ok": true,
+          "details": "NZ8T9r0J4bREDJTr5kexSGaTue92"
+        }
+      ]
+    },
+    {
+      "name": "privacyFlows",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "exportConversation allowed for team member",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "exportConversation blocked cross-team",
+          "ok": true,
+          "details": "denied"
+        },
+        {
+          "name": "deleteUserData allowed for admin",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "identity removed",
+          "ok": true,
+          "details": "deleted"
+        },
+        {
+          "name": "RTDB session removed",
+          "ok": true,
+          "details": "deleted"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  }
+}

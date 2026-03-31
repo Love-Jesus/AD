@@ -213,11 +213,13 @@ const HelpContext = createContext<{
   loading: boolean;
   error: string | null;
   basePath: string;
+  teamMissing: boolean;
 }>({
   categories: [],
   loading: true,
   error: null,
-  basePath: ''
+  basePath: '',
+  teamMissing: false
 });
 
 const CacheContext = createContext<{
@@ -285,7 +287,16 @@ const formatRelativeDate = (value?: any) => {
   return `${years} year${years === 1 ? '' : 's'} ago`;
 };
 
+const PATH_TEAM_SLUG_HOSTS = new Set(['help.adealo.com', 'www.help.adealo.com', 'localhost', '127.0.0.1']);
+
+const supportsPathTeamSlug = () => {
+  const host = (window.location.hostname || '').toLowerCase();
+  if (!host) return false;
+  return PATH_TEAM_SLUG_HOSTS.has(host);
+};
+
 const getBasePath = () => {
+  if (!supportsPathTeamSlug()) return '';
   const path = window.location.pathname.replace(/^\/+/, '');
   if (!path) return '';
   const segment = path.split('/')[0];
@@ -308,6 +319,7 @@ const HelpProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   const [categories, setCategories] = useState<HelpCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [teamMissing, setTeamMissing] = useState(false);
   const [basePath] = useState(getBasePath());
   const [cacheVersion, setCacheVersion] = useState(0);
 
@@ -325,10 +337,18 @@ const HelpProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => 
         if (!mounted) return;
         setCategories(data);
         setError(null);
+        setTeamMissing(false);
       })
-      .catch(() => {
+      .catch((err: ApiError) => {
         if (!mounted) return;
+        if (err?.status === 404 && (err?.code === 'TEAM_NOT_FOUND' || err?.code === 'HELP_CENTER_DISABLED')) {
+          setError('Help center not found');
+          setTeamMissing(true);
+          setCategories([]);
+          return;
+        }
         setError('Unable to load categories');
+        setTeamMissing(false);
       })
       .finally(() => {
         if (!mounted) return;
@@ -342,8 +362,8 @@ const HelpProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   }, []);
 
   const value = useMemo(
-    () => ({ categories, loading, error, basePath }),
-    [categories, loading, error, basePath]
+    () => ({ categories, loading, error, basePath, teamMissing }),
+    [categories, loading, error, basePath, teamMissing]
   );
 
   return (
@@ -363,15 +383,16 @@ const SearchInputProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const currentQuery = searchParams.get('q') || '';
   const currentQueryNorm = normalizeQuery(currentQuery);
+  const focusSearchFromState = Boolean((location.state as { focusSearch?: boolean } | null)?.focusSearch);
 
   useEffect(() => {
     if (location.pathname.includes('/search')) {
       setQuery(currentQuery);
-      setFocusSearch(Boolean((location.state as any)?.focusSearch));
+      setFocusSearch(focusSearchFromState);
     } else {
       setFocusSearch(false);
     }
-  }, [location.key, location.pathname, currentQuery]);
+  }, [location.key, location.pathname, currentQuery, focusSearchFromState]);
 
   const submitSearch = useCallback(
     (value: string) => {
@@ -887,7 +908,7 @@ const Sidebar: React.FC<{ onNavigate?: () => void; mobile?: boolean }> = ({ onNa
       <div className="sidebar-section">
         {loading && <div className="notice">Loading categories...</div>}
         {error && <div className="notice">{error}</div>}
-        {!loading && categories.length === 0 && <div className="notice">No categories yet.</div>}
+        {!loading && !error && categories.length === 0 && <div className="notice">No categories yet.</div>}
         <ul className="nav-list">
           {categories.map((category) => {
             const active = location.pathname.includes(`/categories/${category.slug}`);
@@ -1039,6 +1060,45 @@ const HomePage: React.FC = () => {
         </div>
       </section>
     </>
+  );
+};
+
+const HelpCenterNotFoundPage: React.FC = () => {
+  useEffect(() => {
+    setPageMeta({
+      title: 'Help Center Not Found | Adealo',
+      description: 'The requested help center could not be found.',
+      canonical: null,
+      robots: 'noindex, nofollow'
+    });
+  }, []);
+
+  return (
+    <section className="hero">
+      <h1>Help center not found</h1>
+      <p>Check the URL slug and try again.</p>
+    </section>
+  );
+};
+
+const RouteNotFoundPage: React.FC = () => {
+  const { basePath } = useHelp();
+
+  useEffect(() => {
+    setPageMeta({
+      title: 'Page Not Found | Adealo Help',
+      description: DEFAULT_DESCRIPTION,
+      canonical: null,
+      robots: 'noindex, nofollow'
+    });
+  }, []);
+
+  return (
+    <section className="hero">
+      <h1>Page not found</h1>
+      <p>The page you requested does not exist.</p>
+      <Link className="filter-pill" to={basePath || '/'}>Go to home</Link>
+    </section>
   );
 };
 
@@ -1297,6 +1357,8 @@ const CategoryPage: React.FC = () => {
     const controller = new AbortController();
 
     setLoading(true);
+    setCategory(null);
+    setArticles([]);
     getCategoryArticles(slug, controller.signal)
       .then((data) => {
         if (!mounted) return;
@@ -1305,8 +1367,16 @@ const CategoryPage: React.FC = () => {
         registerArticles(data.articles || []);
         setError(null);
       })
-      .catch(() => {
+      .catch((err: ApiError) => {
         if (!mounted) return;
+        if (err?.status === 404 && (err?.code === 'TEAM_NOT_FOUND' || err?.code === 'HELP_CENTER_DISABLED')) {
+          setError('Help center not found');
+          return;
+        }
+        if (err?.status === 404 && err?.code === 'CATEGORY_NOT_FOUND') {
+          setError('Category not found');
+          return;
+        }
         setError('Unable to load category');
       })
       .finally(() => {
@@ -1365,6 +1435,7 @@ const ArticlePage: React.FC = () => {
     const controller = new AbortController();
 
     setLoading(true);
+    setArticle(null);
     getArticle(slug, controller.signal)
       .then((data) => {
         if (!mounted) return;
@@ -1372,8 +1443,12 @@ const ArticlePage: React.FC = () => {
         registerArticles([data]);
         setError(null);
       })
-      .catch(() => {
+      .catch((err: ApiError) => {
         if (!mounted) return;
+        if (err?.status === 404 && (err?.code === 'TEAM_NOT_FOUND' || err?.code === 'HELP_CENTER_DISABLED')) {
+          setError('Help center not found');
+          return;
+        }
         setError('Article not found');
       })
       .finally(() => {
@@ -1630,23 +1705,39 @@ const ArticlePage: React.FC = () => {
   );
 };
 
+const HelpContent: React.FC = () => {
+  const { teamMissing } = useHelp();
+
+  if (teamMissing) {
+    return (
+      <Layout>
+        <HelpCenterNotFoundPage />
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/search" element={<SearchPage />} />
+        <Route path="/articles/:slug" element={<ArticlePage />} />
+        <Route path="/categories/:slug" element={<CategoryPage />} />
+        <Route path="/:teamSlug" element={<HomePage />} />
+        <Route path="/:teamSlug/search" element={<SearchPage />} />
+        <Route path="/:teamSlug/articles/:slug" element={<ArticlePage />} />
+        <Route path="/:teamSlug/categories/:slug" element={<CategoryPage />} />
+        <Route path="*" element={<RouteNotFoundPage />} />
+      </Routes>
+    </Layout>
+  );
+};
+
 const HelpApp: React.FC = () => {
   return (
     <HelpProvider>
       <SearchInputProvider>
-        <Layout>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/search" element={<SearchPage />} />
-            <Route path="/articles/:slug" element={<ArticlePage />} />
-            <Route path="/categories/:slug" element={<CategoryPage />} />
-            <Route path="/:teamSlug" element={<HomePage />} />
-            <Route path="/:teamSlug/search" element={<SearchPage />} />
-            <Route path="/:teamSlug/articles/:slug" element={<ArticlePage />} />
-            <Route path="/:teamSlug/categories/:slug" element={<CategoryPage />} />
-            <Route path="*" element={<HomePage />} />
-          </Routes>
-        </Layout>
+        <HelpContent />
       </SearchInputProvider>
     </HelpProvider>
   );

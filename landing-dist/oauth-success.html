@@ -65,6 +65,15 @@
         const urlParams = new URLSearchParams(window.location.search);
         const type = urlParams.get('type'); // 'slack', 'hubspot', 'microsoft', or undefined (google)
         const error = urlParams.get('error');
+        const requestedOrigin = urlParams.get('origin');
+        let postMessageOrigin = window.location.origin;
+        if (requestedOrigin) {
+            try {
+                postMessageOrigin = new URL(requestedOrigin).origin;
+            } catch (e) {
+                console.warn('Invalid origin provided in OAuth callback:', requestedOrigin);
+            }
+        }
 
         // Update title based on type
         const titleEl = document.getElementById('title');
@@ -124,9 +133,9 @@
                 };
             }
 
-            // Send to all possible origins
+            // Send only to expected opener origin
             try {
-                window.opener.postMessage(message, '*');
+                window.opener.postMessage(message, postMessageOrigin);
                 console.log('Message sent to opener:', message);
             } catch (e) {
                 console.error('Failed to send message:', e);

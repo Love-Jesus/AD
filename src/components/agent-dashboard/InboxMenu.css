@@ -1,6 +1,10 @@
 
 /* Styles for InboxMenu component, matching IntercomSidebar behavior */
 
+:root {
+  --inbox-shell-border: var(--agent-inbox-divider);
+}
+
 .inbox-menu-container {
   border-bottom-left-radius: 12px;
   border-top-left-radius: 12px;
@@ -16,9 +20,11 @@
   max-width: 222px !important;
   border-radius: var(--panel-radius) 0 0 var(--panel-radius) !important;
   border: none !important;
-  border-right: 0 !important;
+  border-right: 1px solid var(--agent-inbox-divider) !important;
   background-color: var(--agent-inbox-bg) !important;
-  border-left: 1px solid var(--agent-inbox-divider) !important;
+  border-left: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
   margin: 0;
   padding: 0;
   margin-right: calc(var(--dash-gutter) * -0.5);
@@ -34,7 +40,7 @@
   justify-content: space-between;
   padding: 0 14px;
   min-height: 64px;
-  border-bottom: 1px solid var(--agent-inbox-divider);
+  border-bottom: none;
   margin-bottom: 6px;
 }
 
@@ -92,7 +98,80 @@
   letter-spacing: 0.08em;
   color: var(--agent-inbox-text);
   text-transform: none;
+  cursor: default;
+}
+
+.section-label-row.is-collapsible {
   cursor: pointer;
+}
+
+.section-label-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-inbox-add-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  color: var(--foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  box-shadow: none;
+  transition: color 0.2s ease;
+  padding: 0;
+  outline: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  user-select: none;
+}
+
+.team-inbox-add-btn svg {
+  width: 15px;
+  height: 15px;
+  color: currentColor !important;
+  stroke: currentColor !important;
+  fill: none !important;
+  stroke-width: 2.25;
+}
+
+.team-inbox-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
+  color: currentColor;
+}
+
+.team-inbox-add-btn:hover {
+  color: var(--foreground);
+}
+
+.team-inbox-add-btn:focus,
+.team-inbox-add-btn:focus-visible,
+.team-inbox-add-btn:active {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+.inbox-row-empty {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  padding-top: 4px;
+  padding-bottom: 8px;
 }
 
 .section-label {
@@ -116,8 +195,8 @@
 }
 
 .agent-dashboard .inbox-menu-container .intercom-sidebar-nav-link.active {
-  background: var(--agent-pill-bg) !important;
-  border: 1px solid var(--agent-pill-border) !important;
+  background: color-mix(in srgb, var(--muted) 86%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--border) 92%, #000 8%) !important;
   box-shadow: none !important;
 }
 
@@ -139,15 +218,15 @@
 }
 
 /* Default state for nav links - transparent background */
-.intercom-sidebar-nav-link:not(.active) {
+.inbox-menu-container .intercom-sidebar-nav-link:not(.active) {
   background-color: transparent !important;
   border: 1px solid transparent !important;
   box-shadow: none !important;
 }
 
 /* Navigation link hover effect - copied from intercom-sidebar.css */
-.intercom-sidebar-nav-link:not(.active):hover {
-  background-color: var(--agent-pill-bg) !important;
+.inbox-menu-container .intercom-sidebar-nav-link:not(.active):hover {
+  background-color: color-mix(in srgb, var(--muted) 82%, transparent) !important;
   color: var(--agent-inbox-text-active) !important;
   transform: none; /* Remove transform effect on hover */
   border-radius: 8px; /* Change from var(--intercom-radius-md) to 8px */
@@ -155,19 +234,13 @@
 
 /* Updated active nav link to incorporate glassmorphism and premium styling */
 .inbox-menu-container .intercom-sidebar-nav-link.active {
-  background: var(--agent-pill-bg) !important;
-  border: 1px solid var(--agent-pill-border) !important;
-  /* Slightly larger border radius for a polished look */
+  background: color-mix(in srgb, var(--muted) 86%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--border) 92%, #000 8%) !important;
   border-radius: 8px !important;
   box-shadow: none !important;
-  /* Maintain white text for consistency */
   color: var(--agent-inbox-text-active) !important;
   font-weight: 600 !important;
-  /* Smooth transition for hover and state changes */
-  transition: all 0.4s cubic-bezier(0.645, 0.045, 0.355, 1) !important;
-  /* Subtle inner glow effect */
-  position: relative;
-  overflow: hidden;
+  transition: background-color 0.2s ease, border-color 0.2s ease !important;
 }
 
 /* Hover effect for active nav link to maintain premium feel */

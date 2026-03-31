@@ -49,6 +49,7 @@ const admin = __importStar(require("firebase-admin"));
 const database_1 = require("firebase-admin/database");
 const usage_1 = require("./services/usage");
 const crypto = __importStar(require("crypto"));
+const plan_normalization_1 = require("./utils/plan-normalization");
 if (!admin.apps.length) {
     admin.initializeApp();
 }
@@ -87,7 +88,7 @@ async function ensureTeamAIEnabled(teamId) {
     const isTrialing = teamData.subscriptionStatus === 'trialing';
     const isActive = teamData.subscriptionStatus === 'active';
     // planType is intended paid plan, not entitlement source of truth
-    const hasPaidAIPlan = teamData.planType === 'assist_automate' || teamData.planType === 'ai_manual';
+    const hasPaidAIPlan = (0, plan_normalization_1.hasAiIncludedPlan)(teamData.planType);
     if (!isTrialing && !(hasPaidAIPlan && isActive)) {
         throw new Error('AI features are locked for this workspace.');
     }

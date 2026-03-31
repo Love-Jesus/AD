@@ -15,12 +15,12 @@ export async function provisionTeamCredits(
   try {
     // Define credit limits for each plan
     const creditLimits: { [key: string]: { prospecting: number; leads: number; widgets: number } } = {
-      team_support: {
+      core: {
         prospecting: 500,
         leads: 50,
         widgets: 3
       },
-      assist_automate: {
+      autonomous: {
         prospecting: 2000,
         leads: 200,
         widgets: 10
@@ -33,7 +33,7 @@ export async function provisionTeamCredits(
     };
     
     // Get the credit limits for this plan
-    const limits = creditLimits[planId] || creditLimits.team_support;
+    const limits = creditLimits[planId] || creditLimits.core;
     
     // Get the team credits document
     const teamCreditsRef = admin.firestore().collection('teamCredits').doc(teamId);

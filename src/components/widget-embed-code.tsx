@@ -23,7 +23,7 @@ export function WidgetEmbedCode({ widgetId, widgetName, onClose, onError }: Widg
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const widgetScriptSrc =
-    import.meta.env.VITE_WIDGET_SCRIPT_URL || "https://adealo.com/dist/widget.js";
+    import.meta.env.VITE_WIDGET_SCRIPT_URL || "https://widget.adealo.com/widget.js";
 
   useEffect(() => {
     setIsLoading(true);
@@ -39,7 +39,7 @@ export function WidgetEmbedCode({ widgetId, widgetName, onClose, onError }: Widg
     const scriptTag = `<script src="${widgetScriptSrc}" data-widget-id="${widgetId}" async></script>`;
     setEmbedCode(scriptTag);
     setIsLoading(false);
-  }, [widgetId, widgetScriptSrc]);
+  }, [widgetId, widgetScriptSrc, onError]);
 
   // Handle copy to clipboard
   const handleCopy = () => {

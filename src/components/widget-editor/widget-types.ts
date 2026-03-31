@@ -1,10 +1,17 @@
 // Widget data type
-export type FirstResponderMode = "human" | "ai" | "hybrid";
+export type FirstResponderMode = "human" | "ai_first" | "hybrid";
 export type AIState = "off" | "test" | "live";
 export type AwayBehavior = "hideWidget" | "showContactForm" | "allowAI";
 export type OfflineMode = "contactForm" | "aiIfEnabled" | "hideWidget";
 export type TestAudienceType = "teammates" | "emailDomain" | "queryParam" | "ipAllowList";
 export type LiveAudienceType = "all" | "segment";
+
+export interface WidgetTeamMember {
+  id: string;
+  name: string;
+  role?: string;
+  avatar: string;
+}
 
 export interface WidgetRoutingConfig {
   firstResponder: FirstResponderMode;
@@ -67,10 +74,15 @@ export interface Widget {
     interactions: number;
     leads: number;
   };
+  teamMembers?: WidgetTeamMember[];
   features?: {
     chat?: boolean;
     callMeNow?: boolean;
     scheduleDemo?: boolean;
+    helpSearch?: boolean;
+    recentConversations?: boolean;
+    multiThread?: boolean;
+    showAvailabilityStatus?: boolean;
     emojis?: boolean;
     floatingGreeting?: boolean;
     fileAttachments?: boolean;
@@ -95,6 +107,7 @@ export interface Widget {
   design: {
     theme: string;
     position: string;
+    homeStyle?: "hero" | "clean";
     primaryColor: string;
     secondaryColor: string;
     backgroundColor?: string;
@@ -110,6 +123,7 @@ export interface Widget {
       shape: 'circle' | 'rounded-square';
       useGradient: boolean;
       pulseAnimation: boolean;
+      iconColor?: string;
     };
     media?: {
       type: 'image' | 'video';
@@ -129,8 +143,12 @@ export interface Widget {
     hostName?: string;
     hostTitle?: string;
     hostPhoto?: string;
+    hostPhotoLight?: string;
+    hostPhotoDark?: string;
     // Support chat specific fields
     welcomeMessage?: string;
+    welcomeMessagePrimary?: string;
+    welcomeMessageSecondary?: string;
     quickResponses?: string[];
     // Call specific fields
     callbackPhone?: string;
@@ -138,6 +156,7 @@ export interface Widget {
   };
   behavior: {
     trigger: 'time' | 'scroll' | 'exit';
+    footerNavScope?: "home_help" | "none" | "all";
     delay: number;
     frequency: 'once' | 'always' | 'custom';
     displayOnMobile: boolean;
@@ -147,9 +166,11 @@ export interface Widget {
     greetingFrequency?: 'once' | 'always';
     greetingOnMobile?: boolean;
     escalationRule?: 'human' | 'demo';
+    showAvailabilityStatus?: boolean;
   };
   integration: {
     calendlyUrl: string;
+    calendarSource?: 'calendly' | 'google' | 'microsoft';
     collectLeadData: boolean;
     requiredFields: string[];
     // Support chat specific fields
@@ -195,6 +216,7 @@ export const defaultWidget: Widget = {
   name: "New MultiWidget",
   type: "MultiWidget",
   status: "draft",
+  teamMembers: [],
   routing: {
     firstResponder: "human",
     aiState: "off",
@@ -232,6 +254,10 @@ export const defaultWidget: Widget = {
     chat: true,
     callMeNow: false,
     scheduleDemo: false,
+    helpSearch: true,
+    recentConversations: false,
+    multiThread: false,
+    showAvailabilityStatus: true,
     emojis: true,
     floatingGreeting: true,
     fileAttachments: false
@@ -239,6 +265,7 @@ export const defaultWidget: Widget = {
   design: {
     theme: "light",
     position: "bottom-right",
+    homeStyle: "hero",
     primaryColor: "#6e8efb", // Intercom-style blue
     secondaryColor: "#FFFFFF",
     backgroundColor: "#F9FAFB",
@@ -261,27 +288,35 @@ export const defaultWidget: Widget = {
     hostName: "Support Team",
     hostTitle: "Customer Success",
     hostPhoto: "",
-    welcomeMessage: "Hi there! How can we help you today?",
+    hostPhotoLight: "",
+    hostPhotoDark: "",
+    welcomeMessage: "Hey there\nHow can we help?",
+    welcomeMessagePrimary: "Hey there",
+    welcomeMessageSecondary: "How can we help?",
     quickResponses: [
-      "Book a demo",
-      "Chat with an expert",
-      "Get support"
+      "Support",
+      "Sales",
+      "Billing",
+      "Other"
     ],
     callbackPhone: "",
     teamAvailability: "Monday - Friday, 9am - 5pm",
-    greeting: "Hi there! 👋 Need any help?"
+    greeting: "Hey there"
   },
   behavior: {
     trigger: "time",
+    footerNavScope: "home_help",
     delay: 5,
     frequency: "once",
     displayOnMobile: true,
     greetingDelay: 5,
     greetingFrequency: "once",
-    greetingOnMobile: true
+    greetingOnMobile: true,
+    showAvailabilityStatus: true
   },
   integration: {
     calendlyUrl: "",
+    calendarSource: "calendly",
     collectLeadData: true,
     requiredFields: ["email", "name"],
     collectVisitorInfo: true,

@@ -11,6 +11,7 @@ import * as admin from 'firebase-admin';
 import { getDatabase } from 'firebase-admin/database';
 import { incrementTeamUsage } from './services/usage';
 import * as crypto from 'crypto';
+import { hasAiIncludedPlan } from './utils/plan-normalization';
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -56,8 +57,7 @@ async function ensureTeamAIEnabled(teamId: string): Promise<void> {
   const isTrialing = teamData.subscriptionStatus === 'trialing';
   const isActive = teamData.subscriptionStatus === 'active';
   // planType is intended paid plan, not entitlement source of truth
-  const hasPaidAIPlan =
-    teamData.planType === 'assist_automate' || teamData.planType === 'ai_manual';
+  const hasPaidAIPlan = hasAiIncludedPlan(teamData.planType);
 
   if (!isTrialing && !(hasPaidAIPlan && isActive)) {
     throw new Error('AI features are locked for this workspace.');

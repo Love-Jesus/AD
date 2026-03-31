@@ -4,8 +4,7 @@ import { httpsCallable } from "firebase/functions";
 import { FileText, Loader2, UploadCloud } from "lucide-react";
 import { db, functions } from "@/lib/firebase";
 import { useAuth } from "@/lib/useAuth";
-import { getPrimaryTeamId } from "@/services/getUserTeams";
-import { uploadMultipleFiles, isAllowedFileType } from "@/services/fileUpload";
+import { uploadMultipleFiles } from "@/services/fileUpload";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,7 +13,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { getAIEntitlement } from "@/services/entitlements";
-import { HelpCenterSettings } from "@/components/settings/help-center-settings";
 
 type KnowledgeUpload = {
   id: string;
@@ -50,17 +48,37 @@ const PRODUCT_AREAS = [
 
 const KB_ALLOWED_TYPES = new Set([
   "application/pdf",
-  "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "text/plain",
-  "text/csv"
+  "text/csv",
+  "application/csv",
+  "application/vnd.ms-excel"
 ]);
+const KB_ALLOWED_EXTENSIONS = new Set(["pdf", "docx", "txt", "text", "csv"]);
 
-export function KnowledgeBaseSettings() {
+const getFileExtension = (name: string) => {
+  const ext = (name.split(".").pop() || "").trim().toLowerCase();
+  return ext;
+};
+
+const isKnowledgeFileAllowed = (file: File) => {
+  const ext = getFileExtension(file.name);
+  if (!KB_ALLOWED_EXTENSIONS.has(ext)) return false;
+  if (!file.type) return true;
+  if (file.type === "application/vnd.ms-excel") {
+    // Browsers often label CSV as application/vnd.ms-excel.
+    return ext === "csv";
+  }
+  return KB_ALLOWED_TYPES.has(file.type);
+};
+
+type KnowledgeBaseSettingsProps = {
+  teamId: string | null;
+};
+
+export function KnowledgeBaseSettings({ teamId }: KnowledgeBaseSettingsProps) {
   const { user } = useAuth();
-  const [teamId, setTeamId] = useState<string | null>(null);
+  const userId = user?.uid ?? null;
   const [uploads, setUploads] = useState<KnowledgeUpload[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -77,71 +95,74 @@ export function KnowledgeBaseSettings() {
   const [healthRunning, setHealthRunning] = useState(false);
   const [aiAccess, setAiAccess] = useState(false);
   const [billingIssue, setBillingIssue] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId || !teamId) {
+      setUploads([]);
+      setHealthQuestions("");
+      setHealthScore(null);
+      setHealthTotal(null);
+      setHealthHitCount(null);
+      setHealthGaps([]);
+      setHealthLastRun(null);
+      setAiAccess(false);
+      setBillingIssue(false);
       setLoading(false);
       return;
     }
 
     let unsubscribeUploads = () => {};
     let unsubscribeTeam = () => {};
+    setLoading(true);
 
-    const loadTeam = async () => {
-      try {
-        const team = await getPrimaryTeamId();
-        setTeamId(team);
+    const uploadsQuery = query(
+      collection(db, "knowledgeBaseUploads"),
+      where("teamId", "==", teamId),
+      orderBy("createdAt", "desc")
+    );
 
-        const uploadsQuery = query(
-          collection(db, "knowledgeBaseUploads"),
-          where("teamId", "==", team),
-          orderBy("createdAt", "desc")
-        );
+    unsubscribeUploads = onSnapshot(uploadsQuery, (snapshot) => {
+      const nextUploads: KnowledgeUpload[] = snapshot.docs.map((docSnap) => {
+        const data = docSnap.data();
+        return {
+          id: docSnap.id,
+          fileName: data.fileName,
+          fileUrl: data.fileUrl,
+          docType: data.docType,
+          productArea: data.productArea,
+          language: data.language,
+          status: data.status,
+          createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : null
+        };
+      });
+      setUploads(nextUploads);
+    });
 
-        unsubscribeUploads = onSnapshot(uploadsQuery, (snapshot) => {
-          const nextUploads: KnowledgeUpload[] = snapshot.docs.map((docSnap) => {
-            const data = docSnap.data();
-            return {
-              id: docSnap.id,
-              fileName: data.fileName,
-              fileUrl: data.fileUrl,
-              docType: data.docType,
-              productArea: data.productArea,
-              language: data.language,
-              status: data.status,
-              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : null
-            };
-          });
-          setUploads(nextUploads);
-        });
+    const teamRef = doc(db, "teams", teamId);
+    unsubscribeTeam = onSnapshot(teamRef, (teamSnap) => {
+      const teamData = teamSnap.data();
+      const questions = (teamData?.knowledge_health_questions || []) as string[];
+      setHealthQuestions(questions.join("\n"));
+      setHealthScore(teamData?.knowledge_health_score ?? null);
+      setHealthTotal(teamData?.knowledge_health_total ?? null);
+      setHealthHitCount(teamData?.knowledge_health_hit_count ?? null);
+      setHealthGaps(teamData?.knowledge_health_gaps || []);
+      setHealthLastRun(teamData?.knowledge_health_last_run || null);
+      const { canUseAI, billingBlocked } = getAIEntitlement(teamData);
+      setBillingIssue(billingBlocked);
+      setAiAccess(canUseAI);
+      setLoading(false);
+    }, (err) => {
+      console.error("Failed to load team knowledge state:", err);
+      setLoading(false);
+    });
 
-        const teamRef = doc(db, "teams", team);
-        unsubscribeTeam = onSnapshot(teamRef, (teamSnap) => {
-          const teamData = teamSnap.data();
-          const questions = (teamData?.knowledge_health_questions || []) as string[];
-          setHealthQuestions(questions.join("\n"));
-          setHealthScore(teamData?.knowledge_health_score ?? null);
-          setHealthTotal(teamData?.knowledge_health_total ?? null);
-          setHealthHitCount(teamData?.knowledge_health_hit_count ?? null);
-          setHealthGaps(teamData?.knowledge_health_gaps || []);
-          setHealthLastRun(teamData?.knowledge_health_last_run || null);
-          const { canUseAI, billingBlocked } = getAIEntitlement(teamData);
-          setBillingIssue(billingBlocked);
-          setAiAccess(canUseAI);
-        });
-      } catch (err) {
-        console.error("Failed to load knowledge uploads:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadTeam();
     return () => {
       unsubscribeUploads();
       unsubscribeTeam();
     };
-  }, [user]);
+  }, [userId, teamId]);
 
   const canUpload = useMemo(() => {
     return !!teamId && selectedFiles.length > 0 && !uploading;
@@ -150,30 +171,37 @@ export function KnowledgeBaseSettings() {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files ? Array.from(event.target.files) : [];
     setSelectedFiles(files);
+    setUploadError(null);
   };
 
   const handleUpload = async () => {
     if (!teamId || selectedFiles.length === 0) return;
 
-    const invalidFile = selectedFiles.find(
-      (file) => !isAllowedFileType(file) || !KB_ALLOWED_TYPES.has(file.type)
-    );
+    const invalidFile = selectedFiles.find((file) => !isKnowledgeFileAllowed(file));
     if (invalidFile) {
-      alert(`File type not allowed: ${invalidFile.name}`);
+      setUploadError(`File type not allowed: ${invalidFile.name}. Use PDF, DOCX, TXT, or CSV.`);
       return;
     }
 
     setUploading(true);
+    setUploadError(null);
     try {
-      const uploaded = await uploadMultipleFiles(selectedFiles, `knowledge-base/${teamId}`);
+      const uploaded = await uploadMultipleFiles(
+        selectedFiles,
+        `knowledge-base/${teamId}`,
+        { validateFileType: isKnowledgeFileAllowed }
+      );
 
       await Promise.all(
-        uploaded.map((file) =>
+        uploaded.map((file, index) =>
           addDoc(collection(db, "knowledgeBaseUploads"), {
             teamId,
-            userId: user?.uid || "unknown",
+            userId: userId || "unknown",
             fileName: file.name,
             fileUrl: file.url,
+            filePath: file.path,
+            fileSize: selectedFiles[index]?.size || 0,
+            contentType: file.contentType || selectedFiles[index]?.type || "",
             docType,
             productArea,
             language,
@@ -188,7 +216,7 @@ export function KnowledgeBaseSettings() {
       if (input) input.value = "";
     } catch (err) {
       console.error("Upload failed:", err);
-      alert("Upload failed. Please try again.");
+      setUploadError("Upload failed. Please try again.");
     } finally {
       setUploading(false);
     }
@@ -199,7 +227,8 @@ export function KnowledgeBaseSettings() {
     const questions = healthQuestions
       .split("\n")
       .map((q) => q.trim())
-      .filter(Boolean);
+      .filter(Boolean)
+      .slice(0, 25);
 
     try {
       await updateDoc(doc(db, "teams", teamId), {
@@ -235,8 +264,6 @@ export function KnowledgeBaseSettings() {
 
   return (
     <div className="space-y-6">
-      <HelpCenterSettings teamId={teamId} />
-
       {!aiAccess && (
         <Card className="border-amber-200 bg-amber-50">
           <CardHeader>
@@ -244,7 +271,7 @@ export function KnowledgeBaseSettings() {
             <CardDescription>
               {billingIssue
                 ? "Payment failed. AI features are disabled until billing is updated."
-                : "Upgrade to Assist + Automate to unlock the Knowledge Builder and AI analytics."}
+                : "Upgrade to Autonomous to unlock the Knowledge Builder and AI analytics."}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -252,13 +279,6 @@ export function KnowledgeBaseSettings() {
 
       {aiAccess && (
         <>
-      <div>
-        <h3 className="text-lg font-medium">Knowledge Base</h3>
-        <p className="text-sm text-muted-foreground">
-          Upload internal docs and product info so the agent can answer accurately.
-        </p>
-      </div>
-
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -322,6 +342,9 @@ export function KnowledgeBaseSettings() {
             <p className="text-xs text-muted-foreground">
               Supported formats: PDF, DOCX, TXT, CSV. Max 10MB each.
             </p>
+            {uploadError && (
+              <p className="text-xs text-red-500">{uploadError}</p>
+            )}
           </div>
 
           <div className="flex items-center gap-3">

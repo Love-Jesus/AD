@@ -43,6 +43,12 @@ export const deleteUserData = async (teamId: string, email: string) => {
   return result.data as { success: boolean; deletedConversations?: number; deletedSessions?: number };
 };
 
+export const deleteOwnAccount = async () => {
+  const callable = httpsCallable(functions, "deleteOwnAccount");
+  const result = await callable({});
+  return result.data as { success: boolean };
+};
+
 export const exportConversation = async (payload: {
   teamId: string;
   widgetId: string;

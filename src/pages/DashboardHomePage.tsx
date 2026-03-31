@@ -499,17 +499,17 @@ type DashboardNavItem = {
 
 function DashboardSidebar({ items, activeKey }: { items: DashboardNavItem[]; activeKey: DashboardNavItem["key"] }) {
   return (
-    <aside className="w-60 max-w-[240px] shrink-0 border-r border-white/10 bg-transparent">
+    <aside className="w-60 max-w-[240px] shrink-0 border-r border-border bg-transparent">
       <div className="flex h-full flex-col">
-        <div className="border-b border-white/10 px-4 py-4 min-h-[64px]">
+        <div className="border-b border-border px-4 py-4 min-h-[64px]">
           <div className="flex items-center gap-3">
-            <p className="text-lg font-semibold text-white">Dashboard</p>
+            <p className="text-lg font-semibold text-foreground">Dashboard</p>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-3">
           <div className="space-y-6">
             <div className="space-y-2">
-              <div className="flex items-center gap-2 px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500/70">
+              <div className="flex items-center gap-2 px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                 Overview
               </div>
               <div className="space-y-1">
@@ -523,21 +523,21 @@ function DashboardSidebar({ items, activeKey }: { items: DashboardNavItem[]; act
                       data-active={isActive}
                       className={`settings-nav-button group w-full rounded-2xl border border-transparent px-3 py-2 text-left transition ${
                         isActive
-                          ? "bg-[#151a24] text-white"
-                          : "text-slate-400 hover:bg-[#111623] hover:text-white"
+                          ? "bg-muted/50 text-foreground"
+                          : "text-muted-foreground hover:bg-muted/30 hover:text-foreground"
                       }`}
                     >
                       <div className="flex items-center gap-3">
                         <span
                           className={`flex h-7 w-7 items-center justify-center rounded-lg border border-transparent ${
                             isActive
-                              ? "bg-[#1a2030] text-slate-200"
-                              : "text-slate-500 group-hover:text-slate-200"
+                              ? "bg-muted/60 text-foreground"
+                              : "text-muted-foreground group-hover:text-foreground"
                           }`}
                         >
-                          <Icon className="h-3.5 w-3.5" />
+                          <Icon className="dashboard-nav-icon h-4 w-4" strokeWidth={2} aria-hidden="true" />
                         </span>
-                        <span className="text-[13px] font-medium text-slate-200">{item.label}</span>
+                        <span className="text-[13px] font-medium text-inherit">{item.label}</span>
                       </div>
                     </Link>
                   );
@@ -2683,7 +2683,7 @@ export default function DashboardHomePage() {
                 <p className="mt-2 text-sm text-slate-400">
                   {billingIssue
                     ? "Payment failed. AI features are disabled until billing is updated."
-                    : "Upgrade to Assist + Automate to unlock AI analytics and automation insights."}
+                    : "Upgrade to Autonomous to unlock AI analytics and automation insights."}
                 </p>
               </section>
             )} 

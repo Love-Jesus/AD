@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -50,14 +50,8 @@ export const AssignmentDropdown: React.FC<AssignmentDropdownProps> = ({
   // Use team context instead of localStorage
   const teamContext = useTeamContext();
 
-  useEffect(() => {
-    if (teamContext.isInitialized && teamContext.currentTeamId) {
-      loadTeammates();
-    }
-  }, [teamContext.isInitialized, teamContext.currentTeamId]);
-
   // Load teammates using the same logic as AgentDashboardPage
-  const loadTeammates = async () => {
+  const loadTeammates = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -223,7 +217,13 @@ export const AssignmentDropdown: React.FC<AssignmentDropdownProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [teamContext.currentTeamId]);
+
+  useEffect(() => {
+    if (teamContext.isInitialized && teamContext.currentTeamId) {
+      void loadTeammates();
+    }
+  }, [teamContext.isInitialized, teamContext.currentTeamId, loadTeammates]);
   
   const handleAssign = async (agentId: string, agentName: string) => {
     try {

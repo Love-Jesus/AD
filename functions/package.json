@@ -3,6 +3,12 @@
   "scripts": {
     "build": "tsc",
     "build:watch": "tsc --watch",
+    "test:lifecycle": "node scripts/lifecycle-release-gate.cjs",
+    "test:lifecycle:emulator": "firebase --config ../firebase.json emulators:exec --project adealo-ce238 --only firestore,database \"node scripts/lifecycle-emulator-integration.cjs\"",
+    "gate:lifecycle": "npm run build && npm run test:lifecycle",
+    "qa:emails": "npm run build && node scripts/email-template-qa.cjs",
+    "ops:email:dns-verify": "node scripts/email-dns-verify.cjs",
+    "ops:email:webhook-smoke": "node scripts/resend-webhook-smoke.cjs",
     "serve": "npm run build && firebase emulators:start --only functions",
     "shell": "npm run build && firebase functions:shell",
     "start": "npm run shell",

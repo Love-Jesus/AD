@@ -5,8 +5,9 @@ import { getCustomerByUserId } from './customers';
 
 // Subscription plan IDs - these would be created in the Stripe dashboard
 export const SUBSCRIPTION_PLANS = {
-  TEAM_SUPPORT: 'team_support',
-  ASSIST_AUTOMATE: 'assist_automate'
+  CORE: 'core',
+  AUTONOMOUS: 'autonomous',
+  AGENCY: 'agency'
 };
 
 // Subscription status types
@@ -64,6 +65,9 @@ export async function createSubscription(
       trial_end: trialEnd,
       expand: ['latest_invoice.payment_intent']
     });
+    const primaryItem = subscription.items?.data?.[0];
+    const currentPeriodStart = primaryItem?.current_period_start ?? subscription.start_date ?? subscription.created;
+    const currentPeriodEnd = primaryItem?.current_period_end ?? subscription.trial_end ?? subscription.created;
     
     // Store subscription data in Firestore
     await admin.firestore().collection('subscriptions').doc(subscription.id).set({
@@ -72,8 +76,8 @@ export async function createSubscription(
       customerId,
       status: subscription.status,
       planId,
-      currentPeriodStart: subscription.current_period_start,
-      currentPeriodEnd: subscription.current_period_end,
+      currentPeriodStart,
+      currentPeriodEnd,
       cancelAtPeriodEnd: subscription.cancel_at_period_end,
       trialEnd: subscription.trial_end,
       createdAt: subscription.created,

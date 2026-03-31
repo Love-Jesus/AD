@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { getTeamMemberByUserId } from './teamMembers';
+import { normalizePlanId } from '@/lib/plan-normalization';
 
 const isActiveTeamMemberStatus = (status?: string) => {
   if (!status) return true;
@@ -25,14 +26,36 @@ export interface Team {
   id: string;
   name: string;
   ownerId: string;
+  teamInboxes?: Array<{
+    id: string;
+    name: string;
+    channelType?: 'email' | 'chat';
+    mailboxId?: string;
+    mailboxAddress?: string;
+    mailboxDisplayName?: string;
+    routingMode?: 'manual' | 'default_owner' | 'round_robin';
+    defaultAssigneeUserId?: string;
+    status?: 'active' | 'invalid';
+    invalidReason?: string;
+  }>;
   subscriptionTier?: 'free' | 'basic' | 'pro' | 'enterprise';
   trialGateCompleted?: boolean;
-  planType?: 'team_support' | 'assist_automate'; // Intended paid plan (not entitlement)
+  planType?: 'core' | 'autonomous' | 'agency'; // Intended paid plan (not entitlement)
+  logoUrl?: string;
   companyName?: string;
   companySize?: string;
   teamSize?: string;
+  calendarProvider?: 'none' | 'google' | 'microsoft';
+  calendarConnectionId?: string | null;
+  defaultMailboxId?: string;
   defaultAgentId?: string;
-  trialStartTrigger?: 'copied_embed' | 'sent_to_dev' | 'install_detected' | 'published';
+  trialStartTrigger?:
+    | 'signup'
+    | 'login_repair'
+    | 'copied_embed'
+    | 'sent_to_dev'
+    | 'install_detected'
+    | 'published';
   trialStartedAt?: any;
   trialGateTriggeredAt?: Timestamp | FieldValue;
   trialStatus?: 'pending' | 'active' | 'ended';
@@ -54,6 +77,12 @@ export interface Team {
 // Collection reference
 const teamsRef = collection(db, 'teams');
 
+const normalizeTeamPlanType = (data: any): any => {
+  const normalizedPlan = normalizePlanId(data?.planType ?? null);
+  if (!normalizedPlan) return data;
+  return { ...data, planType: normalizedPlan };
+};
+
 /**
  * Create a new team
  */
@@ -61,7 +90,7 @@ export const createTeam = async (
   name: string,
   ownerId: string,
   subscriptionTier: 'free' | 'basic' | 'pro' | 'enterprise' = 'free',
-  planType?: 'team_support' | 'assist_automate' // Intended paid plan
+  planType?: 'core' | 'autonomous' | 'agency' // Intended paid plan
 ): Promise<string> => {
   // Generate a unique ID for the team
   const teamId = doc(teamsRef).id;
@@ -90,7 +119,7 @@ export const getTeamById = async (teamId: string): Promise<Team | null> => {
   const docSnap = await getDoc(docRef);
   
   if (docSnap.exists()) {
-    return { id: docSnap.id, ...docSnap.data() } as Team;
+    return { id: docSnap.id, ...normalizeTeamPlanType(docSnap.data()) } as Team;
   }
   
   return null;
@@ -100,12 +129,18 @@ export const getTeamById = async (teamId: string): Promise<Team | null> => {
  * Get a team by owner ID
  */
 export const getTeamByOwnerId = async (ownerId: string): Promise<Team | null> => {
-  const q = query(teamsRef, where('ownerId', '==', ownerId), limit(1));
-  const querySnapshot = await getDocs(q);
-  
-  if (!querySnapshot.empty) {
-    const doc = querySnapshot.docs[0];
-    return { id: doc.id, ...doc.data() } as Team;
+  try {
+    const q = query(teamsRef, where('ownerId', '==', ownerId), limit(1));
+    const querySnapshot = await getDocs(q);
+    
+    if (!querySnapshot.empty) {
+      const doc = querySnapshot.docs[0];
+      return { id: doc.id, ...normalizeTeamPlanType(doc.data()) } as Team;
+    }
+  } catch (error) {
+    // Some rulesets block owner lookups before membership exists.
+    // Callers can safely treat this as "no owned team" and continue provisioning.
+    console.warn('getTeamByOwnerId lookup failed, returning null:', error);
   }
   
   return null;

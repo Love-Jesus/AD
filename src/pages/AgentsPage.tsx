@@ -82,8 +82,15 @@ export default function AgentsPage() {
         }
 
         const admin = await isTeamAdmin(userId, teamData.id);
+        const isAgencyPlan =
+          (teamData.planType === "agency" || teamData.subscriptionTier === "enterprise") &&
+          (teamData.subscriptionStatus === "active" || teamData.subscriptionStatus === "trialing");
         setTeam(teamData);
         setIsAdmin(admin);
+        if (!isAgencyPlan) {
+          navigate("/settings?section=channels-agents", { replace: true });
+          return;
+        }
         await loadAgents(teamData, admin);
       } catch (err) {
         console.error("Failed to load agents:", err);
@@ -94,7 +101,7 @@ export default function AgentsPage() {
     };
 
     bootstrap();
-  }, []);
+  }, [navigate]);
 
   const handleRefresh = async () => {
     if (!team) return;
@@ -140,6 +147,16 @@ export default function AgentsPage() {
         </div>
       </div>
     );
+  }
+
+  if (
+    team &&
+    !(
+      (team.planType === "agency" || team.subscriptionTier === "enterprise") &&
+      (team.subscriptionStatus === "active" || team.subscriptionStatus === "trialing")
+    )
+  ) {
+    return null;
   }
 
   return (

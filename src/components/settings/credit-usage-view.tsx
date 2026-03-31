@@ -28,9 +28,22 @@ interface UsageMetric {
 
 export function CreditUsageView() {
   const { user } = useAuth();
-  const [usageData, setUsageData] = useState<{ aiResolutions: number; copilotTokens: number; periodStart?: Date | null; periodEnd?: Date | null }>({
+  const [usageData, setUsageData] = useState<{
+    aiResolutions: number;
+    copilotTokens: number;
+    includedResolutions: number;
+    billableResolutions: number;
+    reportedBillableResolutions: number;
+    planType?: string | null;
+    periodStart?: Date | null;
+    periodEnd?: Date | null;
+  }>({
     aiResolutions: 0,
     copilotTokens: 0,
+    includedResolutions: 0,
+    billableResolutions: 0,
+    reportedBillableResolutions: 0,
+    planType: null,
     periodStart: null,
     periodEnd: null
   });
@@ -45,24 +58,67 @@ export function CreditUsageView() {
 
   useEffect(() => {
     if (!user) return;
-    let unsubscribeUsage = () => {};
+    let unsubscribeTeam = () => {};
+    let unsubscribeUsagePeriod = () => {};
+    let unsubscribeLegacyUsage = () => {};
 
     const loadUsage = async () => {
       try {
         const primaryTeam = await getPrimaryTeamId();
         if (!primaryTeam) return;
+        const teamRef = doc(db, "teams", primaryTeam);
+        unsubscribeTeam = onSnapshot(teamRef, (teamSnap) => {
+          const teamData = teamSnap.data() || {};
+          const currentPeriodStart = Number(teamData.currentPeriodStart || 0);
+          const currentPeriodEnd = Number(teamData.currentPeriodEnd || 0);
+          const planType = typeof teamData.planType === "string" ? teamData.planType : null;
 
+          unsubscribeUsagePeriod();
+          if (currentPeriodStart > 0 && currentPeriodEnd > 0) {
+            const usagePeriodRef = doc(
+              db,
+              "teamAiUsagePeriods",
+              `${primaryTeam}_${currentPeriodStart}_${currentPeriodEnd}`
+            );
+            unsubscribeUsagePeriod = onSnapshot(usagePeriodRef, (periodSnap) => {
+              const data = periodSnap.data() || {};
+              setUsageData((prev) => ({
+                ...prev,
+                aiResolutions: Number(data.totalResolutions || 0),
+                includedResolutions: Number(
+                  data.includedResolutions ||
+                    teamData.includedResolutions ||
+                    ((planType === "autonomous" || planType === "agency") ? 500 : 0)
+                ),
+                billableResolutions: Number(data.billableResolutions || 0),
+                reportedBillableResolutions: Number(data.reportedBillableResolutions || 0),
+                planType,
+                periodStart: currentPeriodStart ? new Date(currentPeriodStart * 1000) : null,
+                periodEnd: currentPeriodEnd ? new Date(currentPeriodEnd * 1000) : null
+              }));
+            });
+          } else {
+            setUsageData((prev) => ({
+              ...prev,
+              includedResolutions:
+                planType === "autonomous" || planType === "agency"
+                  ? Number(teamData.includedResolutions || 500)
+                  : 0,
+              planType
+            }));
+          }
+        });
+
+        // Keep Copilot usage from existing monthly counter until fully migrated.
         const now = new Date();
-        const periodKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-        const usageRef = doc(db, "teamUsage", `${primaryTeam}_${periodKey}`);
-        unsubscribeUsage = onSnapshot(usageRef, (snap) => {
-          const data = snap.data();
-          setUsageData({
-            aiResolutions: data?.aiResolutions || 0,
-            copilotTokens: data?.copilotTokens || data?.copilotResolutions || 0,
-            periodStart: data?.periodStart?.toDate ? data.periodStart.toDate() : null,
-            periodEnd: data?.periodEnd?.toDate ? data.periodEnd.toDate() : null
-          });
+        const periodKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+        const legacyUsageRef = doc(db, "teamUsage", `${primaryTeam}_${periodKey}`);
+        unsubscribeLegacyUsage = onSnapshot(legacyUsageRef, (snap) => {
+          const data = snap.data() || {};
+          setUsageData((prev) => ({
+            ...prev,
+            copilotTokens: Number(data.copilotTokens || data.copilotResolutions || 0)
+          }));
         });
       } catch (err) {
         console.error("Failed to load usage data:", err);
@@ -72,7 +128,9 @@ export function CreditUsageView() {
     loadUsage();
 
     return () => {
-      unsubscribeUsage();
+      unsubscribeTeam();
+      unsubscribeUsagePeriod();
+      unsubscribeLegacyUsage();
     };
   }, [user]);
 
@@ -87,9 +145,15 @@ export function CreditUsageView() {
     return { status: 'good', color: 'text-green-600' };
   };
 
-  const includedResolutions = 1000;
+  const includedResolutions =
+    usageData.includedResolutions > 0
+      ? usageData.includedResolutions
+      : usageData.planType === "autonomous" || usageData.planType === "agency"
+        ? 500
+        : 0;
   const aiUsed = usageData.aiResolutions || 0;
   const copilotTokens = usageData.copilotTokens || 0;
+  const overageResolutions = Math.max(aiUsed - includedResolutions, 0);
   const usageMetrics: UsageMetric[] = useMemo(() => ([
     {
       type: 'ai',
@@ -135,7 +199,11 @@ export function CreditUsageView() {
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Included This Month</p>
                 <p className="text-2xl font-bold">{includedResolutions.toLocaleString()}</p>
-                <p className="text-xs text-muted-foreground">AI resolutions included in Assist + Automate</p>
+                <p className="text-xs text-muted-foreground">
+                  {(usageData.planType === "autonomous" || usageData.planType === "agency")
+                    ? "Included AI resolutions for this billing period"
+                    : "Core includes no autonomous AI resolutions"}
+                </p>
               </div>
               <div className="p-2 bg-green-100 rounded-lg dark:bg-green-900">
                 <Zap className="h-6 w-6 text-green-600 dark:text-green-400" />
@@ -202,7 +270,7 @@ export function CreditUsageView() {
                     <div>
                       <h4 className="font-medium">{usage.name}</h4>
                       <p className="text-sm text-muted-foreground">
-                        {usage.total
+                        {usage.total !== null && usage.total !== undefined
                           ? `${usage.used.toLocaleString()} of ${usage.total.toLocaleString()} used`
                           : `${usage.used.toLocaleString()} ${usage.unit || ''} used`}
                       </p>
@@ -248,15 +316,23 @@ export function CreditUsageView() {
             <div className="p-4 border rounded-lg">
               <h4 className="font-medium mb-2">Included Usage</h4>
               <p className="text-sm text-muted-foreground">
-                Assist + Automate includes 1,000 AI resolutions per month. Usage resets monthly.
+                Autonomous and Agency include 500 AI resolutions per Stripe billing period.
               </p>
             </div>
             <div className="p-4 border rounded-lg">
               <h4 className="font-medium mb-2">Need More Usage?</h4>
               <p className="text-sm text-muted-foreground">
-                Contact support to add more usage blocks when you’re ready to scale.
+                Additional AI resolutions are billed automatically at €0.49 each.
               </p>
             </div>
+            {overageResolutions > 0 && (
+              <div className="p-4 border rounded-lg md:col-span-2">
+                <h4 className="font-medium mb-2">Current Overage</h4>
+                <p className="text-sm text-muted-foreground">
+                  {overageResolutions.toLocaleString()} overage AI resolutions recorded this period.
+                </p>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

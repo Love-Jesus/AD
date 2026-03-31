@@ -8,6 +8,8 @@ const app_1 = require("firebase-admin/app");
 const firestore_2 = require("firebase-admin/firestore");
 const database_2 = require("firebase-admin/database");
 const logger_1 = require("./utils/logger");
+const lifecycle_transitions_1 = require("./lifecycle-transitions");
+const lifecycle_contract_1 = require("./lifecycle-contract");
 // Initialize Firebase Admin SDK (if not already done)
 try {
     (0, app_1.initializeApp)();
@@ -26,6 +28,21 @@ const getRtdb = () => {
 };
 // Create a logger for this module
 const logger = (0, logger_1.createLogger)('QueueManager');
+const MAX_FALLBACK_CHATS_PER_RUN = 300;
+const DEFAULT_QUEUE_TIMEOUT_SECONDS = 300;
+const DEFAULT_FALLBACK_MESSAGE = 'All agents are currently busy. Please leave a message or schedule a callback.';
+const toDate = (value) => {
+    if (!value)
+        return null;
+    if (value instanceof Date)
+        return value;
+    if (typeof value === 'number' && Number.isFinite(value))
+        return new Date(value);
+    if (typeof value.toDate === 'function') {
+        return value.toDate();
+    }
+    return null;
+};
 /**
  * Assigns the oldest overflow chat to an available agent for manual follow-up.
  * @param agentId The ID of the agent who just became available.
@@ -47,15 +64,7 @@ async function assignOverflowChat(agentId, teamId) {
             logger.error(`Agent ${agentId} does not belong to team ${teamId}.`);
             return;
         }
-        // Get agent user data for role info
-        const agentUserRef = db.collection('users').doc(agentId);
-        const agentUserDoc = await agentUserRef.get();
-        if (!agentUserDoc.exists) {
-            logger.error(`Agent user data ${agentId} not found while checking overflow chats.`);
-            return;
-        }
-        const agentUserData = agentUserDoc.data();
-        const agentRole = agentTeamData.role || 'general';
+        const agentRole = agentTeamData.role || agentTeamData.department || agentTeamData.jobRole || 'general';
         // Find the oldest overflow chat for this team, prioritizing by agent role
         let overflowChatSnapshot = await db.collection('chat_overflow')
             .where('teamId', '==', teamId)
@@ -117,32 +126,30 @@ async function assignQueuedChat(agentId, teamId) {
         const queuedChatData = queuedChatDoc.data();
         const sessionId = queuedChatData.sessionId;
         const widgetId = queuedChatData.widgetId;
-        // Get agent data
-        const agentDoc = await db.collection('users').doc(agentId).get();
+        // Get agent data from teamMembers (routing authority).
+        const agentDoc = await db.collection('teamMembers').doc(agentId).get();
         if (!agentDoc.exists) {
             logger.error(`Agent ${agentId} not found while assigning queued chat.`);
             return;
         }
         const agentData = agentDoc.data();
-        // Update the chat session in Realtime Database
-        const sessionRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`);
-        await sessionRef.update({
-            status: 'assigned', // New status: assigned but not yet connected
-            agentId: agentId,
-            agentName: agentData?.displayName || agentData?.name || 'Support Agent',
-            assignedAt: { '.sv': 'timestamp' },
-            assignmentPending: false // Clear pending status
+        await (0, lifecycle_transitions_1.applySessionTransition)({
+            widgetId,
+            sessionId,
+            action: 'assign_agent',
+            actorType: 'system',
+            actorId: 'queue-manager',
+            source: 'queue_manager.assignQueuedChat',
+            reason: 'queue_auto_assign',
+            idempotencyKey: `queue_auto_assign:${widgetId}:${sessionId}:${agentId}`,
+            payload: {
+                assigneeUserId: agentId
+            }
         });
-        // Update the agent's status in Firestore with multi-chat support
-        const agentTeamMemberRef = db.collection('teamMembers').doc(agentId);
-        const agentTeamMemberDoc = await agentTeamMemberRef.get();
-        const agentTeamData = agentTeamMemberDoc.data();
-        const currentChatCount = (agentTeamData?.activeChatCount || 0) + 1;
-        const maxChats = agentTeamData?.maxConcurrentChats || 3;
-        await agentTeamMemberRef.update({
-            activeChatCount: currentChatCount,
-            currentChatSessionId: sessionId, // Keep for backward compatibility
-            isAvailable: currentChatCount < maxChats // Still available if under capacity
+        // Compatibility metadata for existing UI surfaces that still display agent card details.
+        await getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`).update({
+            agentId: agentId,
+            agentName: agentData?.displayName || agentData?.name || 'Support Agent'
         });
         // Remove the chat from the queue collection
         await queuedChatDoc.ref.delete();
@@ -199,38 +206,78 @@ exports.onAgentStatusChange = (0, firestore_1.onDocumentUpdated)('teamMembers/{a
  * Triggered periodically to handle queued chats that have exceeded their timeout.
  * It updates the session status to 'fallback_triggered' and sends a fallback message.
  */
-exports.handleFallback = (0, scheduler_1.onSchedule)('every 5 minutes', async (event) => {
+exports.handleFallback = (0, scheduler_1.onSchedule)('every 5 minutes', async (_event) => {
     logger.info('Running handleFallback scheduled function.');
     try {
         const now = new Date();
-        // Get all queued chats
-        const queuedChatsSnapshot = await db.collection('chat_queue')
-            .where('status', '==', 'in_queue')
-            .get();
+        let queuedChatsSnapshot;
+        try {
+            queuedChatsSnapshot = await db.collection('chat_queue')
+                .where('status', '==', 'in_queue')
+                .orderBy('queuedAt', 'asc')
+                .limit(MAX_FALLBACK_CHATS_PER_RUN)
+                .get();
+        }
+        catch (error) {
+            logger.warn('Falling back to non-ordered queue scan (likely missing index)', {
+                code: error?.code,
+                message: error?.message
+            });
+            queuedChatsSnapshot = await db.collection('chat_queue')
+                .where('status', '==', 'in_queue')
+                .limit(MAX_FALLBACK_CHATS_PER_RUN)
+                .get();
+        }
         if (queuedChatsSnapshot.empty) {
             logger.info('No chats in queue to process for fallback.');
             return;
         }
+        const widgetConfigCache = new Map();
+        const resolveWidgetFallbackConfig = async (widgetId) => {
+            const cached = widgetConfigCache.get(widgetId);
+            if (cached)
+                return cached;
+            const widgetConfigDoc = await db.collection('widgets').doc(widgetId).get();
+            const widgetConfig = widgetConfigDoc.data();
+            const resolved = {
+                queueTimeoutSeconds: widgetConfig?.features?.chat?.queueTimeoutSeconds || DEFAULT_QUEUE_TIMEOUT_SECONDS,
+                fallbackMessage: widgetConfig?.features?.chat?.fallbackMessage || DEFAULT_FALLBACK_MESSAGE,
+                enableCallbackOption: widgetConfig?.features?.chat?.enableCallbackOption ?? true
+            };
+            widgetConfigCache.set(widgetId, resolved);
+            return resolved;
+        };
         const batch = db.batch();
         let processedCount = 0;
         for (const doc of queuedChatsSnapshot.docs) {
             const queuedChatData = doc.data();
             const sessionId = queuedChatData.sessionId;
             const widgetId = queuedChatData.widgetId;
-            const queuedAt = queuedChatData.queuedAt instanceof Date ? queuedChatData.queuedAt : queuedChatData.queuedAt.toDate();
-            // Fetch widget config to get queueTimeoutSeconds and fallbackMessage
-            const widgetConfigDoc = await db.collection('widgets').doc(widgetId).get();
-            const widgetConfig = widgetConfigDoc.data();
-            const queueTimeoutSeconds = widgetConfig?.features?.chat?.queueTimeoutSeconds || 300; // Default to 5 minutes
-            const fallbackMessage = widgetConfig?.features?.chat?.fallbackMessage || "All agents are currently busy. Please leave a message or schedule a callback.";
-            const enableCallbackOption = widgetConfig?.features?.chat?.enableCallbackOption ?? true; // Default to true
+            if (!sessionId || !widgetId) {
+                logger.warn('Skipping malformed queued chat record', { docId: doc.id });
+                continue;
+            }
+            const queuedAt = toDate(queuedChatData.queuedAt);
+            if (!queuedAt) {
+                logger.warn('Skipping queued chat with invalid queuedAt', { sessionId, widgetId, queuedAt: queuedChatData.queuedAt });
+                continue;
+            }
+            const { queueTimeoutSeconds, fallbackMessage, enableCallbackOption } = await resolveWidgetFallbackConfig(widgetId);
             const timeInQueueSeconds = (now.getTime() - queuedAt.getTime()) / 1000;
             if (timeInQueueSeconds >= queueTimeoutSeconds) {
                 logger.info(`Session ${sessionId} exceeded queue timeout. Triggering fallback.`);
-                // Update session status in Realtime Database
+                await (0, lifecycle_transitions_1.applySessionTransition)({
+                    widgetId,
+                    sessionId,
+                    action: 'queue_for_human',
+                    actorType: 'system',
+                    actorId: 'queue-manager',
+                    source: 'queue_manager.handleFallback',
+                    reason: 'queue_timeout_fallback',
+                    idempotencyKey: `fallback_queue:${widgetId}:${sessionId}`
+                });
                 const sessionRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`);
                 await sessionRef.update({
-                    status: 'fallback_triggered',
                     fallbackTriggeredAt: { '.sv': 'timestamp' }
                 });
                 // Add fallback system message to the chat
@@ -241,7 +288,7 @@ exports.handleFallback = (0, scheduler_1.onSchedule)('every 5 minutes', async (e
                     timestamp: { '.sv': 'timestamp' },
                     sender: 'bot',
                     visitorUid: queuedChatData.visitorUid,
-                    enableCallbackOption: enableCallbackOption // Pass this to client for UI
+                    enableCallbackOption // Pass this to client for UI
                 });
                 // Remove from chat_queue collection
                 batch.delete(doc.ref);
@@ -255,55 +302,35 @@ exports.handleFallback = (0, scheduler_1.onSchedule)('every 5 minutes', async (e
         else {
             logger.info('No chats required fallback processing.');
         }
+        if (queuedChatsSnapshot.size >= MAX_FALLBACK_CHATS_PER_RUN) {
+            logger.warn('Fallback processor reached per-run cap; backlog may remain', {
+                cap: MAX_FALLBACK_CHATS_PER_RUN,
+                scanned: queuedChatsSnapshot.size
+            });
+        }
     }
     catch (error) {
         logger.error('Error in handleFallback scheduled function:', error);
     }
 });
 /**
- * Triggered when a chat session ends.
- * Updates the assigned agent's availability status.
+ * Triggered on session updates to observe ownership transitions.
+ * Capacity side effects are handled centrally inside the lifecycle transition helper.
  */
-exports.onChatSessionEnd = (0, database_1.onValueUpdated)('widget_sessions/{widgetId}/{sessionId}/status', async (event) => {
+exports.onChatSessionEnd = (0, database_1.onValueUpdated)('widget_sessions/{widgetId}/{sessionId}', async (event) => {
     const { widgetId, sessionId } = event.params;
-    const newValue = event.data.after.val();
-    const previousValue = event.data.before.val();
-    // Only proceed if status changed to 'ended'
-    if (newValue === 'ended' && previousValue !== 'ended') {
-        logger.info(`Chat session ${sessionId} in widget ${widgetId} has ended.`);
-        try {
-            const sessionRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`);
-            const sessionSnapshot = await sessionRef.get();
-            const sessionData = sessionSnapshot.val();
-            if (sessionData && sessionData.agentId) {
-                const teamId = sessionData.teamId;
-                const agentId = sessionData.agentId;
-                if (teamId && agentId) {
-                    const agentTeamMemberRef = db.collection('teamMembers').doc(agentId);
-                    const agentTeamMemberDoc = await agentTeamMemberRef.get();
-                    if (agentTeamMemberDoc.exists) {
-                        const agentTeamData = agentTeamMemberDoc.data();
-                        const currentChatCount = Math.max((agentTeamData.activeChatCount || 1) - 1, 0);
-                        const maxChats = agentTeamData.maxConcurrentChats || 3;
-                        await agentTeamMemberRef.update({
-                            activeChatCount: currentChatCount,
-                            currentChatSessionId: currentChatCount === 0 ? null : agentTeamData.currentChatSessionId, // Clear if no active chats
-                            isAvailable: currentChatCount < maxChats // Available if under capacity
-                        });
-                        logger.info(`Agent ${agentId} chat count decremented to ${currentChatCount} after session ${sessionId} ended.`);
-                    }
-                }
-                else {
-                    logger.warn(`Missing teamId or agentId for session ${sessionId} to update agent status.`);
-                }
-            }
-            else {
-                logger.info(`Session ${sessionId} ended without an assigned agent or session data.`);
-            }
-        }
-        catch (error) {
-            logger.error(`Error updating agent status after session ${sessionId} ended:`, error);
-        }
+    const beforeRaw = event.data.before.val() || {};
+    const afterRaw = event.data.after.val() || {};
+    const before = (0, lifecycle_contract_1.normalizeCanonicalSessionState)(beforeRaw);
+    const after = (0, lifecycle_contract_1.normalizeCanonicalSessionState)(afterRaw);
+    const ownerReleased = before.ownerType === 'agent' && after.ownerType !== 'agent';
+    if (ownerReleased) {
+        logger.info('Canonical owner moved away from agent. Capacity is handled by transition helper.', {
+            widgetId,
+            sessionId,
+            previousOwnerId: before.ownerId,
+            nextOwnerType: after.ownerType
+        });
     }
 });
 //# sourceMappingURL=queue-manager.js.map

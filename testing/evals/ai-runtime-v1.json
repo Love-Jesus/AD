@@ -1,0 +1,51 @@
+{
+  "version": "v1",
+  "release_gates": {
+    "schema_pass_rate_min": 0.99,
+    "routing_accuracy_min": 0.98,
+    "side_effect_duplication_max": 0,
+    "persistence_sla_min": 0.999,
+    "p95_latency_ms_max": 3500
+  },
+  "scenarios": [
+    "mode_routing_ai_first",
+    "mode_routing_hybrid_humans_available",
+    "mode_routing_hybrid_humans_unavailable",
+    "mode_routing_human_only",
+    "support_grounded_with_sources",
+    "support_no_source_clarify",
+    "support_no_source_escalate",
+    "booking_happy_path",
+    "booking_missing_prerequisite",
+    "explicit_human_request_handoff",
+    "frustration_threshold_escalation",
+    "confirm_resolution_yes_solved",
+    "confirm_resolution_no_need_help",
+    "multilingual_basic_localized_response",
+    "out_of_hours_policy",
+    "invalid_options_recovery",
+    "retry_replay_idempotency"
+  ],
+  "observability_required_fields": [
+    "routing_decision",
+    "owner_before",
+    "owner_after",
+    "lifecycle_before",
+    "lifecycle_after",
+    "trust_state",
+    "ui_action_requested",
+    "ui_action_rendered",
+    "tool_calls",
+    "side_effect_attempts",
+    "side_effect_results",
+    "persistence_result",
+    "latency_ms"
+  ],
+  "rollout": [
+    "phase_1_staging_feature_flags",
+    "phase_2_replay_recent_conversations",
+    "phase_3_canary_5_to_10_percent",
+    "phase_4_gated_ramp_25_50_100",
+    "phase_5_remove_legacy_paths"
+  ]
+}

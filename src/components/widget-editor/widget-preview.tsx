@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { WidgetConfig } from '../../types/widget/config.types';
 import { EnhancedWidgetConfig } from '../../types/widget/enhanced-config.types';
+import { getWidgetScriptUrl } from '@/lib/runtime-config';
 
 interface WidgetPreviewProps {
   config: WidgetConfig | EnhancedWidgetConfig;
@@ -10,6 +11,7 @@ interface WidgetPreviewProps {
 export function WidgetPreview({ config, scale = 1 }: WidgetPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const widgetScriptSrc = getWidgetScriptUrl();
 
   useEffect(() => {
     if (!containerRef.current || !iframeRef.current) return;
@@ -62,7 +64,7 @@ export function WidgetPreview({ config, scale = 1 }: WidgetPreviewProps) {
 
     // Add the widget script
     const script = iframeDoc.createElement('script');
-    script.src = '/widget.js';
+    script.src = widgetScriptSrc || '/dist/widget.js';
     script.async = true;
     iframeDoc.body.appendChild(script);
 
@@ -75,7 +77,7 @@ export function WidgetPreview({ config, scale = 1 }: WidgetPreviewProps) {
         }
       }
     };
-  }, [config, scale]);
+  }, [config, scale, widgetScriptSrc]);
 
   return (
     <div 

@@ -1,8 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Clock, CreditCard, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { useNavigate } from 'react-router-dom';
 
 interface TrialCountdownProps {
@@ -14,7 +11,7 @@ interface TrialCountdownProps {
 
 export function TrialCountdown({ 
   trialEnd, 
-  planName = 'Team Support', 
+  planName = 'Core', 
   onUpgrade,
   className = '' 
 }: TrialCountdownProps) {
@@ -52,6 +49,9 @@ export function TrialCountdown({
 
   const isExpiringSoon = daysLeft <= 3;
   const hasExpired = daysLeft <= 0 && hoursLeft <= 0;
+  const timeLeftLabel = daysLeft > 0
+    ? `${daysLeft} day${daysLeft !== 1 ? 's' : ''}`
+    : `${hoursLeft} hour${hoursLeft !== 1 ? 's' : ''}`;
 
   const handleUpgrade = () => {
     if (onUpgrade) {
@@ -63,81 +63,33 @@ export function TrialCountdown({
 
   if (hasExpired) {
     return (
-      <Card className={`p-4 border-red-200 bg-red-50 dark:bg-red-950 dark:border-red-800 ${className}`}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="p-2 bg-red-100 dark:bg-red-900 rounded-full">
-              <Clock className="h-5 w-5 text-red-600 dark:text-red-400" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-red-900 dark:text-red-100">
-                Trial Expired
-              </h3>
-              <p className="text-sm text-red-700 dark:text-red-300">
-                Your {planName} trial has ended. Upgrade to continue using all features.
-              </p>
-            </div>
-          </div>
-          <Button onClick={handleUpgrade} className="bg-red-600 hover:bg-red-700">
-            <CreditCard className="h-4 w-4 mr-2" />
-            Upgrade Now
-          </Button>
-        </div>
-      </Card>
+      <div className={`trial-countdown-banner flex items-center justify-between gap-4 rounded-2xl border border-[var(--agent-inbox-divider)] bg-[var(--agent-panel-bg)] px-6 py-3 ${className}`}>
+        <p className="text-sm font-medium text-foreground">
+          Your {planName} trial has ended. Upgrade to continue without interruption.
+        </p>
+        <Button
+          onClick={handleUpgrade}
+          className="h-9 rounded-full !border !border-[var(--trial-cta-border)] !bg-none !bg-[var(--trial-cta-bg)] px-5 text-sm font-semibold !text-[var(--trial-cta-text)] !shadow-none !ring-0 transition-opacity hover:opacity-95"
+        >
+          Upgrade
+        </Button>
+      </div>
     );
   }
 
   return (
-    <Card className={`p-4 ${isExpiringSoon 
-      ? 'border-amber-200 bg-amber-50 dark:bg-amber-950 dark:border-amber-800' 
-      : 'border-blue-200 bg-blue-50 dark:bg-blue-950 dark:border-blue-800'
-    } ${className}`}>
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <div className={`p-2 rounded-full ${isExpiringSoon 
-            ? 'bg-amber-100 dark:bg-amber-900' 
-            : 'bg-blue-100 dark:bg-blue-900'
-          }`}>
-            <Zap className={`h-5 w-5 ${isExpiringSoon 
-              ? 'text-amber-600 dark:text-amber-400' 
-              : 'text-blue-600 dark:text-blue-400'
-            }`} />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h3 className={`font-semibold ${isExpiringSoon 
-                ? 'text-amber-900 dark:text-amber-100' 
-                : 'text-blue-900 dark:text-blue-100'
-              }`}>
-                {planName} Trial
-              </h3>
-              <Badge variant={isExpiringSoon ? 'destructive' : 'secondary'}>
-                {daysLeft > 0 
-                  ? `${daysLeft} day${daysLeft !== 1 ? 's' : ''} left`
-                  : `${hoursLeft} hour${hoursLeft !== 1 ? 's' : ''} left`
-                }
-              </Badge>
-            </div>
-            <p className={`text-sm ${isExpiringSoon 
-              ? 'text-amber-700 dark:text-amber-300' 
-              : 'text-blue-700 dark:text-blue-300'
-            }`}>
-              {isExpiringSoon 
-                ? 'Your trial is ending soon! Upgrade to keep all features.'
-                : 'Enjoying your trial? Upgrade anytime to continue after it ends.'
-              }
-            </p>
-          </div>
-        </div>
-        <Button 
-          onClick={handleUpgrade}
-          variant={isExpiringSoon ? 'default' : 'outline'}
-          className={isExpiringSoon ? 'bg-amber-600 hover:bg-amber-700' : ''}
-        >
-          <CreditCard className="h-4 w-4 mr-2" />
-          {isExpiringSoon ? 'Upgrade Now' : 'View Plans'}
-        </Button>
-      </div>
-    </Card>
+    <div className={`trial-countdown-banner flex items-center justify-between gap-4 rounded-2xl border border-[var(--agent-inbox-divider)] bg-[var(--agent-panel-bg)] px-6 py-3 ${className}`}>
+      <p className="truncate text-sm font-medium text-foreground">
+        {isExpiringSoon
+          ? `Your ${planName} trial ends in ${timeLeftLabel}.`
+          : `You have ${timeLeftLabel} left in your ${planName} trial.`}
+      </p>
+      <Button
+        onClick={handleUpgrade}
+        className="h-9 rounded-full !border !border-[var(--trial-cta-border)] !bg-none !bg-[var(--trial-cta-bg)] px-5 text-sm font-semibold !text-[var(--trial-cta-text)] !shadow-none !ring-0 transition-opacity hover:opacity-95"
+      >
+        Upgrade
+      </Button>
+    </div>
   );
 }

@@ -1,10 +1,12 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+@import "./styles/theme-tokens.css";
 @import "tailwindcss";
 
 :root {
-  font-family: 'Inter', system-ui, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+  font-family: var(--font-family-base);
+  line-height: var(--line-height-base);
+  font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-base);
 
   color-scheme: light dark;
   color: var(--foreground);
@@ -14,76 +16,6 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  /* Base radius */
-  --radius: 0.5rem;
-
-  /* Light Mode Palette - Blue Neutral */
-  --background: #F5F8FC;
-  --foreground: #0F172A;
-  --primary: #3B82F6;
-  --cta: #3B82F6;
-  --primary-foreground: #FFFFFF;
-  --secondary: #EEF3F9;
-  --secondary-foreground: #0F172A;
-  --accent: #3B82F6;
-  --accent-foreground: #FFFFFF;
-  --card: #FFFFFF;
-  --card-foreground: #0F172A;
-  --popover: #FFFFFF;
-  --popover-foreground: #0F172A;
-  --muted: #EEF3F9;
-  --muted-foreground: #475569;
-  --destructive: #E36A6A;
-  --destructive-foreground: #FFFFFF;
-  --border: #D8E2F0;
-  --input: #FFFFFF;
-  --ring: #3B82F6;
-
-  /* Agent dashboard tokens (light mode defaults) */
-  --agent-app-bg: var(--background);
-  --agent-sidebar-bg: var(--sidebar-bg);
-  --agent-inbox-bg: var(--sidebar-bg);
-  --agent-panel-bg: var(--card);
-  --agent-panel-border: var(--border);
-  --agent-inbox-divider: var(--border);
-  --agent-conversation-divider: var(--border);
-  --agent-pill-bg: var(--muted);
-  --agent-pill-border: var(--border);
-  --agent-inbox-icon: var(--muted-foreground);
-  --agent-inbox-icon-active: var(--foreground);
-  --agent-inbox-text: var(--muted-foreground);
-  --agent-inbox-text-active: var(--foreground);
-  --agent-inbox-title: var(--foreground);
-
-  /* Dashboard Theme Colors - Light Mode */
-  --sidebar-bg: #EEF3F9;
-  --sidebar-border: #D8E2F0;
-  --accent-green: #2FBF8F;
-  --accent-red: #E36A6A;
-
-  /* Gradients */
-  --gradient-primary: linear-gradient(135deg, #3B82F6 0%, #3B82F6 100%);
-  --gradient-subtle: linear-gradient(135deg, #FFFFFF 0%, #F5F8FC 100%);
-
-  /* Glass Effect */
-  --glass-bg: rgba(255, 255, 255, 0.7);
-  --glass-blur: 22px;
-  --glass-border: rgba(216, 226, 240, 0.7);
-
-  /* Skeleton Loading */
-  --skeleton-base: #E8EEF6;
-  --skeleton-highlight: rgba(255, 255, 255, 0.75);
-
-  /* Chart colors */
-  --chart-1: #3B82F6;
-  --chart-2: #2FBF8F;
-  --chart-3: #F6C356;
-  --chart-4: #E36A6A;
-  --chart-5: #94A3B8;
-  
-  /* Transition properties */
-  --theme-transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 /* Keep cards clean while allowing theme borders */
@@ -91,25 +23,11 @@
   box-shadow: none !important;
 }
 
-/* Animated glowing gradient for Upgrade to Pro button */
-@keyframes glowShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
+/* Upgrade button baseline */
 .sidebar-upgrade-button {
-  background: linear-gradient(270deg, #2F6FE4, #3B82F6, #2F6FE4);
-  background-size: 400% 400%;
-  animation: glowShift 20s ease infinite;
-  color: var(--primary-foreground) !important;
-  border: none !important;
   position: relative;
-  box-shadow:
-    0 0 10px rgba(59, 130, 246, 0.35),
-    0 0 14px rgba(59, 130, 246, 0.25);
-  animation: rgbGlow 6s linear infinite; /* Vibrant RGB glow by default */
-  transition: box-shadow 0.3s ease; /* Smooth shadow transitions */
+  animation: none !important;
+  box-shadow: none !important;
 }
 
 /* No pseudo-element needed */
@@ -117,38 +35,36 @@
   content: none;
 }
 
-/* Hover state: Slightly intensify the glow */
+/* Keep upgrade button clean on hover */
 .sidebar-upgrade-button:hover {
-  box-shadow:
-    0 0 14px rgba(59, 130, 246, 0.45),
-    0 0 18px rgba(59, 130, 246, 0.35);
+  box-shadow: none !important;
 }
 
 /* Keyframes for the vibrant RGB glow animation */
 @keyframes rgbGlow {
   0% {
     box-shadow:
-      0 0 10px rgba(59, 130, 246, 0.25),
-      0 0 14px rgba(59, 130, 246, 0.35),
-      0 0 18px rgba(59, 130, 246, 0.2);
+      0 0 10px rgba(92, 102, 125, 0.25),
+      0 0 14px rgba(92, 102, 125, 0.35),
+      0 0 18px rgba(92, 102, 125, 0.2);
   }
   33% {
     box-shadow:
-      0 0 12px rgba(59, 130, 246, 0.3),
-      0 0 16px rgba(59, 130, 246, 0.4),
-      0 0 20px rgba(59, 130, 246, 0.25);
+      0 0 12px rgba(92, 102, 125, 0.3),
+      0 0 16px rgba(92, 102, 125, 0.4),
+      0 0 20px rgba(92, 102, 125, 0.25);
   }
   66% {
     box-shadow:
-      0 0 10px rgba(59, 130, 246, 0.22),
-      0 0 14px rgba(59, 130, 246, 0.32),
-      0 0 18px rgba(59, 130, 246, 0.22);
+      0 0 10px rgba(92, 102, 125, 0.22),
+      0 0 14px rgba(92, 102, 125, 0.32),
+      0 0 18px rgba(92, 102, 125, 0.22);
   }
   100% {
     box-shadow:
-      0 0 10px rgba(59, 130, 246, 0.25),
-      0 0 14px rgba(59, 130, 246, 0.35),
-      0 0 18px rgba(59, 130, 246, 0.2);
+      0 0 10px rgba(92, 102, 125, 0.25),
+      0 0 14px rgba(92, 102, 125, 0.35),
+      0 0 18px rgba(92, 102, 125, 0.2);
   }
 }
 
@@ -223,21 +139,21 @@ body {
 }
 
 h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: var(--font-size-h1);
+  line-height: var(--line-height-heading);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-display);
 }
 
 button {
-  border-radius: 8px;
+  border-radius: var(--radius);
   border: 1px solid transparent;
   padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
   font-family: inherit;
-  background-color: var(--primary);
-  color: var(--primary-foreground);
+  background-color: transparent;
+  color: inherit;
   cursor: pointer;
   transition: all 0.3s ease;
   position: relative;
@@ -249,24 +165,22 @@ button {
 .dark .button:hover,
 .dark .button:focus,
 .dark .button.secondary {
-  border: 1px solid rgba(59, 130, 246, 0.35);
+  border: 1px solid color-mix(in srgb, var(--primary) 38%, transparent);
   color: var(--primary);
   box-shadow: none;
 }
 
 .dark button:hover {
-  background-color: var(--primary);
   box-shadow: none;
   transform: none;
   filter: none;
 }
 
 .dark button:hover::after {
-  background-color: rgba(59, 130, 246, 0.12);
+  background-color: color-mix(in srgb, var(--primary) 14%, transparent);
 }
 
 button:hover {
-  background-color: var(--primary);
   box-shadow: none;
   transform: none;
   filter: none;
@@ -324,7 +238,6 @@ a:hover {
 
 /* Light mode button hover */
 :root:not(.dark) button:hover {
-  background-color: var(--primary);
   box-shadow: none;
   transform: none;
   filter: none;
@@ -339,26 +252,17 @@ a:hover {
     color: var(--secondary);
   }
   button {
-    background-color: var(--primary);
-    color: var(--primary-foreground);
+    background-color: transparent;
+    color: inherit;
   }
 }
-/* Force active tab styling for Radix UI Tabs */
-.tab-trigger[data-state="active"],
-[data-state="active"] {
-  background-color: rgba(59, 130, 246, 0.16) !important;
-  border-radius: 0.5rem !important;
-  font-weight: 700 !important; /* Bold text for active tab */
-  color: var(--foreground) !important;
-  box-shadow: none !important;
-  border: 1px solid rgba(59, 130, 246, 0.3) !important;
+/* Keep tab styling component-scoped; avoid global [data-state=active] overrides. */
+.tab-trigger[data-state="active"] {
+  font-weight: 700 !important;
 }
 
-/* Force inactive tab styling */
-.tab-trigger:not([data-state="active"]),
-[role="tab"]:not([data-state="active"]) {
+.tab-trigger:not([data-state="active"]) {
   color: var(--muted-foreground) !important;
-  border-radius: 0.5rem !important;
 }
 
 /* Fix: only style direct tab triggers, not nested ones */
@@ -379,74 +283,6 @@ a:hover {
   color: inherit !important;
 }
 
-:root.dark {
-  /* Dark Theme - Blue Neutral */
-  --background: #101219;
-  --foreground: #E6EAF2;
-  --primary: #3B82F6;
-  --cta: #3B82F6;
-  --primary-foreground: #0B111B;
-  --secondary: #151720;
-  --secondary-foreground: #E6EAF2;
-  --accent: #3B82F6;
-  --accent-foreground: #0B111B;
-  --card: #171923;
-  --card-foreground: #E6EAF2;
-  --popover: #171923;
-  --popover-foreground: #E6EAF2;
-  --muted: #1D1F2B;
-  --muted-foreground: #A9B2C3;
-  --destructive: #E36A6A;
-  --destructive-foreground: #0B111B;
-  --border: #1F212D;
-  --input: #171923;
-  --ring: #3B82F6;
-  
-  /* Dashboard Theme Colors - Dark Mode */
-  --sidebar-bg: #101219;
-  --sidebar-border: #1B1D28;
-  --accent-green: #2FBF8F;
-  --accent-red: #E36A6A;
-  --accent-green-bg: rgba(47, 191, 143, 0.16);
-  --accent-red-bg: rgba(227, 106, 106, 0.16);
-  --chart-accent: #3B82F6;
-
-  /* Gradients */
-  --gradient-primary: linear-gradient(135deg, #3B82F6 0%, #2F6FE4 100%);
-  --gradient-subtle: linear-gradient(135deg, #172235 0%, #0B111B 100%);
-  
-  /* Glass Effect */
-  --glass-bg: rgba(17, 26, 40, 0.7);
-  --glass-border: rgba(31, 33, 45, 0.55);
-
-  /* Agent dashboard tokens (dark mode) */
-  --agent-app-bg: #101219;
-  --agent-sidebar-bg: #101219;
-  --agent-inbox-bg: #151720;
-  --agent-panel-bg: #171923;
-  --agent-panel-border: #1F212D;
-  --agent-inbox-divider: #1B1D28;
-  --agent-conversation-divider: #212633;
-  --agent-pill-bg: #1D1F2B;
-  --agent-pill-border: #252938;
-  --agent-inbox-icon: #616573;
-  --agent-inbox-icon-active: #A7A9B4;
-  --agent-inbox-text: #B2B8CD;
-  --agent-inbox-text-active: #F7F8FB;
-  --agent-inbox-title: #DFE1EA;
-
-  /* Skeleton Loading */
-  --skeleton-base: #172235;
-  --skeleton-highlight: rgba(255, 255, 255, 0.08);
-
-  /* Chart colors */
-  --chart-1: #3B82F6;
-  --chart-2: #2FBF8F;
-  --chart-3: #F6C356;
-  --chart-4: #E36A6A;
-  --chart-5: #A9B2C3;
-}
-
 /* Dark mode background */
 html.dark body {
   background-color: var(--background);
@@ -454,46 +290,6 @@ html.dark body {
   color: var(--foreground) !important;
   position: relative;
   overflow: hidden;
-}
-
-/* System preference media query for automatic theme switching */
-@media (prefers-color-scheme: dark) {
-  :root:not(.light):not(.dark) {
-    --background: #0D1420;
-    --foreground: #E6EAF2;
-    --primary: #3B82F6;
-    --primary-foreground: #0B111B;
-    --secondary: #172235;
-    --secondary-foreground: #E6EAF2;
-    --accent: #3B82F6;
-    --accent-foreground: #0B111B;
-    --card: #111A28;
-    --card-foreground: #E6EAF2;
-    --popover: #172235;
-    --popover-foreground: #E6EAF2;
-    --muted: #172235;
-    --muted-foreground: #A9B2C3;
-    --destructive: #E36A6A;
-    --destructive-foreground: #0B111B;
-    --border: #22304A;
-    --input: #111A28;
-    --ring: #3B82F6;
-    
-    /* Gradients */
-    --gradient-primary: linear-gradient(135deg, #3B82F6 0%, #2F6FE4 100%);
-    --gradient-subtle: linear-gradient(135deg, #172235 0%, #0B111B 100%);
-    
-    /* Skeleton Loading */
-    --skeleton-base: #172235;
-    --skeleton-highlight: rgba(255, 255, 255, 0.08);
-    
-    /* Chart colors */
-    --chart-1: #3B82F6;
-    --chart-2: #2FBF8F;
-    --chart-3: #F6C356;
-    --chart-4: #E36A6A;
-    --chart-5: #A9B2C3;
-  }
 }
 
 @theme inline {
@@ -662,9 +458,10 @@ html.dark body {
 /* Settings shell glass theme */
 .settings-shell .settings-glass,
 .settings-shell [data-slot="card"] {
-  background: var(--card);
-  border: none;
+  background: var(--settings-card-bg);
+  border: 1px solid var(--border);
   box-shadow: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -674,7 +471,7 @@ html.dark body {
 }
 
 .settings-shell [data-slot="input"] {
-  background: var(--card);
+  background: var(--settings-card-bg);
   border: 1px solid var(--border);
   color: var(--foreground);
   backdrop-filter: blur(16px);
@@ -682,24 +479,94 @@ html.dark body {
 }
 
 .settings-shell [data-slot="button"] {
-  border-radius: 999px;
-  border: 1px solid rgba(59, 130, 246, 0.35);
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-radius: 0.7rem !important;
+  border: 1px solid var(--border) !important;
+  background: var(--settings-card-bg) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.settings-shell [data-slot="select-trigger"] {
+  border-radius: 0.7rem !important;
+  border: 1px solid var(--border) !important;
+  background: var(--settings-card-bg) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.settings-shell [data-slot="select-trigger"]:hover {
+  background: color-mix(in srgb, var(--muted) 85%, transparent) !important;
+}
+
+.settings-shell [data-slot="select-content"] {
+  border-color: var(--border) !important;
+  background: var(--settings-card-bg) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.settings-shell button:not([data-slot="button"]):not([data-slot="select-trigger"]) {
+  background: transparent;
+  color: inherit;
+  border-color: var(--border);
   box-shadow: none;
+}
+
+.settings-shell button:not([data-slot="button"]):not([data-slot="select-trigger"]):hover {
+  background: color-mix(in srgb, var(--muted) 75%, transparent);
+  color: var(--foreground);
+}
+
+.settings-shell [data-slot="button"]:hover {
+  background: color-mix(in srgb, var(--muted) 85%, transparent) !important;
+  color: var(--foreground) !important;
+}
+
+/* Settings-wide no-lift policy: keep all hover states flat and stable */
+.settings-shell button:hover,
+.settings-shell [role="button"]:hover,
+.settings-shell [data-slot="button"]:hover,
+.settings-shell [data-slot="card"]:hover,
+.settings-shell .settings-glass:hover {
+  transform: none !important;
+  translate: none !important;
+  scale: 1 !important;
+  --tw-translate-x: 0 !important;
+  --tw-translate-y: 0 !important;
+  --tw-scale-x: 1 !important;
+  --tw-scale-y: 1 !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+/* Section/container no-lift guarantee for all settings surfaces */
+.settings-shell section:hover,
+.settings-shell article:hover,
+.settings-shell .settings-home-card:hover,
+.settings-shell .rounded-xl:hover,
+.settings-shell .rounded-2xl:hover {
+  transform: none !important;
+  translate: none !important;
+  scale: 1 !important;
+  --tw-translate-x: 0 !important;
+  --tw-translate-y: 0 !important;
+  --tw-scale-x: 1 !important;
+  --tw-scale-y: 1 !important;
+  box-shadow: none !important;
+  filter: none !important;
 }
 
 .settings-shell [data-slot="button"][class*="outline"],
 .settings-shell [data-slot="button"][class*="ghost"] {
-  background: transparent;
+  background: var(--settings-card-bg);
   color: var(--foreground);
   border-color: var(--border);
   box-shadow: none;
 }
 
 .settings-shell [data-slot="button"][class*="destructive"] {
-  background: rgba(227, 106, 106, 0.16);
-  border-color: rgba(227, 106, 106, 0.35);
+  background: var(--settings-card-bg);
+  border-color: var(--border);
   color: var(--foreground);
   box-shadow: none;
 }
@@ -737,12 +604,15 @@ html.dark body {
   border-radius: 8px !important;
   color: var(--foreground) !important;
   background-color: transparent !important;
-  border-color: transparent !important;
+  border: none !important;
   box-shadow: none !important;
+  outline: none !important;
 }
 
 .settings-shell .settings-accordion-button:hover {
-  background-color: var(--muted) !important;
+  background-color: var(--settings-sidebar-item-hover) !important;
+  border: none !important;
+  outline: none !important;
 }
 
 .settings-shell .settings-accordion-button[data-expanded="true"] {
@@ -764,19 +634,25 @@ html.dark body {
   line-height: 18px !important;
   border-radius: 8px !important;
   color: inherit !important;
+  border: none !important;
+  outline: none !important;
 }
 
 .settings-shell .settings-nav-button[data-active="true"] {
-  background-color: var(--muted) !important;
+  background-color: var(--settings-sidebar-item-active) !important;
+  border: none !important;
+  outline: none !important;
 }
 
 .settings-shell .settings-nav-button:hover {
-  background-color: var(--muted) !important;
+  background-color: var(--settings-sidebar-item-hover) !important;
+  border: none !important;
+  outline: none !important;
 }
 
 /* Neutralize global button styling for settings home cards */
 .settings-shell .settings-home-card {
-  background-color: var(--card) !important;
+  background-color: var(--settings-card-bg) !important;
   border: 1px solid var(--border) !important;
   border-radius: 12px !important;
   padding: 16px !important;
@@ -811,7 +687,7 @@ html.dark body {
 }
 
 .settings-shell .settings-search-result {
-  background-color: var(--card) !important;
+  background-color: var(--settings-card-bg) !important;
 }
 
 .settings-shell .settings-search-result:hover {
@@ -828,6 +704,440 @@ html.dark body {
 
 .settings-shell .settings-search-clear:hover {
   color: var(--foreground) !important;
+}
+
+:root:not(.dark) .settings-shell {
+  background: var(--settings-shell-bg) !important;
+}
+
+:root:not(.dark) .settings-shell aside {
+  background: var(--settings-sidebar-bg) !important;
+  border-color: var(--border) !important;
+}
+
+:root:not(.dark) .settings-shell main {
+  background: var(--settings-main-bg) !important;
+  border-color: var(--border) !important;
+}
+
+:root:not(.dark) .settings-shell aside .settings-nav-button,
+:root:not(.dark) .settings-shell aside .settings-accordion-button,
+:root:not(.dark) .settings-shell aside .settings-search-trigger,
+:root:not(.dark) .settings-shell aside .text-muted-foreground {
+  color: var(--settings-sidebar-text) !important;
+}
+
+:root:not(.dark) .settings-shell .settings-home-card:hover,
+:root:not(.dark) .settings-shell .settings-search-result:hover,
+:root:not(.dark) .settings-shell .settings-tab-button:hover,
+:root:not(.dark) .settings-shell [data-slot="button"]:hover,
+:root:not(.dark) .settings-shell [data-slot="select-trigger"]:hover {
+  border-color: var(--border-outer) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Reusable minimal controls theme for dense form surfaces (buttons + selects). */
+.minimal-controls [data-slot="button"] {
+  border-radius: 0.7rem !important;
+  border: 1px solid var(--border) !important;
+  background: var(--settings-card-bg) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.minimal-controls [data-slot="button"]:hover {
+  background: var(--muted) !important;
+  border-color: var(--border) !important;
+}
+
+.minimal-controls [data-slot="button"][class*="destructive"] {
+  background: var(--settings-card-bg) !important;
+  border-color: var(--border) !important;
+}
+
+.minimal-controls [data-slot="select-trigger"] {
+  border-radius: 0.7rem !important;
+  border: 1px solid var(--border) !important;
+  background: var(--settings-card-bg) !important;
+  color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.minimal-controls [data-slot="select-content"] {
+  border-color: var(--border) !important;
+  box-shadow: none !important;
+}
+
+.minimal-controls .minimal-segment > button {
+  border: none !important;
+  background: transparent !important;
+  color: var(--muted-foreground);
+  box-shadow: none !important;
+}
+
+.minimal-controls .minimal-segment > button:hover {
+  background: transparent !important;
+  color: var(--foreground);
+}
+
+/* Studio theme for Widget Builder */
+.settings-shell.studio-slate {
+  --studio-bg: var(--background);
+  --studio-canvas: var(--background);
+  --studio-panel: var(--card);
+  --studio-subtle: var(--muted);
+  --studio-hover: var(--muted);
+  --studio-input: var(--input);
+  --studio-border-subtle: color-mix(in srgb, var(--border) 72%, transparent);
+  --studio-border-default: color-mix(in srgb, var(--border) 88%, transparent);
+  --studio-border-strong: var(--border);
+  --studio-border: var(--studio-border-default);
+  --studio-divider: var(--studio-border-subtle);
+  --studio-text: var(--foreground);
+  --studio-text-secondary: var(--foreground);
+  --studio-text-muted: var(--muted-foreground);
+  --studio-placeholder: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+  --studio-accent: var(--primary);
+  --studio-accent-hover: var(--primary);
+  --studio-accent-soft: color-mix(in srgb, var(--primary) 14%, transparent);
+  --studio-focus: color-mix(in srgb, var(--ring) 60%, transparent);
+  --primary: var(--studio-accent);
+  background:
+    radial-gradient(1100px 640px at 16% -12%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 64%),
+    radial-gradient(900px 520px at 88% 2%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 62%),
+    var(--studio-bg);
+}
+
+:root:not(.dark) .settings-shell.studio-slate {
+  --studio-border: color-mix(in srgb, var(--border) 92%, transparent);
+  --studio-divider: color-mix(in srgb, var(--border) 70%, transparent);
+  --studio-text-secondary: color-mix(in srgb, var(--foreground) 82%, var(--muted-foreground));
+  --studio-text-muted: var(--muted-foreground);
+  --studio-placeholder: color-mix(in srgb, var(--muted-foreground) 82%, transparent);
+}
+
+:root.dark .settings-shell.studio-slate {
+  --studio-bg: color-mix(in srgb, var(--background) 94%, #0b1120);
+  --studio-canvas: color-mix(in srgb, var(--card) 82%, #0f172a);
+  --studio-panel: color-mix(in srgb, var(--card) 84%, #111827);
+  --studio-subtle: color-mix(in srgb, var(--muted) 72%, #0f172a);
+  --studio-hover: color-mix(in srgb, var(--muted) 80%, #111827);
+  --studio-input: color-mix(in srgb, var(--input) 74%, #0f172a);
+  --studio-border-subtle: color-mix(in srgb, var(--border) 58%, transparent);
+  --studio-border-default: color-mix(in srgb, var(--border) 76%, transparent);
+  --studio-border-strong: color-mix(in srgb, var(--border) 100%, transparent);
+  --studio-text-secondary: color-mix(in srgb, var(--foreground) 82%, transparent);
+  --studio-text-muted: color-mix(in srgb, var(--muted-foreground) 86%, transparent);
+  --studio-placeholder: color-mix(in srgb, var(--muted-foreground) 64%, transparent);
+}
+
+.settings-shell.studio-slate .builder-topbar {
+  background: color-mix(in srgb, var(--studio-panel) 88%, var(--studio-canvas)) !important;
+}
+
+.settings-shell.studio-slate .builder-layout {
+  position: relative;
+  align-items: start;
+}
+
+.settings-shell.studio-slate .builder-canvas {
+  padding-right: 0;
+}
+
+@media (min-width: 1024px) {
+  .settings-shell.studio-slate .builder-layout {
+    column-gap: 3.75rem;
+  }
+
+  .settings-shell.studio-slate .builder-canvas {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
+@media (min-width: 1280px) {
+  .settings-shell.studio-slate .builder-canvas {
+    padding-left: 0;
+  }
+}
+
+.settings-shell.studio-slate .builder-preview-column {
+  border-left: 1px solid var(--studio-divider);
+  padding-left: 1.75rem;
+  padding-right: 1.75rem;
+}
+
+@media (max-width: 1023px) {
+  .settings-shell.studio-slate .builder-preview-column {
+    border-left: none;
+    padding-left: 0 !important;
+  }
+}
+
+.settings-shell.studio-slate .builder-section-card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.settings-shell.studio-slate .builder-section-header {
+  border-color: var(--studio-divider) !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0.9rem !important;
+}
+
+.settings-shell.studio-slate .builder-section-card [data-slot="card-content"] {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  padding-top: 1rem !important;
+}
+
+.settings-shell.studio-slate .builder-chapter-title {
+  font-size: 1.17rem;
+  font-weight: 620;
+  letter-spacing: -0.014em;
+  color: var(--studio-text);
+}
+
+.settings-shell.studio-slate .builder-accordion-trigger {
+  border-color: var(--studio-divider) !important;
+  color: var(--studio-text-secondary) !important;
+}
+
+.settings-shell.studio-slate .builder-accordion-trigger:hover {
+  background: color-mix(in srgb, var(--studio-subtle) 62%, transparent) !important;
+  color: var(--studio-text) !important;
+}
+
+.settings-shell.studio-slate .builder-surface {
+  background: var(--studio-panel);
+  border: 1px solid var(--studio-divider);
+  box-shadow: none;
+}
+
+.settings-shell.studio-slate .builder-inline-note {
+  background: color-mix(in srgb, var(--studio-subtle) 82%, transparent);
+  border: 1px solid var(--studio-divider);
+}
+
+.settings-shell.studio-slate .builder-dashed-note {
+  background: color-mix(in srgb, var(--studio-subtle) 72%, transparent);
+  border-color: var(--studio-border-default) !important;
+}
+
+.settings-shell.studio-slate .builder-code-block {
+  background: var(--studio-input);
+  border: 1px solid var(--studio-border);
+  color: var(--studio-text-secondary);
+}
+
+.settings-shell.studio-slate .builder-accordion-pill {
+  border: 1px solid var(--studio-border) !important;
+  background: color-mix(in srgb, var(--studio-panel) 86%, transparent) !important;
+  color: var(--studio-text-muted) !important;
+}
+
+.settings-shell.studio-slate .builder-accordion-pill:hover {
+  color: var(--studio-text-secondary) !important;
+  background: color-mix(in srgb, var(--studio-subtle) 45%, transparent) !important;
+}
+
+.settings-shell.studio-slate .builder-preview-frame {
+  border: 0;
+  background: color-mix(in srgb, var(--studio-panel) 94%, var(--studio-canvas) 6%);
+  box-shadow: none;
+}
+
+.settings-shell.studio-slate .builder-main-tab {
+  border: none !important;
+  color: var(--studio-text-muted) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.settings-shell.studio-slate .builder-main-tab[data-active="true"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--studio-text) !important;
+  box-shadow: none !important;
+}
+
+.settings-shell.studio-slate .builder-main-tab[data-active="false"]:hover {
+  background: color-mix(in srgb, var(--studio-subtle) 50%, transparent) !important;
+  color: var(--studio-text-secondary) !important;
+}
+
+.settings-shell.studio-slate .builder-embedded-tab {
+  color: var(--studio-text-muted) !important;
+}
+
+.settings-shell.studio-slate .builder-embedded-tab[data-active="false"]:hover {
+  background: color-mix(in srgb, var(--studio-subtle) 45%, transparent);
+  color: var(--studio-text-secondary) !important;
+}
+
+.settings-shell.studio-slate .builder-embedded-tab[data-active="true"] {
+  background: color-mix(in srgb, var(--studio-subtle) 76%, transparent);
+  border-color: var(--studio-divider) !important;
+  color: var(--studio-text) !important;
+}
+
+.settings-shell.studio-slate .builder-theme-switch {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 0;
+  border-radius: 999px;
+  border: 1px solid var(--studio-border);
+  background: color-mix(in srgb, var(--studio-panel) 88%, transparent);
+  padding: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.settings-shell.studio-slate .builder-theme-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  height: calc(100% - 8px);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--studio-subtle) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--studio-border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent),
+    0 8px 20px rgba(8, 15, 31, 0.32);
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.settings-shell.studio-slate .builder-theme-switch[data-theme="dark"] .builder-theme-thumb {
+  transform: translateX(100%);
+}
+
+.settings-shell.studio-slate .builder-theme-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-width: 86px;
+  padding: 0.36rem 0.7rem;
+  border: none !important;
+  border-radius: 999px;
+  background: transparent !important;
+  color: var(--studio-text-muted) !important;
+  font-size: 0.77rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: color 180ms ease, opacity 180ms ease;
+}
+
+.settings-shell.studio-slate .builder-theme-option[data-active="true"] {
+  color: var(--studio-text) !important;
+}
+
+.settings-shell.studio-slate .builder-theme-option[data-active="false"]:hover {
+  color: var(--studio-text-secondary) !important;
+}
+
+.settings-shell.studio-slate .builder-style-tabs button[data-state="active"],
+.settings-shell.studio-slate .builder-install-tabs button[data-state="active"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-bottom: 2px solid var(--studio-accent) !important;
+  color: var(--studio-text) !important;
+  box-shadow: none !important;
+}
+
+.settings-shell.studio-slate .builder-style-tabs button[data-state="inactive"],
+.settings-shell.studio-slate .builder-install-tabs button[data-state="inactive"] {
+  color: color-mix(in srgb, var(--studio-text-muted) 88%, var(--studio-text-secondary)) !important;
+  border-color: transparent !important;
+}
+
+.settings-shell.studio-slate .builder-style-tabs button[data-state="inactive"]:hover,
+.settings-shell.studio-slate .builder-install-tabs button[data-state="inactive"]:hover {
+  background: transparent !important;
+  color: var(--studio-text-secondary) !important;
+}
+
+.settings-shell.studio-slate [data-slot="input"],
+.settings-shell.studio-slate [data-slot="textarea"],
+.settings-shell.studio-slate [data-slot="select-trigger"],
+.settings-shell.studio-slate input[type="file"] {
+  background: var(--studio-input) !important;
+  border-color: var(--studio-border) !important;
+  color: var(--studio-text) !important;
+}
+
+.settings-shell.studio-slate [data-slot="select-content"] {
+  background: var(--studio-panel) !important;
+  border: 1px solid var(--studio-border) !important;
+  color: var(--studio-text) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32) !important;
+}
+
+.settings-shell.studio-slate [data-slot="select-item"] {
+  color: var(--studio-text-secondary) !important;
+}
+
+.settings-shell.studio-slate [data-slot="select-item"][data-highlighted] {
+  background: color-mix(in srgb, var(--studio-subtle) 72%, transparent) !important;
+  color: var(--studio-text) !important;
+}
+
+.settings-shell.studio-slate [data-slot="select-item"][data-state="checked"] {
+  color: var(--studio-text) !important;
+}
+
+.settings-shell.studio-slate input[type="file"]::file-selector-button {
+  background: color-mix(in srgb, var(--studio-subtle) 58%, transparent);
+  color: var(--studio-text-secondary);
+  border: 1px solid var(--studio-border);
+  border-radius: 10px;
+}
+
+.settings-shell.studio-slate input[type="file"]::file-selector-button:hover {
+  background: color-mix(in srgb, var(--studio-subtle) 76%, transparent);
+}
+
+.settings-shell.studio-slate [data-slot="input"]::placeholder,
+.settings-shell.studio-slate [data-slot="textarea"]::placeholder,
+.settings-shell.studio-slate input::placeholder,
+.settings-shell.studio-slate textarea::placeholder {
+  color: var(--studio-placeholder) !important;
+}
+
+.settings-shell.studio-slate [data-slot="input"]:focus,
+.settings-shell.studio-slate [data-slot="textarea"]:focus,
+.settings-shell.studio-slate [data-slot="select-trigger"]:focus,
+.settings-shell.studio-slate input:focus,
+.settings-shell.studio-slate textarea:focus {
+  border-color: var(--studio-focus) !important;
+  box-shadow: 0 0 0 1px var(--studio-focus) !important;
+}
+
+.settings-shell.studio-slate label {
+  font-size: 0.77rem;
+  font-weight: 520;
+  letter-spacing: 0.01em;
+  color: var(--studio-text-muted);
+}
+
+.settings-shell.studio-slate [data-slot="button"] {
+  border-color: var(--studio-border) !important;
+  background: color-mix(in srgb, var(--studio-panel) 88%, transparent) !important;
+  color: var(--studio-text) !important;
+}
+
+.settings-shell.studio-slate [data-slot="button"]:hover {
+  background: color-mix(in srgb, var(--studio-subtle) 55%, transparent) !important;
 }
 /* Light mode fixes */
 
@@ -846,7 +1156,7 @@ html.dark body {
   color: var(--foreground) !important;
 }
 
-:root:not(.dark) .settings-shell .text-white\\/60,
+:root:not(.dark) .settings-shell [class*="text-white/"],
 :root:not(.dark) .settings-shell .text-slate-300,
 :root:not(.dark) .settings-shell .text-slate-400,
 :root:not(.dark) .settings-shell .text-slate-500,
@@ -854,26 +1164,15 @@ html.dark body {
   color: var(--muted-foreground) !important;
 }
 
-:root:not(.dark) .settings-shell .border-white\\/10,
-:root:not(.dark) .settings-shell .border-white\\/15,
-:root:not(.dark) .settings-shell .border-white\\/20,
-:root:not(.dark) .settings-shell .border-white\\/30 {
+:root:not(.dark) .settings-shell [class*="border-white/"] {
   border-color: var(--border) !important;
 }
 
-:root:not(.dark) .settings-shell .bg-white\\/5,
-:root:not(.dark) .settings-shell .bg-white\\/10,
-:root:not(.dark) .settings-shell .bg-white\\/20 {
+:root:not(.dark) .settings-shell [class*="bg-white/"] {
   background-color: var(--muted) !important;
 }
 
-:root:not(.dark) .settings-shell .bg-\\[\\#0b0f1a\\],
-:root:not(.dark) .settings-shell .bg-\\[\\#0b0f1a\\]\\/70,
-:root:not(.dark) .settings-shell .bg-\\[\\#0f1320\\],
-:root:not(.dark) .settings-shell .bg-slate-950,
-:root:not(.dark) .settings-shell .bg-\\[\\#151a24\\],
-:root:not(.dark) .settings-shell .bg-\\[\\#111623\\],
-:root:not(.dark) .settings-shell .bg-\\[\\#1a2030\\] {
+:root:not(.dark) .settings-shell .bg-slate-950 {
   background-color: var(--card) !important;
 }
 
@@ -892,24 +1191,25 @@ html.dark body {
 :root:not(.dark) .tabs-trigger button:hover {
   background: rgba(0,0,0,0.05) !important;
 }
-/* Upgrade to Pro button solid teal in light mode */
+/* Upgrade button theme inversion */
 :root:not(.dark) .sidebar-upgrade-button {
-  background: var(--primary) !important;
-  color: var(--primary-foreground) !important;
-  border: none !important;
+  background: #111111 !important;
+  color: #ffffff !important;
+  border: 1px solid #111111 !important;
+  animation: none !important;
+  box-shadow: none !important;
   filter: none !important;
   opacity: 1 !important;
 }
 
 :root:not(.dark) .sidebar-upgrade-button:hover {
-  background: var(--primary) !important;
-  color: var(--primary-foreground) !important;
-  border: none !important;
-  filter: none !important;
+  background: #111111 !important;
+  color: #ffffff !important;
+  border: 1px solid #111111 !important;
+  filter: brightness(0.96) !important;
   opacity: 1 !important;
 }
 
-/* Upgrade to Pro icon fully white */
 :root:not(.dark) .sidebar-upgrade-button .intercom-sidebar-nav-icon svg,
 :root:not(.dark) .sidebar-upgrade-button .intercom-sidebar-nav-icon svg path {
   color: #fff !important;
@@ -917,10 +1217,35 @@ html.dark body {
   stroke: #fff !important;
 }
 
+:root.dark .sidebar-upgrade-button {
+  background: #ffffff !important;
+  color: #101219 !important;
+  border: 1px solid #ffffff !important;
+  animation: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+:root.dark .sidebar-upgrade-button:hover {
+  background: #ffffff !important;
+  color: #101219 !important;
+  border: 1px solid #ffffff !important;
+  filter: brightness(0.94) !important;
+  opacity: 1 !important;
+}
+
+:root.dark .sidebar-upgrade-button .intercom-sidebar-nav-icon svg,
+:root.dark .sidebar-upgrade-button .intercom-sidebar-nav-icon svg path {
+  color: #101219 !important;
+  fill: #101219 !important;
+  stroke: #101219 !important;
+}
+
 /* Chart expenses line purple in light mode */
 :root:not(.dark) .chart-expenses {
-  stroke: #3B82F6 !important;
-  fill: #3B82F6 !important;
+  stroke: #5C667D !important;
+  fill: #5C667D !important;
 }
 
 /* Notification button (assuming class .notification-button) */
@@ -937,7 +1262,7 @@ html.dark body {
 
 /* User avatar gradient */
 :root:not(.dark) .intercom-sidebar-user-avatar {
-  background: linear-gradient(135deg, #3B82F6, #2F6FE4) !important;
+  background: linear-gradient(135deg, #5C667D, #4B5569) !important;
   color: #fff !important;
 }
 
@@ -986,14 +1311,14 @@ html.dark body {
 
 /* Enhanced Typography */
 body, h1, h2, h3, h4, h5, h6, p, span, div, button, input {
-  font-family: 'Inter', 'SF Pro Display', system-ui, sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-family: var(--font-family-base);
+  font-feature-settings: var(--font-feature-settings);
 }
 
 /* Key metrics and secondary text */
 .key-metric {
-  font-size: 2rem;
-  font-weight: 700;
+  font-size: var(--font-size-key-metric);
+  font-weight: var(--font-weight-bold);
   color: var(--foreground);
   letter-spacing: -0.02em;
 }
@@ -1012,34 +1337,34 @@ body, h1, h2, h3, h4, h5, h6, p, span, div, button, input {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Mona Sans', 'Inter', system-ui, sans-serif;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  font-family: var(--font-family-heading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-heading);
+  line-height: var(--line-height-heading);
 }
 
 h1 {
-  font-size: 2.5rem;
-  font-weight: 700;
+  font-size: var(--font-size-h1);
+  font-weight: var(--font-weight-bold);
 }
 
 h2 {
-  font-size: 1.875rem;
-  font-weight: 700;
+  font-size: var(--font-size-h2);
+  font-weight: var(--font-weight-bold);
 }
 
 h3 {
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-size: var(--font-size-h3);
+  font-weight: var(--font-weight-semibold);
 }
 
 h4 {
-  font-size: 1.25rem;
-  font-weight: 600;
+  font-size: var(--font-size-h4);
+  font-weight: var(--font-weight-semibold);
 }
 
 h5, h6 {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .text-balance {
@@ -1214,20 +1539,20 @@ h5, h6 {
 
 /* Light mode active menu item */
 :root:not(.dark) .active-menu-item {
-  background-color: rgba(59, 130, 246, 0.16) !important;
+  background-color: rgba(92, 102, 125, 0.16) !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
-  border: 1px solid rgba(59, 130, 246, 0.3) !important;
+  border: 1px solid rgba(92, 102, 125, 0.3) !important;
   color: var(--foreground) !important;
   border-radius: var(--radius);
 }
 
 /* Dark mode active menu item */
 :root.dark .active-menu-item {
-  background-color: rgba(59, 130, 246, 0.18) !important;
+  background-color: rgba(92, 102, 125, 0.18) !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
-  border: 1px solid rgba(59, 130, 246, 0.35) !important;
+  border: 1px solid rgba(92, 102, 125, 0.35) !important;
   color: var(--foreground) !important;
   border-radius: var(--radius);
   position: relative;
@@ -1242,11 +1567,11 @@ h5, h6 {
   top: 0;
   width: 4px;
   height: 100%;
-  background: rgba(59, 130, 246, 0.5);
+  background: rgba(92, 102, 125, 0.5);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border-radius: var(--radius);
-  border: 1px solid rgba(59, 130, 246, 0.4);
+  border: 1px solid rgba(92, 102, 125, 0.4);
 }
 
 /* Override the default active state styling */
@@ -1263,7 +1588,7 @@ h5, h6 {
 
 /* Light mode sidebar menu button hover state */
 :root:not(.dark) .sidebar-menu-button:hover {
-  background-color: rgba(59, 130, 246, 0.1);
+  background-color: rgba(92, 102, 125, 0.1);
   border: none;
   box-shadow: none;
   color: var(--primary);
@@ -1272,7 +1597,7 @@ h5, h6 {
 
 /* Dark mode sidebar menu button hover state */
 :root.dark .sidebar-menu-button:hover {
-  background-color: rgba(59, 130, 246, 0.12);
+  background-color: rgba(92, 102, 125, 0.12);
   border: none;
   box-shadow: none;
   color: var(--primary);
@@ -1283,6 +1608,13 @@ h5, h6 {
 svg {
   color: currentColor;
   transition: all 0.2s ease;
+}
+
+/* Keep overview dashboard nav icons as Lucide outlines */
+.dashboard-nav-icon,
+.dashboard-nav-icon * {
+  fill: none !important;
+  stroke: currentColor !important;
 }
 
 /* Improved spacing */
@@ -1341,7 +1673,7 @@ svg {
 }
 
 /* Center the + button in collapsed state */
-[data-state="collapsed"] .group-data-[collapsible=icon]\:justify-center {
+[data-state="collapsed"] .group-data-\[collapsible\=icon\]\:justify-center {
   display: flex;
   justify-content: center;
 }
@@ -1493,6 +1825,31 @@ nav button:focus-visible:not(:active),
 
 /* Variable font support */
 
+/* Satoshi font family (align with landingpage) */
+@font-face {
+  font-family: "Satoshi";
+  src: url("/Mona-Sans.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("/Mona-Sans.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("/Mona-Sans.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Mona Sans font */
 @font-face {
   font-family: 'Mona Sans';
@@ -1505,23 +1862,7 @@ nav button:focus-visible:not(:active),
 
 /* Use Mona Sans as the primary font */
 body, h1, h2, h3, h4, h5, h6, p, span, div, button, input {
-  font-family: 'Mona Sans', 'Inter', system-ui, sans-serif;
-}
-
-/* === Brand CTA color variables === */
-:root {
-  --cta-color-light: #3B82F6; /* Blue accent for light mode */
-  --cta-color-dark: #3B82F6;  /* Blue accent for dark mode */
-}
-
-/* Light mode CTA color */
-:root:not(.dark) {
-  --cta-color: var(--cta-color-light);
-}
-
-/* Dark mode CTA color */
-:root.dark {
-  --cta-color: var(--cta-color-dark);
+  font-family: var(--font-family-base);
 }
 
 /* === Button styles === */
@@ -1530,19 +1871,19 @@ body, h1, h2, h3, h4, h5, h6, p, span, div, button, input {
   border: 1px solid var(--border);
   color: var(--foreground);
   padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  border-radius: 8px;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  border-radius: var(--radius);
   cursor: pointer;
   transition: all 0.3s ease;
 }
 
 /* CTA button */
 .button.cta {
-  background-color: var(--cta-color);
+  background-color: var(--cta);
   color: var(--primary-foreground);
   border: none;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   box-shadow: 0 4px 12px rgba(0,0,0,0.2);
 }
 
@@ -1552,7 +1893,7 @@ body, h1, h2, h3, h4, h5, h6, p, span, div, button, input {
 
 /* === Enhanced CTA button with gradient and shadow === */
 .button.cta {
-  background: linear-gradient(135deg, var(--cta-color), #2F6FE4);
+  background: linear-gradient(135deg, var(--cta), var(--cta-strong));
   box-shadow: 0 4px 12px rgba(0,0,0,0.2);
 }
 
@@ -1576,13 +1917,13 @@ body, h1, h2, h3, h4, h5, h6, p, span, div, button, input {
 
 /* === Typography hierarchy === */
 h1 {
-  font-size: 2.75rem;
-  font-weight: 700;
+  font-size: var(--font-size-h1);
+  font-weight: var(--font-weight-bold);
 }
 
 .subtitle {
-  font-size: 1rem;
-  font-weight: 400;
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-regular);
   opacity: 0.8;
 }
 

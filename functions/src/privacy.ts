@@ -2,10 +2,12 @@ import { onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import * as crypto from 'crypto';
 import { writeAuditEvent } from './audit';
+import { getEmailContext, resendApiKey, sendTransactionalEmail } from './emails';
 import { createLogger } from './utils/logger';
 
 try {
@@ -102,6 +104,22 @@ const deleteCollectionOlderThan = async (
     const deleted = await deleteQueryBatch(query);
     total += deleted;
     if (deleted === 0) break;
+  }
+  return total;
+};
+
+const deleteCollection = async (
+  collection: FirebaseFirestore.CollectionReference,
+  limitCount = 250
+) => {
+  let total = 0;
+  while (true) {
+    const snapshot = await collection.limit(limitCount).get();
+    if (snapshot.empty) break;
+    const batch = db.batch();
+    snapshot.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+    await batch.commit();
+    total += snapshot.size;
   }
   return total;
 };
@@ -210,7 +228,7 @@ export const exportConversation = onCall({ enforceAppCheck: true }, async (reque
   return { filename, content: JSON.stringify(payload, null, 2) };
 });
 
-export const deleteUserData = onCall({ enforceAppCheck: true }, async (request) => {
+export const deleteUserData = onCall({ enforceAppCheck: true, secrets: [resendApiKey] }, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Authentication required');
   }
@@ -324,11 +342,109 @@ export const deleteUserData = onCall({ enforceAppCheck: true }, async (request) 
     diffSummary: `Deleted user data for ${emailNorm}`
   });
 
+  // Best effort confirmation email to deleted user email.
+  const apiKey = resendApiKey.value();
+  const emailContext = getEmailContext();
+  if (apiKey && emailNorm.includes('@')) {
+    await sendTransactionalEmail({
+      apiKey,
+      to: emailNorm,
+      template: 'privacy-data-deleted',
+      tags: [
+        { name: 'team_id', value: teamId },
+        { name: 'user_id', value: request.auth.uid }
+      ],
+      payload: {
+        userName: emailNorm,
+        privacyUrl: emailContext.privacyUrl
+      }
+    }).catch((error) => {
+      logger.warn('Failed to send privacy-data-deleted email', { teamId, email: emailNorm, error });
+    });
+  }
+
   return {
     success: true,
     deletedConversations: conversationIds.size,
     deletedSessions
   };
+});
+
+export const deleteOwnAccount = onCall({ enforceAppCheck: true, secrets: [resendApiKey] }, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Authentication required');
+  }
+
+  const uid = request.auth.uid;
+  const ownedTeamsSnap = await db.collection('teams').where('ownerId', '==', uid).limit(1).get();
+  if (!ownedTeamsSnap.empty) {
+    throw new HttpsError(
+      'failed-precondition',
+      'Transfer ownership or delete your workspace before deleting your account.'
+    );
+  }
+
+  const [memberSnap, userSnap] = await Promise.all([
+    db.collection('teamMembers').doc(uid).get(),
+    db.collection('users').doc(uid).get()
+  ]);
+  const memberData = memberSnap.data() || {};
+  const teamId = typeof memberData.teamId === 'string' ? memberData.teamId : null;
+  const userData = userSnap.data() || {};
+  const accountEmail =
+    normalizeEmail(String(userData.email || '')) ||
+    normalizeEmail(String(request.auth.token?.email || ''));
+
+  const userRef = userSnap.ref;
+  await Promise.all([
+    deleteCollection(userRef.collection('notifications')).catch(() => 0),
+    deleteCollection(userRef.collection('notificationSettings')).catch(() => 0)
+  ]);
+  if (userSnap.exists) {
+    await userRef.delete().catch(() => null);
+  }
+  if (memberSnap.exists) {
+    await memberSnap.ref.delete().catch(() => null);
+  }
+
+  if (teamId) {
+    await writeAuditEvent({
+      teamId,
+      type: 'privacy.account_deleted',
+      actorUserId: uid,
+      diffSummary: `User ${uid} deleted own account`
+    });
+  }
+
+  const apiKey = resendApiKey.value();
+  const emailContext = getEmailContext();
+  if (apiKey && accountEmail.includes('@')) {
+    await sendTransactionalEmail({
+      apiKey,
+      to: accountEmail,
+      template: 'account-deleted',
+      tags: [
+        { name: 'team_id', value: teamId || '' },
+        { name: 'user_id', value: uid }
+      ].filter((tag) => Boolean(tag.value)),
+      payload: {
+        userName: userData.displayName || accountEmail,
+        supportEmail: emailContext.supportEmail
+      }
+    }).catch((error) => {
+      logger.warn('Failed to send account-deleted email', { uid, accountEmail, error });
+    });
+  }
+
+  try {
+    await getAuth().deleteUser(uid);
+  } catch (error: any) {
+    if (error?.code !== 'auth/user-not-found') {
+      throw new HttpsError('internal', 'Failed to delete authentication account');
+    }
+  }
+
+  return { success: true };
 });
 
 export const cleanupRetentionData = onSchedule(

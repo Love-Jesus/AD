@@ -85,6 +85,23 @@ export const run = async (context) => {
     context.created.docs.push(memberRef.path);
   }
 
+  // Create users/{uid} docs so onboarding/billing checks can validate expected profile records.
+  for (const member of teamMembers) {
+    const userRef = firestore.collection('users').doc(member.user.uid);
+    await userRef.set({
+      email: member.user.email,
+      displayName: member.user.email.split('@')[0],
+      // Keep certifier users as regular app users. Team-level permissions are modeled
+      // via teamMembers.role, while users.role=admin maps to global platform admin in rules.
+      role: 'user',
+      teamId: member.teamId,
+      ownerId: member.teamOwnerId,
+      createdAt: now(),
+      updatedAt: now()
+    });
+    context.created.docs.push(userRef.path);
+  }
+
   // Create widgets
   const widgetDocs = [];
   for (const team of [

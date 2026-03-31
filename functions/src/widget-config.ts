@@ -6,10 +6,11 @@
 import { onRequest, onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import * as admin from 'firebase-admin';
+import type { Response } from 'express';
 import { configManager } from './services/widget/configManager'; // Assuming this fetches from Firestore
 import { verifyWidgetHttpAppCheck } from './services/widget/appCheck';
 import { createLogger } from './utils/logger';
-import * as functions from 'firebase-functions';
+import { hasAiIncludedPlan } from './utils/plan-normalization';
 
 // Create a logger for this module
 const logger = createLogger('WidgetConfig');
@@ -92,7 +93,7 @@ function buildAllowedOrigins(fullConfig: any, isEmulator: boolean): string[] {
   );
 }
 
-function setCorsHeaders(res: functions.Response, origin: string): void {
+function setCorsHeaders(res: Response, origin: string): void {
   res.set('Access-Control-Allow-Origin', origin);
   res.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.set('Access-Control-Allow-Headers', 'Content-Type, X-Firebase-AppCheck');
@@ -143,10 +144,24 @@ const DEFAULT_ROUTING = {
   lastAIPreviewAt: null
 };
 
+function normalizeFirstResponderMode(value: unknown): 'human' | 'hybrid' | 'ai_first' {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (normalized === 'ai' || normalized === 'ai_first') return 'ai_first';
+  if (normalized === 'hybrid') return 'hybrid';
+  return 'human';
+}
+
+function firstResponderRoutesToAI(firstResponder: unknown): boolean {
+  const normalized = normalizeFirstResponderMode(firstResponder);
+  return normalized === 'ai_first' || normalized === 'hybrid';
+}
+
 function normalizeRouting(input: any) {
+  const firstResponder = normalizeFirstResponderMode(input?.firstResponder);
   return {
     ...DEFAULT_ROUTING,
     ...(input || {}),
+    firstResponder,
     handoffPolicy: {
       ...DEFAULT_ROUTING.handoffPolicy,
       ...(input?.handoffPolicy || {})
@@ -182,6 +197,27 @@ function normalizeRouting(input: any) {
         input?.rollout?.allowedDomains ?? DEFAULT_ROUTING.rollout.allowedDomains
     }
   };
+}
+
+function resolveAiRuntimeIdentity(agentData: any, teamData: any): { name: string; avatar: string } {
+  const pickString = (...values: unknown[]): string => {
+    for (const value of values) {
+      if (typeof value === 'string' && value.trim().length > 0) {
+        return value.trim();
+      }
+    }
+    return '';
+  };
+
+  const name = pickString(agentData?.agent_name, agentData?.name, teamData?.agent_name, 'Assistant');
+  const avatar = pickString(
+    agentData?.avatarUrl,
+    agentData?.agent_avatar_url,
+    agentData?.agentAvatarUrl,
+    teamData?.avatarUrl,
+    teamData?.agent_avatar_url
+  );
+  return { name, avatar };
 }
 
 function normalizeSlug(value: string): string {
@@ -266,11 +302,6 @@ export const getWidgetConfig = onCall({
       agentData = agentDoc.exists ? agentDoc.data() : null;
     }
 
-    const handoffSource = agentData?.handoff_settings || teamData?.handoff_settings;
-    if (!handoffSource) {
-      return config;
-    }
-
     const mergedConfig = {
       ...config,
       base: {
@@ -284,7 +315,14 @@ export const getWidgetConfig = onCall({
         agentId
       },
       chatConfig: {
-        ...(config.chatConfig || {}),
+        ...(config.chatConfig || {})
+      }
+    };
+
+    const handoffSource = agentData?.handoff_settings || teamData?.handoff_settings;
+    if (handoffSource) {
+      mergedConfig.chatConfig = {
+        ...(mergedConfig.chatConfig || {}),
         handoff: {
           ...(handoffSource || {}),
           ...((config.chatConfig && config.chatConfig.handoff) || {}),
@@ -297,45 +335,49 @@ export const getWidgetConfig = onCall({
             }
           }
         }
-      }
-    };
-
-    if (teamData?.planType) {
-      const billingBlocked =
-          teamData?.subscriptionStatus === 'past_due' || teamData?.subscriptionStatus === 'unpaid';
-      const isTrialing = teamData?.subscriptionStatus === 'trialing';
-      const isActive = teamData?.subscriptionStatus === 'active';
-      // planType is intended paid plan, not entitlement source of truth
-      const hasPaidAIPlan =
-          teamData?.planType === 'assist_automate' || teamData?.planType === 'ai_manual';
-      const aiEntitled = (isTrialing || (hasPaidAIPlan && isActive)) && !billingBlocked;
-      const routingAllowsAI =
-        (routing.firstResponder === 'ai' || routing.firstResponder === 'hybrid') &&
-        routing.aiState !== 'off';
-      const disclosureEnabled = routing.endUserDisclosure?.showAIBadge !== false;
-      const talkToHumanEnabled = routing.talkToHumanEnabled === true;
-      const handoffPolicy = routing.handoffPolicy || {};
-      const hasFallback =
-        handoffPolicy.onNoAnswer === true ||
-        handoffPolicy.onLowConfidence === true ||
-        handoffPolicy.onRequest === true;
-      const gatesPass = disclosureEnabled && talkToHumanEnabled && hasFallback;
-      const aiEnabled = aiEntitled && routingAllowsAI && gatesPass;
-      mergedConfig.runtime = {
-        ai: {
-          enabled: aiEnabled,
-          state: routing.aiState,
-          firstResponder: routing.firstResponder,
-          agentId,
-          disclosure: routing.endUserDisclosure,
-          handoffPolicy: routing.handoffPolicy,
-          talkToHumanEnabled: routing.talkToHumanEnabled,
-          availability: routing.availability,
-          offlineBehavior: routing.offlineBehavior,
-          rollout: routing.rollout
-        }
       };
     }
+
+    const aiIdentity = resolveAiRuntimeIdentity(agentData, teamData);
+    const mergedChatFeature: any = {
+      ...((config.features && config.features.chat) || {})
+    };
+    mergedChatFeature.agentName = aiIdentity.name;
+    mergedChatFeature.aiName = aiIdentity.name;
+    mergedChatFeature.name = aiIdentity.name;
+    if (aiIdentity.avatar) {
+      mergedChatFeature.agentAvatar = aiIdentity.avatar;
+    }
+    mergedConfig.features = {
+      ...(config.features || {}),
+      chat: mergedChatFeature
+    };
+
+    const billingBlocked =
+      teamData?.subscriptionStatus === 'past_due' || teamData?.subscriptionStatus === 'unpaid';
+    const isTrialing = teamData?.subscriptionStatus === 'trialing';
+    const isActive = teamData?.subscriptionStatus === 'active';
+    // planType is intended paid plan, not entitlement source of truth
+    const hasPaidAIPlan = hasAiIncludedPlan(teamData?.planType);
+    const aiEntitled = Boolean(teamData) && (isTrialing || (hasPaidAIPlan && isActive)) && !billingBlocked;
+    const routingAllowsAI = firstResponderRoutesToAI(routing.firstResponder) && routing.aiState !== 'off';
+    const aiEnabled = aiEntitled && routingAllowsAI;
+    mergedConfig.runtime = {
+      ai: {
+        enabled: aiEnabled,
+        state: routing.aiState,
+        firstResponder: routing.firstResponder,
+        agentId,
+        agentName: aiIdentity.name,
+        agentAvatar: aiIdentity.avatar,
+        disclosure: routing.endUserDisclosure,
+        handoffPolicy: routing.handoffPolicy,
+        talkToHumanEnabled: routing.talkToHumanEnabled,
+        availability: routing.availability,
+        offlineBehavior: routing.offlineBehavior,
+        rollout: routing.rollout
+      }
+    };
 
     return mergedConfig;
   } catch (error: any) {
@@ -411,6 +453,18 @@ export const getWidgetConfigHttp = onRequest({
       }
 
       const handoffSource = agentData?.handoff_settings || teamData?.handoff_settings;
+      const aiIdentity = resolveAiRuntimeIdentity(agentData, teamData);
+      fullConfig.features = fullConfig.features || {};
+      const runtimeChatFeature: any = {
+        ...(fullConfig.features.chat || {})
+      };
+      runtimeChatFeature.agentName = aiIdentity.name;
+      runtimeChatFeature.aiName = aiIdentity.name;
+      runtimeChatFeature.name = aiIdentity.name;
+      if (aiIdentity.avatar) {
+        runtimeChatFeature.agentAvatar = aiIdentity.avatar;
+      }
+      fullConfig.features.chat = runtimeChatFeature;
       if (handoffSource) {
         fullConfig.chatConfig = fullConfig.chatConfig || {};
         fullConfig.chatConfig.handoff = {
@@ -449,42 +503,31 @@ export const getWidgetConfigHttp = onRequest({
         customDomain: verifiedDomain || null
       };
 
-      if (teamData?.planType) {
-        const billingBlocked =
-          teamData?.subscriptionStatus === 'past_due' || teamData?.subscriptionStatus === 'unpaid';
-        const isTrialing = teamData?.subscriptionStatus === 'trialing';
-        const isActive = teamData?.subscriptionStatus === 'active';
-        // planType is intended paid plan, not entitlement source of truth
-        const hasPaidAIPlan =
-          teamData?.planType === 'assist_automate' || teamData?.planType === 'ai_manual';
-        const aiEntitled = (isTrialing || (hasPaidAIPlan && isActive)) && !billingBlocked;
-        const routingAllowsAI =
-          (routing.firstResponder === 'ai' || routing.firstResponder === 'hybrid') &&
-          routing.aiState !== 'off';
-        const disclosureEnabled = routing.endUserDisclosure?.showAIBadge !== false;
-        const talkToHumanEnabled = routing.talkToHumanEnabled === true;
-        const handoffPolicy = routing.handoffPolicy || {};
-        const hasFallback =
-          handoffPolicy.onNoAnswer === true ||
-          handoffPolicy.onLowConfidence === true ||
-          handoffPolicy.onRequest === true;
-        const gatesPass = disclosureEnabled && talkToHumanEnabled && hasFallback;
-        const aiEnabled = aiEntitled && routingAllowsAI && gatesPass;
-        fullConfig.runtime = {
-          ai: {
-            enabled: aiEnabled,
-            state: routing.aiState,
-            firstResponder: routing.firstResponder,
-            agentId,
-            disclosure: routing.endUserDisclosure,
-            handoffPolicy: routing.handoffPolicy,
-            talkToHumanEnabled: routing.talkToHumanEnabled,
-            availability: routing.availability,
-            offlineBehavior: routing.offlineBehavior,
-            rollout: routing.rollout
-          }
-        };
-      }
+      const billingBlocked =
+        teamData?.subscriptionStatus === 'past_due' || teamData?.subscriptionStatus === 'unpaid';
+      const isTrialing = teamData?.subscriptionStatus === 'trialing';
+      const isActive = teamData?.subscriptionStatus === 'active';
+      // planType is intended paid plan, not entitlement source of truth
+      const hasPaidAIPlan = hasAiIncludedPlan(teamData?.planType);
+      const aiEntitled = Boolean(teamData) && (isTrialing || (hasPaidAIPlan && isActive)) && !billingBlocked;
+      const routingAllowsAI = firstResponderRoutesToAI(routing.firstResponder) && routing.aiState !== 'off';
+      const aiEnabled = aiEntitled && routingAllowsAI;
+      fullConfig.runtime = {
+        ai: {
+          enabled: aiEnabled,
+          state: routing.aiState,
+          firstResponder: routing.firstResponder,
+          agentId,
+          agentName: aiIdentity.name,
+          agentAvatar: aiIdentity.avatar,
+          disclosure: routing.endUserDisclosure,
+          handoffPolicy: routing.handoffPolicy,
+          talkToHumanEnabled: routing.talkToHumanEnabled,
+          availability: routing.availability,
+          offlineBehavior: routing.offlineBehavior,
+          rollout: routing.rollout
+        }
+      };
 
       fullConfig.base = {
         ...(fullConfig.base || {}),

@@ -10,13 +10,16 @@
           "adealo-platform"
         ],
         "landing": [
-          "adealo-ce238"
+          "adealo-landing"
         ],
         "helpdesk": [
           "adealo-help"
         ],
         "help": [
           "adealo-help"
+        ],
+        "widget": [
+          "adealo-widget"
         ]
       }
     }

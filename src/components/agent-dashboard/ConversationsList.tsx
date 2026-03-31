@@ -36,6 +36,7 @@ import {
   Square,
 } from "lucide-react";
 import { logger } from "@/utils/logger";
+import { normalizeConversationStatus, normalizeOwnerType } from "@/lib/conversationLifecycle";
 import './ConversationsList.css';
 import '@/styles/scrollbar.css';
 
@@ -81,6 +82,21 @@ type SlaMeta = {
 type ReminderMeta = {
   state: 'overdue' | 'soon';
   label: string;
+};
+
+type RoutingMeta = {
+  label: string;
+  detail: string;
+  tone: "team" | "personal" | "neutral";
+};
+
+type RoutingMetaInput = {
+  sourceMailboxAddress?: string | null;
+  mailboxAddress?: string | null;
+  sourceMailboxType?: "shared" | "personal" | null;
+  ownershipModeAtIngest?: "team_inbox" | "team_visible" | "personal_only" | null;
+  sourceTeamInboxId?: string | null;
+  teamInboxId?: string | null;
 };
 
 const formatDuration = (seconds: number) => {
@@ -131,6 +147,65 @@ const getReminderMeta = (reminderAt?: number): ReminderMeta | null => {
       label: `Reminder due in ${formatDuration(diffMs / 1000)}`
     };
   }
+  return null;
+};
+
+const getRoutingMeta = (
+  input: RoutingMetaInput,
+  teamInboxNameById: Record<string, string>
+): RoutingMeta | null => {
+  const sourceMailboxAddress = (input.sourceMailboxAddress || input.mailboxAddress || "").trim();
+  const sourceTeamInboxId = input.sourceTeamInboxId || input.teamInboxId || null;
+  const sourceTeamInboxName = sourceTeamInboxId ? teamInboxNameById[sourceTeamInboxId] : "";
+  const hasRoutingMetadata = Boolean(
+    sourceMailboxAddress ||
+      sourceTeamInboxId ||
+      input.sourceMailboxType ||
+      input.ownershipModeAtIngest
+  );
+  if (!hasRoutingMetadata) return null;
+
+  const isPersonal =
+    input.ownershipModeAtIngest === "personal_only" || input.sourceMailboxType === "personal";
+  const isTeamInbox =
+    input.ownershipModeAtIngest === "team_inbox" ||
+    input.sourceMailboxType === "shared" ||
+    Boolean(sourceTeamInboxId);
+  const isTeamVisible = input.ownershipModeAtIngest === "team_visible";
+
+  if (isPersonal) {
+    return {
+      label: "Personal Inbox",
+      detail: sourceMailboxAddress ? `Personal only from ${sourceMailboxAddress}` : "Personal only mailbox source",
+      tone: "personal"
+    };
+  }
+
+  if (isTeamInbox) {
+    const teamLabel = sourceTeamInboxName ? `Team Inbox · ${sourceTeamInboxName}` : "Team Inbox";
+    return {
+      label: teamLabel,
+      detail: sourceMailboxAddress ? `Routed from ${sourceMailboxAddress}` : "Routed from Team Inbox mailbox source",
+      tone: "team"
+    };
+  }
+
+  if (isTeamVisible) {
+    return {
+      label: "Team visible",
+      detail: sourceMailboxAddress ? `Team visible from ${sourceMailboxAddress}` : "Team-visible mailbox source",
+      tone: "team"
+    };
+  }
+
+  if (sourceMailboxAddress) {
+    return {
+      label: "Mailbox source",
+      detail: `Routed from ${sourceMailboxAddress}`,
+      tone: "neutral"
+    };
+  }
+
   return null;
 };
 
@@ -204,6 +279,7 @@ export type ConversationsListProps = {
   setTimePeriodFilter: (filter: "all" | "recent" | "today" | "yesterday" | "month" | "older") => void; // New prop for setting time period filter
   onBulkClose?: (sessionIds: string[]) => void; // New prop for bulk close action
   onBulkAssign?: (sessionIds: string[], agentId: string) => void; // New prop for bulk assign action
+  teamInboxNameById?: Record<string, string>;
   hasMoreSessions?: boolean;
   isLoadingMoreSessions?: boolean;
   onLoadMoreSessions?: () => void;
@@ -233,6 +309,7 @@ export const ConversationsList = React.memo(({
   setTimePeriodFilter, // Destructure setTimePeriodFilter prop
   onBulkClose, // Destructure bulk close prop
   onBulkAssign, // Destructure bulk assign prop
+  teamInboxNameById = {},
   hasMoreSessions = false,
   isLoadingMoreSessions = false,
   onLoadMoreSessions,
@@ -243,20 +320,6 @@ export const ConversationsList = React.memo(({
   // Ref for search bar to focus on Cmd+K
   const searchBarRef = useRef<SearchBarRef>(null);
 
-  const selectedSlaMeta = useMemo(() => getSlaMeta(selectedSession), [selectedSession]);
-  const slaHeaderText = useMemo(() => {
-    if (!selectedSlaMeta) return "SLA —";
-    if (typeof selectedSlaMeta.responseSeconds === "number") {
-      return `SLA ${formatDuration(selectedSlaMeta.responseSeconds)} / ${formatDuration(selectedSlaMeta.targetSeconds)}`;
-    }
-    if (typeof selectedSlaMeta.remainingSeconds === "number") {
-      if (selectedSlaMeta.remainingSeconds >= 0) {
-        return `SLA ${formatDuration(selectedSlaMeta.remainingSeconds)} left / ${formatDuration(selectedSlaMeta.targetSeconds)}`;
-      }
-      return `SLA ${formatDuration(Math.abs(selectedSlaMeta.remainingSeconds))} overdue / ${formatDuration(selectedSlaMeta.targetSeconds)}`;
-    }
-    return "SLA —";
-  }, [selectedSlaMeta]);
 
   
   // Toggle selection for a conversation
@@ -272,15 +335,14 @@ export const ConversationsList = React.memo(({
   // Function to determine status from unified conversation with clear precedence
   const getStatusFromUnifiedConversation = (conversation: UnifiedConversation): 'New' | 'Open' | 'Pending' | 'Snoozed' | 'Resolved' | null => {
     // Defensive checks for missing properties
-    const status = conversation.status?.toLowerCase() || '';
     const createdAt = conversation.createdAt || conversation.lastMessageDate || Date.now();
     const isRecent = Date.now() - createdAt < 5 * 60 * 1000; // 5 minutes
 
     // Clear precedence: Resolved > Snoozed > Pending > Open > New
-    if (conversation.isClosed || status === 'closed') return 'Resolved';
-    if (conversation.isSnoozed || status === 'snoozed') return 'Snoozed';
-    if (conversation.isPending || status === 'pending') return 'Pending';
-    if (status === 'open' && conversation.hasAgentReplied) return 'Open';
+    if (conversation.isClosed) return 'Resolved';
+    if (conversation.isSnoozed) return 'Snoozed';
+    if (conversation.isPending) return 'Pending';
+    if (conversation.hasAgentReplied) return 'Open';
     if (conversation.isNew || isRecent) return 'New';
     return null;
   };
@@ -315,6 +377,16 @@ export const ConversationsList = React.memo(({
     const isChecked = selectedConversations[conversation.id] || false;
     const conversationStatus = getStatusFromUnifiedConversation(conversation);
     const chatOnline = conversation.type === 'chat' && isRecent(conversation.lastMessageDate);
+    const loadedPreviewMessage =
+      conversation.type === 'chat'
+        ? [...(loadedMessages[conversation.id] || [])]
+            .reverse()
+            .find((message) => Boolean(message.text && message.text.trim()))
+        : undefined;
+    const routingMeta =
+      conversation.type === "email" && conversation.originalData && typeof conversation.originalData === "object"
+        ? getRoutingMeta(conversation.originalData as RoutingMetaInput, teamInboxNameById)
+        : null;
     
     // Debug log for status determination
     logger.debug('Unified conversation status:', {
@@ -367,12 +439,18 @@ export const ConversationsList = React.memo(({
           </div>
           <div className="conversation-snippet-row">
             <span className="conversation-snippet">
-              {conversation.lastMessage || "No messages"}
+              {conversation.lastMessage || loadedPreviewMessage?.text || "No messages"}
             </span>
             <span className="conversation-time">
               {formatDate(conversation.lastMessageDate)}
             </span>
           </div>
+          {routingMeta && (
+            <div className="conversation-routing-row">
+              <span className={`conversation-routing-pill ${routingMeta.tone}`}>{routingMeta.label}</span>
+              <span className="conversation-routing-text">{routingMeta.detail}</span>
+            </div>
+          )}
           <div className="conversation-status-row">
             {/* Status badge - New unified system */}
             {conversationStatus === "New" && (
@@ -416,37 +494,44 @@ export const ConversationsList = React.memo(({
     };
     // Map session status to the new status system with clear precedence
     const getStatusFromSession = (): 'New' | 'Open' | 'Pending' | 'Snoozed' | 'Resolved' | 'Queued' | 'Waiting on customer' | 'Waiting internal' | 'Closed' | null => {
-      // Defensive checks for missing properties
-      const status = session.status?.toLowerCase() || '';
-      const lifecycleStatus = session.lifecycleStatus?.toLowerCase() || '';
+      const canonicalStatus = normalizeConversationStatus(session.status);
+      const ownerType = normalizeOwnerType({
+        ownerType: session.ownerType,
+        ownerId: session.ownerId,
+        agentId: session.agentId,
+        assignedUserId: session.assignedUserId,
+        status: session.status,
+        allowAIAtCreation: session.allowAIAtCreation,
+        modeAtCreation: session.modeAtCreation
+      });
       const createdAt = session.createdAt || session.lastMessageTimestamp || Date.now();
       const isRecent = Date.now() - createdAt < 5 * 60 * 1000; // 5 minutes
       const isNewIndicator = (unreadCount[session.id] || 0) > 0;
-      const assignmentPending = session.assignmentPending === true || status === 'assigned_pending';
+      const assignmentPending = session.assignmentPending === true && ownerType === 'agent';
+      const isSnoozedByTime = typeof session.snoozeUntil === 'number' && session.snoozeUntil > Date.now();
 
       // Clear precedence: Resolved > Snoozed > Queued > Pending > Open > New
-      if (status === 'closed' || status === 'ended' || status === 'resolved') return 'Resolved';
-      if (lifecycleStatus) {
-        if (lifecycleStatus === 'waiting_customer') return 'Waiting on customer';
-        if (lifecycleStatus === 'waiting_internal') return 'Waiting internal';
-        if (lifecycleStatus === 'closed') return 'Closed';
-        return 'Open';
-      }
-      if (status === 'snoozed') return 'Snoozed';
-      if (status === 'in_queue') return 'Queued'; // New: Handle 'in_queue' status
-      if (assignmentPending || status === 'pending' || status === 'agent_requested') return 'Pending';
-      if ((status === 'open' || status === 'agent_connected' || status === 'active' || status === 'assigned') && session.agentConnectedAt) return 'Open'; // Added 'assigned'
-      if (isNewIndicator || status === 'new' || isRecent) return 'New';
+      if (canonicalStatus === 'resolved') return 'Resolved';
+      if (isSnoozedByTime) return 'Snoozed';
+      if (canonicalStatus === 'waiting_on_customer') return 'Waiting on customer';
+      if (canonicalStatus === 'waiting_on_team' && ownerType === 'queue') return 'Queued';
+      if (canonicalStatus === 'waiting_on_team' && ownerType === 'agent') return 'Pending';
+      if (assignmentPending) return 'Pending';
+      if (canonicalStatus === 'open' && ownerType === 'agent') return 'Open';
+      if (canonicalStatus === 'open' && ownerType === 'ai') return 'Open';
+      if (canonicalStatus === 'open' && ownerType === 'queue' && (isNewIndicator || isRecent)) return 'New';
+      if (isNewIndicator || isRecent) return 'New';
+      if (canonicalStatus === 'open') return 'Open';
       return null;
     };
     
     const conversationStatus = getStatusFromSession();
     const isClosedStatus =
-      ['closed', 'ended', 'resolved'].includes(session.status) ||
-      session.lifecycleStatus === 'closed';
+      normalizeConversationStatus(session.status) === 'resolved';
     const chatOnline = !isClosedStatus && isRecent(session.lastActivityAt || session.lastMessageTimestamp || session.createdAt);
     const slaMeta = getSlaMeta(session);
     const reminderMeta = getReminderMeta(session.reminderAt);
+    const routingMeta = getRoutingMeta(session, teamInboxNameById);
     
     // Debug log for status determination
     logger.debug('Session status:', {
@@ -463,6 +548,9 @@ export const ConversationsList = React.memo(({
     const companyName = (session.visitor as any).company || "";
     const displayTitle = `${visitorName}`;
     const isChecked = selectedConversations[session.id] || false;
+    const loadedPreviewMessage = [...(loadedMessages[session.id] || [])]
+      .reverse()
+      .find((message) => Boolean(message.text && message.text.trim()));
 
     return (
       <Link
@@ -503,12 +591,18 @@ export const ConversationsList = React.memo(({
           </div>
           <div className="conversation-snippet-row">
             <span className="conversation-snippet">
-              {session.lastMessageText || session.visitor.email || "No messages"}
+              {session.lastMessageText || loadedPreviewMessage?.text || session.visitor.email || "No messages"}
             </span>
             <span className="conversation-time">
               {formatDate(session.lastMessageTimestamp || session.createdAt)}
             </span>
           </div>
+          {routingMeta && (
+            <div className="conversation-routing-row">
+              <span className={`conversation-routing-pill ${routingMeta.tone}`}>{routingMeta.label}</span>
+              <span className="conversation-routing-text">{routingMeta.detail}</span>
+            </div>
+          )}
           <div className="conversation-status-row">
             {/* Status badge - New unified system */}
             {conversationStatus === "New" && (
@@ -807,13 +901,6 @@ export const ConversationsList = React.memo(({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <div className="sla-chip" title={slaHeaderText}>
-          {selectedSlaMeta && (
-            <span className={`sla-dot ${selectedSlaMeta.status}`} />
-          )}
-          <span className="sla-text">{slaHeaderText}</span>
-        </div>
-
         <div className="conversations-pills">
           <div className="open-filter">
             <DropdownMenu>
@@ -829,7 +916,7 @@ export const ConversationsList = React.memo(({
               <DropdownMenuContent align="end" className="status-dropdown-content">
                 <DropdownMenuLabel className="text-foreground px-3 py-2">Status</DropdownMenuLabel>
                 <DropdownMenuItem
-                  onClick={() => onSectionChange?.("inbox")}
+                  onClick={() => onSectionChange?.("all")}
                   className={`status-dropdown-item ${activeSection !== "snoozed" && activeSection !== "closed" ? "active" : ""}`}
                 >
                   <span className="status-icon"><User size={16} color="var(--muted-foreground)" /></span>

@@ -48,7 +48,7 @@ export default function CheckoutSuccessPage() {
     );
   }
 
-  const isAiPlan = planDetails.plan?.id === "assist_automate";
+  const isAiPlan = planDetails.plan?.id === "autonomous";
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center px-6">

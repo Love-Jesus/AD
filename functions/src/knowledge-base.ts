@@ -15,6 +15,10 @@ const API_SECRET = defineSecret("API_SECRET");
 const AGENT_BASE_URL = defineSecret("AGENT_BASE_URL");
 
 const REQUEST_TIMEOUT_MS = 60000;
+const MAX_HEALTH_QUESTIONS = 25;
+const DEFAULT_HEALTH_TOP_K = 5;
+const MIN_HEALTH_TOP_K = 1;
+const MAX_HEALTH_TOP_K = 10;
 
 const getAgentBaseUrl = () =>
   AGENT_BASE_URL.value() ||
@@ -99,14 +103,28 @@ export const runKnowledgeHealthCheck = onCall(
       throw new HttpsError("not-found", "Team not found");
     }
 
-    const questions = teamDoc.data()?.knowledge_health_questions || [];
+    const questionsRaw = teamDoc.data()?.knowledge_health_questions || [];
+    const questions = Array.isArray(questionsRaw)
+      ? questionsRaw
+          .map((question) => String(question || "").trim())
+          .filter(Boolean)
+          .slice(0, MAX_HEALTH_QUESTIONS)
+      : [];
     if (!Array.isArray(questions) || questions.length === 0) {
       throw new HttpsError("failed-precondition", "No knowledge health questions configured");
     }
 
+    const requestedTopK = Number(
+      request.data?.top_k ?? request.data?.topK ?? DEFAULT_HEALTH_TOP_K
+    );
+    const topK = Number.isFinite(requestedTopK)
+      ? Math.min(Math.max(Math.floor(requestedTopK), MIN_HEALTH_TOP_K), MAX_HEALTH_TOP_K)
+      : DEFAULT_HEALTH_TOP_K;
+
     const result = await postToAgent("/kb/health", {
       team_id: teamId,
-      questions
+      questions,
+      top_k: topK
     });
 
     await db.collection("teams").doc(teamId).update({

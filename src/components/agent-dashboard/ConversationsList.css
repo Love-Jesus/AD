@@ -1,4 +1,7 @@
 /* Styles for ConversationsList component */
+:root {
+  --conversation-shell-border: var(--agent-inbox-divider);
+}
 
 /* Simple tooltip styles */
 .tooltip-container {
@@ -98,14 +101,14 @@
 
 .status-filter-button:hover,
 .status-filter-button:active {
-  background: rgba(59, 130, 246, 0.12) !important;
+  background: color-mix(in srgb, var(--muted) 86%, transparent) !important;
   border-radius: 8px;
   box-shadow: none !important;
   transform: none !important;
 }
 
 .status-filter-button[data-state="open"] {
-  background: rgba(59, 130, 246, 0.18) !important;
+  background: color-mix(in srgb, var(--muted) 80%, transparent) !important;
   border-radius: 8px;
   box-shadow: none !important;
   transform: none !important;
@@ -163,15 +166,15 @@
 }
 
 .conversation-select:hover {
-  background: rgba(59, 130, 246, 0.08);
-  border-color: rgba(59, 130, 246, 0.25);
+  background: color-mix(in srgb, var(--muted) 86%, transparent);
+  border-color: color-mix(in srgb, var(--border) 88%, #000 12%);
   box-shadow: none;
 }
 
 .conversation-select:focus {
   outline: none;
-  border-color: rgba(59, 130, 246, 0.45);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.18);
+  border-color: color-mix(in srgb, var(--border) 86%, #000 14%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--muted) 78%, transparent);
 }
 
 .status-dropdown-item {
@@ -189,11 +192,11 @@
 }
 
 .status-dropdown-item:hover {
-  background: rgba(59, 130, 246, 0.08);
+  background: color-mix(in srgb, var(--muted) 88%, transparent);
 }
 
 .status-dropdown-item.active {
-  background: rgba(59, 130, 246, 0.16);
+  background: color-mix(in srgb, var(--muted) 80%, transparent);
 }
 
 .status-icon {
@@ -316,20 +319,20 @@
 
 /* Hover state for list items */
 .conversation-list-item:not(.active):hover {
-  background-color: rgba(59, 130, 246, 0.08);
+  background-color: color-mix(in srgb, var(--muted) 82%, transparent);
   color: var(--foreground) !important;
   border-radius: var(--row-radius) !important;
 }
 
 .conversation-list-item.with-divider {
-  border-bottom: 1px solid var(--panel-divider);
+  border-bottom: 1px solid var(--agent-inbox-divider);
 }
 
 /* Active state for list items */
 .conversation-list-item.active {
-  background: rgba(59, 130, 246, 0.12) !important;
+  background: color-mix(in srgb, var(--muted) 86%, transparent) !important;
   border-radius: var(--row-radius) !important;
-  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.25) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 92%, #000 8%) !important;
   /* Maintain white text for consistency */
   color: var(--foreground) !important;
   /* Smooth transition for hover and state changes */
@@ -406,6 +409,47 @@
   flex-shrink: 0;
 }
 
+.conversation-routing-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.conversation-routing-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--muted) 84%, transparent);
+  padding: 0 6px;
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.conversation-routing-pill.team {
+  border-color: rgba(16, 185, 129, 0.35);
+  color: color-mix(in srgb, #34d399 84%, white 16%);
+}
+
+.conversation-routing-pill.personal {
+  border-color: rgba(245, 158, 11, 0.35);
+  color: color-mix(in srgb, #fbbf24 84%, white 16%);
+}
+
+.conversation-routing-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+
 .conversation-status-row {
   display: none;
 }
@@ -473,7 +517,7 @@
   justify-content: space-between;
   padding: 0 14px;
   min-height: 64px;
-  border-bottom: 1px solid var(--panel-divider);
+  border-bottom: 1px solid var(--conversation-shell-border);
 }
 
 .conversations-search {
@@ -692,8 +736,8 @@
 
 /* New rule for checked state */
 .conversation-type-icon.is-checked .icon-container {
-  background: rgba(59, 130, 246, 0.16);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: color-mix(in srgb, var(--muted) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 88%, #000 12%);
   box-shadow: none;
 }
 
@@ -731,8 +775,10 @@
   max-width: 270px !important;
   border-radius: 0 var(--panel-radius) var(--panel-radius) 0 !important;
   border: none !important;
-  border-left: 1px solid var(--agent-inbox-divider) !important;
-  border-right: 1px solid var(--agent-conversation-divider) !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
   background-color: var(--agent-inbox-bg) !important;
   background-clip: padding-box;
   box-shadow: none !important;

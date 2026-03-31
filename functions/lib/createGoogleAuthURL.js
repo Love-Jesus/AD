@@ -61,6 +61,56 @@ catch (error) {
     // App already initialized
 }
 const db = (0, firestore_1.getFirestore)();
+const normalizeOrigin = (value) => {
+    if (!value)
+        return null;
+    try {
+        return new URL(value).origin;
+    }
+    catch {
+        return null;
+    }
+};
+const buildFrontendRedirect = (params, openerOrigin) => {
+    const url = new URL(FRONTEND_REDIRECT_URL);
+    Object.entries(params).forEach(([key, value]) => {
+        if (value) {
+            url.searchParams.set(key, value);
+        }
+    });
+    if (openerOrigin) {
+        url.searchParams.set("origin", openerOrigin);
+    }
+    return url.toString();
+};
+const getGoogleRedirectUri = (host) => {
+    const configured = (process.env.GOOGLE_REDIRECT_URI || "").trim();
+    if (configured)
+        return configured;
+    const normalizedHost = (host || "").trim();
+    if (process.env.FUNCTIONS_EMULATOR && normalizedHost) {
+        const lower = normalizedHost.toLowerCase();
+        const protocol = lower.includes("localhost") || lower.startsWith("127.0.0.1")
+            ? "http"
+            : "https";
+        return `${protocol}://${normalizedHost}/createGoogleAuthURL`;
+    }
+    throw new Error("GOOGLE_REDIRECT_URI is not configured");
+};
+const toHttpsError = (error) => {
+    if (error instanceof https_1.HttpsError)
+        return error;
+    const message = error instanceof Error ? error.message : String(error);
+    const lower = message.toLowerCase();
+    if (lower.includes("authentication required"))
+        return new https_1.HttpsError("unauthenticated", message);
+    if (lower.includes("not a team member") || lower.includes("not an active team member")) {
+        return new https_1.HttpsError("permission-denied", message);
+    }
+    if (lower.includes("required"))
+        return new https_1.HttpsError("invalid-argument", message);
+    return new https_1.HttpsError("internal", message);
+};
 const assertTeamMember = async (uid, teamId) => {
     const memberDoc = await db.collection("teamMembers").doc(uid).get();
     if (!memberDoc.exists) {
@@ -80,47 +130,47 @@ exports.getGoogleAuthUrl = (0, https_1.onCall)({
     secrets: [GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET],
     region: "us-central1"
 }, async (request) => {
-    if (!request.auth) {
-        throw new Error("Authentication required");
+    try {
+        if (!request.auth) {
+            throw new Error("Authentication required");
+        }
+        const { teamId } = request.data;
+        if (!teamId) {
+            throw new Error("teamId is required");
+        }
+        await assertTeamMember(request.auth.uid, teamId);
+        const stateId = crypto_1.default.randomBytes(16).toString("hex");
+        const openerOrigin = normalizeOrigin(request.rawRequest?.headers?.origin);
+        await db.collection("oauthStates").doc(stateId).set({
+            provider: "google",
+            uid: request.auth.uid,
+            teamId,
+            scopes: CALENDAR_SCOPES,
+            openerOrigin,
+            createdAtMs: Date.now()
+        });
+        const redirectUri = getGoogleRedirectUri(request.rawRequest?.headers?.host);
+        const authURL = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+        authURL.searchParams.set("client_id", GOOGLE_CLIENT_ID.value());
+        authURL.searchParams.set("redirect_uri", redirectUri);
+        authURL.searchParams.set("response_type", "code");
+        authURL.searchParams.set("scope", CALENDAR_SCOPES.join(" "));
+        authURL.searchParams.set("access_type", "offline");
+        authURL.searchParams.set("prompt", "consent");
+        authURL.searchParams.set("include_granted_scopes", "true");
+        authURL.searchParams.set("state", stateId);
+        return { auth_url: authURL.toString() };
     }
-    const { teamId } = request.data;
-    if (!teamId) {
-        throw new Error("teamId is required");
+    catch (error) {
+        throw toHttpsError(error);
     }
-    await assertTeamMember(request.auth.uid, teamId);
-    const stateId = crypto_1.default.randomBytes(16).toString("hex");
-    await db.collection("oauthStates").doc(stateId).set({
-        provider: "google",
-        uid: request.auth.uid,
-        teamId,
-        scopes: CALENDAR_SCOPES,
-        createdAtMs: Date.now()
-    });
-    const host = request.rawRequest?.headers?.host;
-    const redirectUri = host
-        ? `https://${host}/createGoogleAuthURL`
-        : process.env.GOOGLE_REDIRECT_URI;
-    if (!redirectUri) {
-        throw new Error("Missing redirect URI");
-    }
-    const authURL = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    authURL.searchParams.set("client_id", GOOGLE_CLIENT_ID.value());
-    authURL.searchParams.set("redirect_uri", redirectUri);
-    authURL.searchParams.set("response_type", "code");
-    authURL.searchParams.set("scope", CALENDAR_SCOPES.join(" "));
-    authURL.searchParams.set("access_type", "offline");
-    authURL.searchParams.set("prompt", "consent");
-    authURL.searchParams.set("include_granted_scopes", "true");
-    authURL.searchParams.set("state", stateId);
-    return { auth_url: authURL.toString() };
 });
 exports.createGoogleAuthURL = (0, https_1.onRequest)({
     cors: true,
     secrets: [GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET],
     region: "us-central1"
 }, async (req, res) => {
-    // Dynamically construct redirect URI based on the function URL
-    const REDIRECT_URI = `https://${req.headers.host}/createGoogleAuthURL`;
+    const REDIRECT_URI = getGoogleRedirectUri(req.headers.host);
     try {
         // STEP 1: No code yet → return Google consent URL
         if (!req.query.code) {
@@ -149,22 +199,22 @@ exports.createGoogleAuthURL = (0, https_1.onRequest)({
             }),
         });
         const tokens = await tokenResponse.json();
+        let openerOrigin = null;
         if (!tokens.refresh_token) {
             console.error("No refresh_token received:", tokens);
-            return res.redirect(`${FRONTEND_REDIRECT_URL}?error=no_refresh_token`);
+            return res.redirect(buildFrontendRedirect({ error: "no_refresh_token", type: "google" }));
         }
-        // Log the scopes for debugging
-        console.log("✅ Tokens received. Scopes:", tokens.scope);
         if (state) {
             const stateRef = db.collection("oauthStates").doc(state);
             const stateSnap = await stateRef.get();
             if (!stateSnap.exists) {
-                return res.redirect(`${FRONTEND_REDIRECT_URL}?error=invalid_state&type=google`);
+                return res.redirect(buildFrontendRedirect({ error: "invalid_state", type: "google" }));
             }
             const stateData = stateSnap.data();
+            openerOrigin = normalizeOrigin(stateData?.openerOrigin || null);
             if (stateData?.createdAtMs && Date.now() - stateData.createdAtMs > STATE_TTL_MS) {
                 await stateRef.delete();
-                return res.redirect(`${FRONTEND_REDIRECT_URL}?error=state_expired&type=google`);
+                return res.redirect(buildFrontendRedirect({ error: "state_expired", type: "google" }, openerOrigin));
             }
             const expiresAt = Date.now() + (tokens.expires_in || 3600) * 1000;
             const connectionRef = db.collection("connections").doc();
@@ -184,13 +234,16 @@ exports.createGoogleAuthURL = (0, https_1.onRequest)({
                 createdByUid: stateData.uid
             });
             await stateRef.delete();
-            return res.redirect(`${FRONTEND_REDIRECT_URL}?type=google&connection_id=${connectionRef.id}`);
+            return res.redirect(buildFrontendRedirect({ type: "google", connection_id: connectionRef.id }, openerOrigin));
         }
-        return res.redirect(`${FRONTEND_REDIRECT_URL}?error=missing_state&type=google`);
+        return res.redirect(buildFrontendRedirect({ error: "missing_state", type: "google" }));
     }
     catch (error) {
         console.error("OAuth Error:", error);
-        return res.redirect(`${FRONTEND_REDIRECT_URL}?error=${encodeURIComponent(error.message)}`);
+        return res.redirect(buildFrontendRedirect({
+            error: error?.message || "oauth_error",
+            type: "google"
+        }));
     }
 });
 //# sourceMappingURL=createGoogleAuthURL.js.map

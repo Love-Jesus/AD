@@ -7,13 +7,14 @@ exports.getStripe = getStripe;
 exports.getStripeForSecretKey = getStripeForSecretKey;
 const stripe_1 = __importDefault(require("stripe"));
 const stripeInstances = {};
+const STRIPE_API_VERSION = (process.env.STRIPE_API_VERSION || '2025-02-24.acacia');
 function getStripeForSecret(secretKey, label) {
     if (!secretKey) {
         throw new Error(`Missing ${label}. Set it in Firebase Functions secrets/env.`);
     }
     if (!stripeInstances[secretKey]) {
         stripeInstances[secretKey] = new stripe_1.default(secretKey, {
-            apiVersion: '2023-10-16',
+            apiVersion: STRIPE_API_VERSION,
         });
     }
     return stripeInstances[secretKey];

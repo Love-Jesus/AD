@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback, type ComponentType, type ElementType, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type ComponentType, type ElementType, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Users,
@@ -15,36 +15,69 @@ import {
   SlidersHorizontal,
   LayoutGrid,
   Lock,
-  KeyRound,
+  Clock,
   Workflow,
   Mail,
   Activity,
   Brain,
   MessagesSquare,
   Sparkles,
-  ClipboardList
+  ClipboardList,
+  Bot,
+  Plus,
+  Trash2,
+  Inbox
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { getCurrentUserId } from "@/services/permissions";
-import { getCurrentUserTeam, Team } from "@/services/teams";
-import { isTeamAdmin } from "@/services/teamMembers";
+import { getCurrentUserTeam, Team, updateTeam } from "@/services/teams";
+import { getTeamMembers, isTeamAdmin } from "@/services/teamMembers";
 import { getAIEntitlement } from "@/services/entitlements";
+import {
+  ensurePrimaryWidget,
+  getWidgets,
+  deleteWidget,
+  updateWidgetRouting,
+  type Widget
+} from "@/services/widgets";
+import { getAgents } from "@/services/agents";
+import type { AgentConfig } from "@/types/agent";
+import { WidgetBuilderPage } from "@/pages/WidgetBuilderPage";
+import { AgentBuilderPage } from "@/pages/AgentBuilderPage";
 
 import { TeamMembersList } from "@/components/team/team-members-list";
-import { SubscriptionDetails } from "@/components/subscription/subscription-details";
 import { ProfileSettings } from "@/components/settings/profile-settings";
 import { NotificationSettings } from "@/components/settings/notification-settings";
-import { AppearanceSettings } from "@/components/settings/appearance-settings";
 import { IntegrationsSettings } from "@/components/settings/integrations-settings";
 import { BillingSettings } from "@/components/settings/billing-settings";
 import { KnowledgeBaseSettings } from "@/components/settings/knowledge-base-settings";
 import { HelpCenterSettings } from "@/components/settings/help-center-settings";
-import { RulesSettings } from "@/components/settings/rules-settings";
+import { WorkflowsSettings } from "@/components/settings/workflows-settings";
 import { AuditLog } from "@/components/settings/audit-log";
 import { EmailSettings } from "@/components/settings/email-settings";
 import { PrivacySettings } from "@/components/settings/privacy-settings";
 import { AIUsageLimits } from "@/components/settings/ai-usage-limits";
-import { SystemHealth } from "@/components/settings/system-health";
-import { SystemErrors } from "@/components/settings/system-errors";
+import { ActivationChecklist } from "@/components/settings/activation-checklist";
+import { InboxSetupFlow } from "@/components/settings/inbox-setup-flow";
+import { trackCanonicalEvent } from "@/services/lifecycle";
+import { uploadFile } from "@/services/fileUpload";
+import { listTeamMailboxes, updateTeamInboxConfiguration, type MailboxSummary } from "@/services/microsoftMail";
+import { getConnectionStatus, getRoutingEligibilityStatus, getVisibilityStatus } from "@/config/inbox-status";
+import { collection, doc, getDoc, getDocs } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { toast } from "@/components/ui/use-toast";
 
 type PrimaryAction = {
   label: string;
@@ -84,39 +117,64 @@ const legacySectionMap: Record<string, string> = {
   plan: "general",
   users: "team-members",
   "email-settings": "channels-email",
+  "inbox-setup": "channels-inbox-setup",
+  "email-onboarding": "channels-inbox-setup",
   "knowledge-base": "ai-knowledge",
   "ai-limits": "ai-limits",
   rules: "workflows",
+  sla: "team-sla-policy",
+  "sla-routing": "team-sla-policy",
+  proactive: "workflows",
+  "proactive-messages": "workflows",
+  "message-proactively": "workflows",
   privacy: "data-retention",
-  security: "auth-sessions",
+  security: "audit-log",
+  "auth-sessions": "audit-log",
+  "developer-access": "integrations",
+  "roles-permissions": "team-members",
+  "system-status": "general",
+  "ai-features": "workflows",
+  widgets: "channels-messenger",
+  messenger: "channels-messenger",
+  "team-inboxes": "channels-team-inboxes",
+  inboxes: "channels-inboxes",
+  agents: "channels-agents",
+};
+
+const resolveSectionParam = (search: string): { raw: string | null; normalized: string | null } => {
+  const raw = new URLSearchParams(search).get("section");
+  if (!raw) return { raw: null, normalized: null };
+  return { raw, normalized: legacySectionMap[raw] || raw };
 };
 
 type SectionCardProps = {
-  title: string;
+  title?: string;
   description?: string;
   action?: ReactNode;
   children: ReactNode;
 };
 
 function SectionCard({ title, description, action, children }: SectionCardProps) {
+  const hasHeader = Boolean(title || description || action);
   return (
     <section className="settings-glass rounded-2xl bg-card p-6 shadow-[0_24px_60px_-40px_rgba(2,6,23,0.85)] backdrop-blur-2xl">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h3 className="text-lg font-semibold text-foreground">{title}</h3>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      {hasHeader && (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            {title && <h3 className="text-lg font-semibold text-foreground">{title}</h3>}
+            {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          </div>
+          {action}
         </div>
-        {action}
-      </div>
-      <div className="mt-6">{children}</div>
+      )}
+      <div className={hasHeader ? "mt-6" : undefined}>{children}</div>
     </section>
   );
 }
 
 function PreferencesSettings() {
   return (
-    <div className="space-y-12">
-      <AppearanceSettings />
+    <div className="space-y-8">
       <NotificationSettings />
     </div>
   );
@@ -126,139 +184,178 @@ type SecuritySettingsProps = {
   teamId: string | null;
 };
 
-function AuthenticationSettings() {
-  return (
-    <div className="space-y-8">
-      <SectionCard
-        title="Password"
-        description="Keep your workspace access secure with a strong password."
-        action={
-          <button className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-200/40 hover:bg-white/10">
-            Update password
-          </button>
-        }
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-xl">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-slate-100">
-              <Lock className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-slate-200">Password protection</p>
-              <p className="text-xs text-slate-400">Last updated data will appear here.</p>
-            </div>
-          </div>
-          <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs text-emerald-100">
-            Active
-          </span>
-        </div>
-      </SectionCard>
+type WorkspaceGeneralSettingsProps = {
+  team: Team | null;
+  onTeamUpdated: (patch: Partial<Team>) => void;
+};
 
-      <SectionCard
-        title="Active sessions"
-        description="Review where you are signed in and revoke access instantly."
-      >
+function WorkspaceGeneralSettings({ team, onTeamUpdated }: WorkspaceGeneralSettingsProps) {
+  const [workspaceName, setWorkspaceName] = useState(team?.name || "");
+  const [logoUrl, setLogoUrl] = useState(team?.logoUrl || "");
+  const [isSavingName, setIsSavingName] = useState(false);
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [isRemovingLogo, setIsRemovingLogo] = useState(false);
+
+  useEffect(() => {
+    setWorkspaceName(team?.name || "");
+    setLogoUrl(team?.logoUrl || "");
+  }, [team?.id, team?.name, team?.logoUrl]);
+
+  const handleSaveName = async () => {
+    const nextName = workspaceName.trim();
+    if (!team?.id || !nextName || nextName === team.name) return;
+    setIsSavingName(true);
+    try {
+      await updateTeam(team.id, { name: nextName });
+      onTeamUpdated({ name: nextName });
+      toast({
+        title: "Workspace updated",
+        description: "Workspace name saved.",
+      });
+    } catch (error) {
+      console.error("Failed to update workspace name:", error);
+      toast({
+        title: "Could not save workspace name",
+        description: "Try again in a moment.",
+        type: "error",
+      });
+    } finally {
+      setIsSavingName(false);
+    }
+  };
+
+  const handleLogoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !team?.id) return;
+    if (!file.type.startsWith("image/")) {
+      toast({
+        title: "Invalid file",
+        description: "Please upload an image file.",
+        type: "warning",
+      });
+      return;
+    }
+
+    setIsUploadingLogo(true);
+    try {
+      const uploaded = await uploadFile(file, `workspace-logos/${team.id}`);
+      await updateTeam(team.id, { logoUrl: uploaded.url });
+      onTeamUpdated({ logoUrl: uploaded.url });
+      setLogoUrl(uploaded.url);
+      toast({
+        title: "Logo updated",
+        description: "Workspace logo saved.",
+      });
+    } catch (error) {
+      console.error("Failed to upload workspace logo:", error);
+      toast({
+        title: "Could not upload logo",
+        description: "Try again with a smaller image.",
+        type: "error",
+      });
+    } finally {
+      setIsUploadingLogo(false);
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    if (!team?.id || !logoUrl) return;
+    setIsRemovingLogo(true);
+    try {
+      await updateTeam(team.id, { logoUrl: "" });
+      onTeamUpdated({ logoUrl: "" });
+      setLogoUrl("");
+      toast({
+        title: "Logo removed",
+        description: "Workspace logo cleared.",
+      });
+    } catch (error) {
+      console.error("Failed to remove workspace logo:", error);
+      toast({
+        title: "Could not remove logo",
+        description: "Try again in a moment.",
+        type: "error",
+      });
+    } finally {
+      setIsRemovingLogo(false);
+    }
+  };
+
+  return (
+    <SectionCard
+      title="Workspace details"
+      description="Set your workspace name and logo."
+    >
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-xl">
-            <div>
-              <p className="text-sm font-medium text-slate-200">Current session</p>
-              <p className="text-xs text-slate-400">Session history will populate as tracking is enabled.</p>
-            </div>
-            <span className="rounded-full border border-white/15 px-3 py-1 text-xs text-slate-200">This device</span>
+          <Label htmlFor="workspace-name">Workspace name</Label>
+          <Input
+            id="workspace-name"
+            value={workspaceName}
+            onChange={(event) => setWorkspaceName(event.target.value)}
+            placeholder="Acme Support"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={handleSaveName}
+              isLoading={isSavingName}
+              disabled={!workspaceName.trim() || workspaceName.trim() === (team?.name || "").trim()}
+              className="bg-primary text-primary-foreground shadow-none hover:bg-primary/90"
+            >
+              Save workspace name
+            </Button>
+            {team?.subscriptionStatus && (
+              <span className="text-xs text-muted-foreground">
+                Plan status: {team.subscriptionStatus}
+              </span>
+            )}
           </div>
         </div>
-      </SectionCard>
 
-      <SectionCard
-        title="Two-factor authentication"
-        description="Add an extra layer of protection to your workspace."
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-xl">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-slate-100">
-              <ShieldCheck className="h-5 w-5" />
+        <div className="space-y-3">
+          <Label>Workspace logo</Label>
+          <div className="flex items-center gap-4 rounded-xl border border-border bg-muted/30 p-3">
+            <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-border bg-card">
+              {logoUrl ? (
+                <img src={logoUrl} alt="Workspace logo" className="h-full w-full object-cover" />
+              ) : (
+                <Building className="h-6 w-6 text-muted-foreground" />
+              )}
             </div>
-            <div>
-              <p className="text-sm font-medium text-slate-200">Authenticator app</p>
-              <p className="text-xs text-slate-400">Secure logins with time-based codes.</p>
-            </div>
-          </div>
-          <span className="rounded-full border border-white/15 px-3 py-1 text-xs text-slate-200">Coming soon</span>
-        </div>
-      </SectionCard>
-    </div>
-  );
-}
-
-function DeveloperAccessSettings() {
-  return (
-    <div className="space-y-8">
-      <SectionCard
-        title="API keys"
-        description="Create and manage tokens for secure API access."
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-xl">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-slate-100">
-              <KeyRound className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-slate-200">Private access tokens</p>
-              <p className="text-xs text-slate-400">Scoped access for integrations and automation.</p>
+            <div className="space-y-2">
+              <label className="inline-flex cursor-pointer items-center rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleLogoUpload}
+                  disabled={isUploadingLogo}
+                />
+                {isUploadingLogo ? "Uploading..." : "Upload logo"}
+              </label>
+              {logoUrl && (
+                <button
+                  type="button"
+                  onClick={handleRemoveLogo}
+                  disabled={isRemovingLogo}
+                  className="block text-xs text-muted-foreground transition hover:text-foreground disabled:opacity-60"
+                >
+                  {isRemovingLogo ? "Removing..." : "Remove logo"}
+                </button>
+              )}
             </div>
           </div>
-          <span className="rounded-full border border-white/15 px-3 py-1 text-xs text-slate-200">Coming soon</span>
         </div>
-      </SectionCard>
-    </div>
+      </div>
+    </SectionCard>
   );
 }
 
 function AuditLogSettings({ teamId }: SecuritySettingsProps) {
   return (
-    <SectionCard
-      title="Audit log"
-      description="Track changes across rules, domains, and AI settings."
-    >
+    <SectionCard>
       <AuditLog teamId={teamId} />
-    </SectionCard>
-  );
-}
-
-function SystemStatusSettings({ teamId }: SecuritySettingsProps) {
-  return (
-    <div className="space-y-8">
-      <SectionCard
-        title="System health"
-        description="Live status for AI, knowledge, help center, email, and billing."
-      >
-        <SystemHealth teamId={teamId} />
-      </SectionCard>
-
-      <SectionCard
-        title="System errors"
-        description="Recent failures across AI, email, and automation."
-      >
-        <SystemErrors teamId={teamId} />
-      </SectionCard>
-    </div>
-  );
-}
-
-function PlaceholderSettings({
-  title,
-  description,
-  detail,
-}: {
-  title: string;
-  description: string;
-  detail: string;
-}) {
-  return (
-    <SectionCard title={title} description={description}>
-      <div className="rounded-xl border border-dashed border-white/15 bg-white/5 p-4 text-sm text-slate-300">
-        {detail}
-      </div>
     </SectionCard>
   );
 }
@@ -267,46 +364,15 @@ type SettingsHomeProps = {
   onNavigate: (sectionId: string) => void;
   isAdmin: boolean;
   hasAIUsage: boolean;
+  teamId: string | null;
 };
 
-function SettingsHome({ onNavigate, isAdmin, hasAIUsage }: SettingsHomeProps) {
-  const quickActions = [
-    {
-      id: "team-members",
-      label: "Invite teammates",
-      description: "Add agents and assign roles."
-    },
-    {
-      id: "channels-email",
-      label: "Connect email",
-      description: "Configure sender identity and deliverability."
-    },
-    {
-      id: "help-center",
-      label: "Publish Help Center",
-      description: "Set up domains, languages, and visibility."
-    },
-    {
-      id: "ai-limits",
-      label: "Set AI limits",
-      description: "Define caps and fallback behavior."
-    },
-    {
-      id: "billing",
-      label: "Review billing",
-      description: "Plans, invoices, and payment methods."
-    }
-  ].filter((action) => {
-    if (!isAdmin) return false;
-    if (action.id === "ai-limits" && !hasAIUsage) return false;
-    return true;
-  });
-
+function SettingsHome({ onNavigate, isAdmin, hasAIUsage, teamId }: SettingsHomeProps) {
   const categoryHighlights = [
     {
       id: "general",
       label: "Workspace",
-      description: "Account settings, billing, and system status.",
+      description: "Workspace profile and billing.",
       icon: Building
     },
     {
@@ -316,15 +382,15 @@ function SettingsHome({ onNavigate, isAdmin, hasAIUsage }: SettingsHomeProps) {
       icon: Users
     },
     {
-      id: "channels-email",
-      label: "Channels",
-      description: "Email and chat setup.",
-      icon: Mail
+      id: "channels-inbox-setup",
+      label: "Inboxes",
+      description: "Set up and manage Team and Personal inboxes.",
+      icon: Inbox
     },
     {
       id: "workflows",
-      label: "Automation & AI",
-      description: "Workflows and AI governance.",
+      label: "Automation",
+      description: "Rules, routing, and proactive workflows.",
       icon: Sparkles
     },
     {
@@ -340,9 +406,9 @@ function SettingsHome({ onNavigate, isAdmin, hasAIUsage }: SettingsHomeProps) {
       icon: Zap
     },
     {
-      id: "auth-sessions",
+      id: "audit-log",
       label: "Security & Compliance",
-      description: "Authentication, audits, and retention.",
+      description: "Audit log and retention controls.",
       icon: ShieldCheck
     },
     {
@@ -355,6 +421,10 @@ function SettingsHome({ onNavigate, isAdmin, hasAIUsage }: SettingsHomeProps) {
 
   return (
     <div className="space-y-8">
+      {isAdmin && (
+        <ActivationChecklist teamId={teamId} onNavigate={onNavigate} />
+      )}
+
       {!isAdmin && (
         <SectionCard
           title="Workspace access"
@@ -362,26 +432,6 @@ function SettingsHome({ onNavigate, isAdmin, hasAIUsage }: SettingsHomeProps) {
         >
           <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
             Contact a workspace admin to request access to billing, security, channels, and automation settings.
-          </div>
-        </SectionCard>
-      )}
-
-      {quickActions.length > 0 && (
-        <SectionCard
-          title="Quick actions"
-          description="Start common setup tasks without hunting through menus."
-        >
-          <div className="grid gap-3 md:grid-cols-2">
-            {quickActions.map((action) => (
-              <button
-                key={action.id}
-                onClick={() => onNavigate(action.id)}
-                className="settings-home-card group rounded-xl border border-border bg-card p-4 text-left transition hover:border-border/80 hover:bg-muted/40"
-              >
-                <p className="text-sm font-semibold text-foreground">{action.label}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{action.description}</p>
-              </button>
-            ))}
           </div>
         </SectionCard>
       )}
@@ -467,24 +517,1435 @@ function BillingHub({ hasAIUsage }: { hasAIUsage: boolean }) {
   );
 }
 
+function InboxesChannelSettings({ team }: { team: Team | null }) {
+  const navigate = useNavigate();
+  const [mailboxes, setMailboxes] = useState<MailboxSummary[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [defaultFromAddress, setDefaultFromAddress] = useState("");
+  const [fromAddressByMailboxId, setFromAddressByMailboxId] = useState<Record<string, string>>({});
+
+  const activeTeamInboxes = useMemo(() => {
+    if (!Array.isArray(team?.teamInboxes)) return [];
+    return team.teamInboxes.filter((inbox) => inbox?.id && inbox?.status !== "invalid");
+  }, [team?.teamInboxes]);
+
+  const teamInboxByMailboxId = useMemo(() => {
+    const map = new Map<string, { id: string; name: string }>();
+    for (const inbox of activeTeamInboxes) {
+      const mailboxId = (inbox.mailboxId || "").trim();
+      if (mailboxId) {
+        map.set(mailboxId, { id: inbox.id, name: inbox.name || "Team Inbox" });
+      }
+    }
+    return map;
+  }, [activeTeamInboxes]);
+
+  const teamInboxByMailboxAddress = useMemo(() => {
+    const map = new Map<string, { id: string; name: string }>();
+    for (const inbox of activeTeamInboxes) {
+      const mailboxAddress = (inbox.mailboxAddress || "").trim().toLowerCase();
+      if (mailboxAddress) {
+        map.set(mailboxAddress, { id: inbox.id, name: inbox.name || "Team Inbox" });
+      }
+    }
+    return map;
+  }, [activeTeamInboxes]);
+
+  const resolvedInboxes = useMemo(
+    () =>
+      mailboxes.map((mailbox) => {
+        const byId = teamInboxByMailboxId.get(mailbox.id);
+        const byAddress = teamInboxByMailboxAddress.get((mailbox.mailboxAddress || "").trim().toLowerCase());
+        return {
+          mailbox,
+          mappedTeamInbox: byId || byAddress || null
+        };
+      }),
+    [mailboxes, teamInboxByMailboxAddress, teamInboxByMailboxId]
+  );
+
+  useEffect(() => {
+    if (!team?.id) {
+      setMailboxes([]);
+      return;
+    }
+    let mounted = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const items = await listTeamMailboxes(team.id);
+        if (!mounted) return;
+        setMailboxes(items);
+      } catch (error) {
+        console.error("Failed to load inbox mailboxes:", error);
+        if (mounted) setMailboxes([]);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      mounted = false;
+    };
+  }, [team?.id]);
+
+  useEffect(() => {
+    if (!team?.id) {
+      setDefaultFromAddress("");
+      setFromAddressByMailboxId({});
+      return;
+    }
+    let mounted = true;
+    const loadEmailSettings = async () => {
+      try {
+        const settingsSnap = await getDocs(collection(db, "teams", team.id, "emailSettings"));
+        if (!mounted) return;
+        const scopedFromAddress: Record<string, string> = {};
+        let nextDefaultFromAddress = "";
+        settingsSnap.forEach((snapshot) => {
+          const data = snapshot.data() as { defaultAlias?: string };
+          const alias = (data.defaultAlias || "").trim();
+          if (!alias) return;
+          if (snapshot.id === "default") {
+            nextDefaultFromAddress = alias;
+            return;
+          }
+          if (!snapshot.id.startsWith("mailbox_")) return;
+          const mailboxId = snapshot.id.slice("mailbox_".length).trim();
+          if (!mailboxId) return;
+          scopedFromAddress[mailboxId] = alias;
+        });
+        setDefaultFromAddress(nextDefaultFromAddress);
+        setFromAddressByMailboxId(scopedFromAddress);
+      } catch (error) {
+        console.error("Failed to load inbox from-address settings:", error);
+        if (!mounted) return;
+        setDefaultFromAddress("");
+        setFromAddressByMailboxId({});
+      }
+    };
+    void loadEmailSettings();
+    return () => {
+      mounted = false;
+    };
+  }, [team?.id]);
+
+  const teamMailboxCount = resolvedInboxes.filter((item) => item.mailbox.type !== "personal").length;
+  const personalMailboxCount = resolvedInboxes.filter((item) => item.mailbox.type === "personal").length;
+
+  return (
+    <SectionCard
+      title="Inboxes"
+      description="Your inboxes are the primary objects. Team Inbox is the recommended shared support model."
+      action={
+        <Button size="sm" variant="outline" onClick={() => navigate("/settings?section=channels-inbox-setup")}>
+          Open Inbox setup
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-xs text-slate-300">
+          Use Inbox setup to create Team Inboxes for shared support. This page lists configured inboxes and opens per-inbox settings.
+          <div className="mt-2 text-[11px] text-slate-400">
+            Setup flow: confirm Team Inbox, connect Outlook, choose from address, then apply visibility.
+          </div>
+        </div>
+
+        <div className="grid gap-2 md:grid-cols-3">
+          <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-300">
+            <span className="font-semibold text-slate-100">Connected inboxes:</span> {resolvedInboxes.length}
+          </div>
+          <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-300">
+            <span className="font-semibold text-slate-100">Team Inbox eligible:</span> {teamMailboxCount}
+          </div>
+          <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-300">
+            <span className="font-semibold text-slate-100">Personal only:</span> {personalMailboxCount}
+          </div>
+        </div>
+
+        {loading && (
+          <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+            Loading inboxes...
+          </div>
+        )}
+
+        {!loading && resolvedInboxes.length === 0 && (
+          <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+            No inboxes connected yet. Start with Inbox setup.
+          </div>
+        )}
+
+        {!loading && resolvedInboxes.length > 0 && (
+          <div className="space-y-2">
+            {resolvedInboxes.map(({ mailbox, mappedTeamInbox }) => {
+              const isPersonal = mailbox.type === "personal";
+              const connectionStatus = getConnectionStatus(Boolean(mailbox.mailboxAddress), mailbox.status || null);
+              const visibilityStatus = getVisibilityStatus(mailbox.type || "unknown");
+              const routingStatus = getRoutingEligibilityStatus(mailbox.type || "unknown");
+              const ownershipLabel = isPersonal
+                ? "Personal Inbox"
+                : mappedTeamInbox
+                ? `Team Inbox · ${mappedTeamInbox.name}`
+                : "Team Inbox";
+              const fromAddress =
+                (fromAddressByMailboxId[mailbox.id] || defaultFromAddress || mailbox.mailboxAddress || "").trim();
+
+              const sendingHref = `/settings?section=channels-email&mailboxId=${encodeURIComponent(mailbox.id)}`;
+              return (
+                <div key={mailbox.id} className="rounded-xl border border-border bg-card px-4 py-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-foreground">
+                          {(mailbox.displayName || mailbox.mailboxAddress || "Inbox").trim()}
+                        </span>
+                        <Badge variant="outline" className="border-white/15 text-[10px] text-slate-200">
+                          {ownershipLabel}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        Connected mailbox: {mailbox.mailboxAddress || "No mailbox address"}
+                      </div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        From address: {fromAddress || "Not configured"}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <Badge variant={connectionStatus.tone}>{connectionStatus.label}</Badge>
+                        <Badge variant={visibilityStatus.tone}>{visibilityStatus.label}</Badge>
+                        <Badge variant={routingStatus.tone}>{routingStatus.label}</Badge>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" variant="outline" onClick={() => navigate(sendingHref)}>
+                        Email settings
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isPersonal}
+                        onClick={() => navigate("/settings?section=channels-team-inboxes")}
+                      >
+                        Team Inbox routing
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
+function TeamInboxesChannelSettings({
+  team,
+  onTeamUpdated
+}: {
+  team: Team | null;
+  onTeamUpdated: (patch: Partial<Team>) => void;
+}) {
+  type TeamInboxRoutingMode = 'manual' | 'default_owner' | 'round_robin';
+
+  const navigate = useNavigate();
+  const [newInboxName, setNewInboxName] = useState("");
+  const [newMailboxId, setNewMailboxId] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [removingInboxId, setRemovingInboxId] = useState<string | null>(null);
+  const [updatingInboxId, setUpdatingInboxId] = useState<string | null>(null);
+  const [availableMailboxes, setAvailableMailboxes] = useState<MailboxSummary[]>([]);
+  const [isLoadingMailboxes, setIsLoadingMailboxes] = useState(false);
+  const [assigneeOptions, setAssigneeOptions] = useState<Array<{ userId: string; label: string }>>([]);
+
+  const mailboxTypeLabel = (type?: MailboxSummary["type"]) => getVisibilityStatus(type || "unknown").label;
+
+  const selectedNewMailbox = useMemo(
+    () => availableMailboxes.find((mailbox) => mailbox.id === newMailboxId) || null,
+    [availableMailboxes, newMailboxId]
+  );
+  const teamRoutingMailboxes = useMemo(
+    () => availableMailboxes.filter((mailbox) => mailbox.type !== "personal"),
+    [availableMailboxes]
+  );
+  const hasOnlyPersonalMailboxes = availableMailboxes.length > 0 && teamRoutingMailboxes.length === 0;
+
+  const mailboxTypeById = useMemo(() => {
+    return new Map(availableMailboxes.map((mailbox) => [mailbox.id, mailbox.type || "unknown"]));
+  }, [availableMailboxes]);
+
+  const teamInboxes = useMemo(() => {
+    return Array.isArray(team?.teamInboxes)
+      ? team.teamInboxes
+          .filter((inbox) => inbox?.id && inbox?.name)
+          .filter((inbox) => inbox.status !== "invalid")
+          .map((inbox) => ({
+            id: inbox.id,
+            name: inbox.name,
+            channelType: inbox.channelType || 'email',
+            mailboxId: inbox.mailboxId || "",
+            mailboxAddress: inbox.mailboxAddress || "",
+            mailboxDisplayName: inbox.mailboxDisplayName || "",
+            routingMode: (inbox.routingMode || 'manual') as TeamInboxRoutingMode,
+            defaultAssigneeUserId: inbox.defaultAssigneeUserId || ""
+          }))
+      : [];
+  }, [team?.teamInboxes]);
+  const invalidTeamInboxes = useMemo(() => {
+    return Array.isArray(team?.teamInboxes)
+      ? team.teamInboxes.filter((inbox) => inbox?.id && inbox?.status === "invalid")
+      : [];
+  }, [team?.teamInboxes]);
+
+  useEffect(() => {
+    if (!team?.id) return;
+    let isMounted = true;
+    const loadMailboxes = async () => {
+      setIsLoadingMailboxes(true);
+      try {
+        const mailboxes = await listTeamMailboxes(team.id);
+        if (!isMounted) return;
+        setAvailableMailboxes(mailboxes);
+        const routableMailboxes = mailboxes.filter((mailbox) => mailbox.type !== "personal");
+        const preferredMailboxId =
+          routableMailboxes.find((mailbox) => mailbox.id === team.defaultMailboxId)?.id ||
+          routableMailboxes[0]?.id ||
+          "";
+        const currentIsRoutable = routableMailboxes.some((mailbox) => mailbox.id === newMailboxId);
+        if (!newMailboxId || !currentIsRoutable) {
+          setNewMailboxId(preferredMailboxId);
+        }
+      } catch (error) {
+        console.error("Failed to load mailboxes:", error);
+      } finally {
+        if (isMounted) {
+          setIsLoadingMailboxes(false);
+        }
+      }
+    };
+
+    void loadMailboxes();
+    return () => {
+      isMounted = false;
+    };
+  }, [newMailboxId, team?.id, team?.defaultMailboxId]);
+
+  useEffect(() => {
+    if (!team?.id) return;
+    let isMounted = true;
+    const loadAssigneeOptions = async () => {
+      try {
+        const members = await getTeamMembers(team.id);
+        const options = await Promise.all(
+          members.map(async (member) => {
+            const userSnap = await getDoc(doc(db, "users", member.userId));
+            const userData = userSnap.exists() ? (userSnap.data() as { displayName?: string; email?: string }) : null;
+            return {
+              userId: member.userId,
+              label: userData?.displayName || userData?.email || member.userId
+            };
+          })
+        );
+        if (!isMounted) return;
+        setAssigneeOptions(
+          options
+            .filter((option) => option.userId)
+            .sort((a, b) => a.label.localeCompare(b.label))
+        );
+      } catch (error) {
+        console.error("Failed to load assignees for team inbox routing:", error);
+      }
+    };
+
+    void loadAssigneeOptions();
+    return () => {
+      isMounted = false;
+    };
+  }, [team?.id]);
+
+  const persistTeamInboxes = async (
+    nextInboxes: Array<{
+      id: string;
+      name: string;
+      channelType?: 'email' | 'chat';
+      mailboxId?: string;
+      mailboxAddress?: string;
+      mailboxDisplayName?: string;
+      routingMode?: TeamInboxRoutingMode;
+      defaultAssigneeUserId?: string;
+    }>
+  ) => {
+    if (!team?.id) return;
+    setIsSaving(true);
+    try {
+      const response = await updateTeamInboxConfiguration({
+        teamId: team.id,
+        teamInboxes: nextInboxes
+      });
+      onTeamUpdated({
+        teamInboxes: response.teamInboxes as Team["teamInboxes"],
+        ...(response.defaultMailboxId ? { defaultMailboxId: response.defaultMailboxId } : {})
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleAddInbox = async () => {
+    const name = newInboxName.trim();
+    if (!name || !team?.id) return;
+    if (availableMailboxes.length === 0) {
+      toast({
+        title: "Connect Outlook first",
+        description: "Connect an Outlook mailbox first. Team Inbox mailboxes are best for support routing.",
+        type: "warning",
+      });
+      return;
+    }
+    if (hasOnlyPersonalMailboxes) {
+      toast({
+        title: "Team Inbox mailbox required",
+        description: "Team Inbox routing requires a Team Inbox mailbox. Personal Inbox mailboxes stay personal only.",
+        type: "warning",
+      });
+      return;
+    }
+    if (!newMailboxId) {
+      toast({
+        title: "Mailbox required",
+        description: "Choose which Outlook mailbox this team inbox should use.",
+        type: "warning",
+      });
+      return;
+    }
+
+    const alreadyExists = teamInboxes.some(
+      (inbox) => inbox.name.trim().toLowerCase() === name.toLowerCase()
+    );
+    if (alreadyExists) {
+      toast({
+        title: "Inbox already exists",
+        description: "Use a unique team inbox name.",
+        type: "warning",
+      });
+      return;
+    }
+    const mappedMailbox = availableMailboxes.find((mailbox) => mailbox.id === newMailboxId);
+    if (!mappedMailbox) {
+      toast({
+        title: "Mailbox not found",
+        description: "Select a valid mailbox for this team inbox.",
+        type: "warning",
+      });
+      return;
+    }
+    if (mappedMailbox.type === "personal") {
+      toast({
+        title: "Team Inbox mailbox required",
+        description: "Personal mailboxes cannot be used for Team Inbox routing.",
+        type: "warning",
+      });
+      return;
+    }
+    const nextInboxes = [
+      ...teamInboxes,
+      {
+        id: `inbox_${Date.now().toString(36)}`,
+        name,
+        channelType: 'email' as const,
+        mailboxId: mappedMailbox.id,
+        mailboxAddress: mappedMailbox.mailboxAddress,
+        mailboxDisplayName: mappedMailbox.displayName || "",
+        routingMode: 'manual' as TeamInboxRoutingMode,
+        defaultAssigneeUserId: ""
+      }
+    ];
+    try {
+      await persistTeamInboxes(nextInboxes);
+      setNewInboxName("");
+      toast({
+        title: "Team inbox added",
+        description: `${name} is now available in Inbox.`,
+      });
+    } catch (error) {
+      console.error("Failed to add team inbox:", error);
+      toast({
+        title: "Could not add team inbox",
+        description: "Try again in a moment.",
+        type: "error",
+      });
+    }
+  };
+
+  const handleRemoveInbox = async (inboxId: string) => {
+    if (!team?.id) return;
+    const target = teamInboxes.find((inbox) => inbox.id === inboxId);
+    const nextInboxes = teamInboxes.filter((inbox) => inbox.id !== inboxId);
+    setRemovingInboxId(inboxId);
+    try {
+      await persistTeamInboxes(nextInboxes);
+      toast({
+        title: "Team inbox removed",
+        description: target?.name || "Inbox removed.",
+      });
+    } catch (error) {
+      console.error("Failed to remove team inbox:", error);
+      toast({
+        title: "Could not remove team inbox",
+        description: "Try again in a moment.",
+        type: "error",
+      });
+    } finally {
+      setRemovingInboxId(null);
+    }
+  };
+
+  const handleMailboxChange = async (inboxId: string, mailboxId: string) => {
+    if (!team?.id) return;
+    const targetMailbox = availableMailboxes.find((mailbox) => mailbox.id === mailboxId);
+    if (!targetMailbox) return;
+    if (targetMailbox.type === "personal") {
+      toast({
+        title: "Team Inbox mailbox required",
+        description: "Personal mailboxes cannot be used for Team Inbox routing.",
+        type: "warning",
+      });
+      return;
+    }
+
+    const nextInboxes = teamInboxes.map((inbox) =>
+      inbox.id === inboxId
+        ? {
+            ...inbox,
+            mailboxId: targetMailbox.id,
+            mailboxAddress: targetMailbox.mailboxAddress,
+            mailboxDisplayName: targetMailbox.displayName || ""
+          }
+        : inbox
+    );
+
+    setUpdatingInboxId(inboxId);
+    try {
+      await persistTeamInboxes(nextInboxes);
+      toast({
+        title: "Mailbox updated",
+        description: "Team inbox mailbox mapping saved.",
+      });
+    } catch (error) {
+      console.error("Failed to update inbox mailbox:", error);
+      toast({
+        title: "Could not update mailbox",
+        description: "Try again in a moment.",
+        type: "error",
+      });
+    } finally {
+      setUpdatingInboxId(null);
+    }
+  };
+
+  const handleRoutingModeChange = async (inboxId: string, routingMode: TeamInboxRoutingMode) => {
+    if (!team?.id) return;
+    const nextInboxes = teamInboxes.map((inbox) =>
+      inbox.id === inboxId
+        ? {
+            ...inbox,
+            routingMode,
+            defaultAssigneeUserId: routingMode === "default_owner" ? inbox.defaultAssigneeUserId || "" : ""
+          }
+        : inbox
+    );
+
+    setUpdatingInboxId(inboxId);
+    try {
+      await persistTeamInboxes(nextInboxes);
+    } catch (error) {
+      console.error("Failed to update team inbox routing mode:", error);
+      toast({
+        title: "Could not update routing mode",
+        description: "Try again in a moment.",
+        type: "error",
+      });
+    } finally {
+      setUpdatingInboxId(null);
+    }
+  };
+
+  const handleDefaultAssigneeChange = async (inboxId: string, defaultAssigneeUserId: string) => {
+    if (!team?.id) return;
+    const nextInboxes = teamInboxes.map((inbox) =>
+      inbox.id === inboxId
+        ? {
+            ...inbox,
+            defaultAssigneeUserId
+          }
+        : inbox
+    );
+
+    setUpdatingInboxId(inboxId);
+    try {
+      await persistTeamInboxes(nextInboxes);
+    } catch (error) {
+      console.error("Failed to update default owner for team inbox:", error);
+      toast({
+        title: "Could not update default owner",
+        description: "Try again in a moment.",
+        type: "error",
+      });
+    } finally {
+      setUpdatingInboxId(null);
+    }
+  };
+
+  return (
+    <SectionCard
+      title="Team Inboxes"
+      description="Team Inbox controls for existing shared inboxes. Primary setup is in Inbox setup."
+      action={
+        <Button size="sm" variant="outline" onClick={() => navigate("/settings?section=channels-inbox-setup")}>
+          Open Inbox setup
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-xs text-slate-300">
+          Use Inbox setup for the fastest path. This page is for remapping and routing adjustments on existing Team Inboxes.
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-muted-foreground">
+          Connection and from address are configured in Inbox setup and Email settings. This page controls Team Inbox routing.
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-muted-foreground">
+          Team Inbox mailboxes are designed for shared ownership and team routing.
+        </div>
+        {availableMailboxes.length === 0 && !isLoadingMailboxes && (
+          <div className="rounded-xl border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">
+            No Outlook mailboxes connected yet.
+            <button
+              type="button"
+              onClick={() => navigate("/settings?section=channels-inbox-setup")}
+              className="ml-2 font-semibold text-foreground underline underline-offset-2"
+            >
+              Open Inbox setup
+            </button>
+          </div>
+        )}
+        {hasOnlyPersonalMailboxes && (
+          <div className="rounded-xl border border-dashed border-amber-400/40 px-4 py-4 text-sm text-amber-200">
+            Only Personal Inbox mailboxes are connected. Use Inbox setup to connect a Team Inbox mailbox for shared routing.
+            <button
+              type="button"
+              onClick={() => navigate("/settings?section=channels-inbox-setup")}
+              className="ml-2 font-semibold text-amber-100 underline underline-offset-2"
+            >
+              Open Inbox setup
+            </button>
+          </div>
+        )}
+        {invalidTeamInboxes.length > 0 && (
+          <div className="rounded-xl border border-dashed border-amber-400/40 px-4 py-4 text-sm text-amber-200">
+            {invalidTeamInboxes.length} legacy Team Inbox {invalidTeamInboxes.length === 1 ? "mapping is" : "mappings are"} disabled because they
+            point to personal or missing mailboxes. These entries are hidden from routing until remapped.
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            placeholder="Add team inbox name"
+            value={newInboxName}
+            onChange={(event) => setNewInboxName(event.target.value)}
+            className="max-w-xs"
+          />
+          <Select value={newMailboxId} onValueChange={setNewMailboxId} disabled={teamRoutingMailboxes.length === 0}>
+            <SelectTrigger className="w-[260px]">
+              <SelectValue placeholder={isLoadingMailboxes ? "Loading mailboxes..." : "Select team mailbox"} />
+            </SelectTrigger>
+            <SelectContent>
+              {teamRoutingMailboxes.map((mailbox) => (
+                <SelectItem key={mailbox.id} value={mailbox.id}>
+                  {(mailbox.displayName || mailbox.mailboxAddress).trim()} ({mailboxTypeLabel(mailbox.type)})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            onClick={() => void handleAddInbox()}
+            disabled={!newInboxName.trim() || isSaving || !newMailboxId}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Add inbox
+          </Button>
+        </div>
+        {selectedNewMailbox?.type === "personal" && (
+          <p className="text-xs text-amber-300">Personal mailbox cannot be mapped to Team Inbox routing.</p>
+        )}
+
+        {teamInboxes.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+            No Team Inboxes set up yet.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {teamInboxes.map((inbox) => (
+              <div
+                key={inbox.id}
+                className="flex items-start justify-between rounded-xl border border-border bg-card px-4 py-3"
+              >
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                    <Inbox className="h-4 w-4 text-muted-foreground" />
+                    <span>{inbox.name}</span>
+                    {(() => {
+                      const mappedType = mailboxTypeById.get(inbox.mailboxId || "");
+                      if (mappedType === "shared") {
+                        const status = getVisibilityStatus("shared");
+                        return (
+                          <Badge variant="outline" className="border-emerald-400/40 text-[10px] text-emerald-200">
+                            {status.label}
+                          </Badge>
+                        );
+                      }
+                      if (mappedType === "personal") {
+                        const status = getVisibilityStatus("personal");
+                        return (
+                          <Badge variant="outline" className="border-amber-400/40 text-[10px] text-amber-200">
+                            {status.label}
+                          </Badge>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
+                  <div className="text-xs text-muted-foreground truncate">
+                    {inbox.mailboxDisplayName || inbox.mailboxAddress || "No mailbox selected"}
+                  </div>
+                  {mailboxTypeById.get(inbox.mailboxId || "") === "personal" && (
+                    <div className="text-[11px] text-amber-300">
+                      {getRoutingEligibilityStatus("personal").description}
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Select
+                    value={inbox.mailboxId || undefined}
+                    onValueChange={(value) => void handleMailboxChange(inbox.id, value)}
+                    disabled={isSaving || updatingInboxId === inbox.id || availableMailboxes.length === 0}
+                  >
+                    <SelectTrigger className="w-[220px]">
+                      <SelectValue placeholder="Select team mailbox" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {teamRoutingMailboxes.map((mailbox) => (
+                        <SelectItem key={mailbox.id} value={mailbox.id}>
+                          {(mailbox.displayName || mailbox.mailboxAddress).trim()} ({mailboxTypeLabel(mailbox.type)})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={inbox.routingMode || "manual"}
+                    onValueChange={(value) => void handleRoutingModeChange(inbox.id, value as TeamInboxRoutingMode)}
+                    disabled={isSaving || updatingInboxId === inbox.id}
+                  >
+                    <SelectTrigger className="w-[180px]">
+                      <SelectValue placeholder="Routing mode" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="manual">Manual</SelectItem>
+                      <SelectItem value="default_owner">Default owner</SelectItem>
+                      <SelectItem value="round_robin">Round robin</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {inbox.routingMode === "default_owner" && (
+                    <Select
+                      value={inbox.defaultAssigneeUserId || undefined}
+                      onValueChange={(value) => void handleDefaultAssigneeChange(inbox.id, value)}
+                      disabled={isSaving || updatingInboxId === inbox.id || assigneeOptions.length === 0}
+                    >
+                      <SelectTrigger className="w-[220px]">
+                        <SelectValue placeholder="Select owner" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {assigneeOptions.map((assignee) => (
+                          <SelectItem key={assignee.userId} value={assignee.userId}>
+                            {assignee.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={() => void handleRemoveInbox(inbox.id)}
+                    disabled={isSaving || removingInboxId === inbox.id}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
+function MessengerChannelSettings({
+  isAdmin,
+  team,
+  onSaveStateChange,
+  onRegisterHeaderSave
+}: {
+  isAdmin: boolean;
+  team: Team | null;
+  onSaveStateChange?: (state: { isSaving: boolean; hasUnsavedChanges: boolean }) => void;
+  onRegisterHeaderSave?: (handler: (() => void) | null) => void;
+}) {
+  const navigate = useNavigate();
+  const [messengers, setMessengers] = useState<Widget[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isProvisioningPrimary, setIsProvisioningPrimary] = useState(false);
+  const [pendingDeleteMessenger, setPendingDeleteMessenger] = useState<Widget | null>(null);
+  const [isDeletingMessenger, setIsDeletingMessenger] = useState(false);
+  const isAgencyPlan = team?.planType === "agency" || team?.subscriptionTier === "enterprise";
+  const canManageMultipleMessengers =
+    isAgencyPlan && (team?.subscriptionStatus === "active" || team?.subscriptionStatus === "trialing");
+
+  const loadMessengers = useCallback(async () => {
+    if (!canManageMultipleMessengers) {
+      setIsLoading(false);
+      setError(null);
+      return;
+    }
+    try {
+      setIsLoading(true);
+      setError(null);
+      const data = await getWidgets();
+      setMessengers(data);
+    } catch (err) {
+      console.error("Failed to load messengers:", err);
+      setError("Unable to load messengers.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [canManageMultipleMessengers]);
+
+  useEffect(() => {
+    if (!canManageMultipleMessengers) return;
+    void loadMessengers();
+  }, [canManageMultipleMessengers, loadMessengers]);
+
+  useEffect(() => {
+    if (canManageMultipleMessengers) {
+      onSaveStateChange?.({ isSaving: false, hasUnsavedChanges: false });
+      onRegisterHeaderSave?.(null);
+    }
+  }, [canManageMultipleMessengers, onRegisterHeaderSave, onSaveStateChange]);
+
+  const sortedMessengers = useMemo(
+    () =>
+      [...messengers].sort(
+        (a, b) => (b.updatedAt?.getTime?.() || 0) - (a.updatedAt?.getTime?.() || 0)
+      ),
+    [messengers]
+  );
+  const primaryMessenger = sortedMessengers[0];
+  const additionalMessengers = sortedMessengers.slice(1);
+
+  useEffect(() => {
+    if (canManageMultipleMessengers || isLoading || error || primaryMessenger || !isAdmin || isProvisioningPrimary) return;
+
+    const provisionPrimary = async () => {
+      setIsProvisioningPrimary(true);
+      try {
+        await ensurePrimaryWidget({
+          teamId: team?.id,
+          teamName: team?.name
+        });
+        await loadMessengers();
+      } catch (provisionError) {
+        console.error("Failed to provision primary messenger:", provisionError);
+        setError("Unable to create the primary messenger.");
+      } finally {
+        setIsProvisioningPrimary(false);
+      }
+    };
+
+    void provisionPrimary();
+  }, [canManageMultipleMessengers, isLoading, error, primaryMessenger, isAdmin, isProvisioningPrimary, team?.id, team?.name, loadMessengers]);
+
+  if (!canManageMultipleMessengers) {
+    return (
+      <WidgetBuilderPage
+        embedded
+        hideGeneralStep
+        hideHeaderActions
+        widgetIdOverride={primaryMessenger?.id ?? null}
+        onSaveStateChange={onSaveStateChange}
+        onRegisterHeaderSave={onRegisterHeaderSave}
+      />
+    );
+  }
+
+  const handleDeleteMessenger = (widgetId?: string) => {
+    if (!widgetId || !canManageMultipleMessengers || !isAdmin) return;
+    const target = messengers.find((messenger) => messenger.id === widgetId) || null;
+    setPendingDeleteMessenger(target);
+  };
+
+  const confirmDeleteMessenger = async () => {
+    const widgetId = pendingDeleteMessenger?.id;
+    if (!widgetId || !canManageMultipleMessengers || !isAdmin) return;
+    setIsDeletingMessenger(true);
+    try {
+      await deleteWidget(widgetId);
+      setPendingDeleteMessenger(null);
+      await loadMessengers();
+    } catch (err) {
+      console.error("Failed to remove messenger:", err);
+      setError("Failed to remove messenger.");
+    } finally {
+      setIsDeletingMessenger(false);
+    }
+  };
+
+  return (
+    <SectionCard
+      title="Messenger"
+      description={canManageMultipleMessengers ? "Agency workspaces can manage multiple messengers." : undefined}
+      action={
+        !primaryMessenger ? (
+          <div className="flex items-center gap-2">
+            <Button onClick={() => navigate("/create-widget")} disabled={!isAdmin || isProvisioningPrimary}>
+              <Plus className="mr-2 h-4 w-4" />
+              Create messenger
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
+      <div className="space-y-4">
+        {isLoading || isProvisioningPrimary ? (
+          <div className="rounded-xl border border-border bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
+            {isProvisioningPrimary ? "Setting up your messenger..." : "Loading messengers..."}
+          </div>
+        ) : error ? (
+          <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
+          </div>
+        ) : messengers.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+            No messengers yet. Create your first messenger to get started.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-border bg-card px-4 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Primary messenger</p>
+                  <p className="mt-1 text-sm font-semibold text-foreground">
+                    {primaryMessenger?.name || "Untitled messenger"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Status: {primaryMessenger?.status}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate(`/create-widget/${primaryMessenger?.id}`)}
+                    disabled={!primaryMessenger?.id}
+                  >
+                    Open
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => navigate(`/create-widget/${primaryMessenger?.id}?step=behavior`)}
+                    disabled={!primaryMessenger?.id}
+                  >
+                    Routing
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {additionalMessengers.length > 0 && (
+              <div className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Additional messengers ({additionalMessengers.length}) for this agency workspace:
+                </p>
+                <div className="mt-3 space-y-2">
+                  {additionalMessengers.map((messenger) => (
+                    <div
+                      key={messenger.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2"
+                    >
+                      <div>
+                        <p className="text-sm font-medium text-foreground">
+                          {messenger.name || "Untitled messenger"}
+                        </p>
+                        <p className="text-xs text-muted-foreground">Status: {messenger.status}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => navigate(`/create-widget/${messenger.id}`)}
+                          disabled={!messenger.id}
+                        >
+                          Open
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive"
+                          onClick={() => void handleDeleteMessenger(messenger.id)}
+                          disabled={!messenger.id || !isAdmin}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isAdmin && (
+              <div className="flex justify-end">
+                <Button size="sm" variant="outline" onClick={() => navigate("/create-widget")}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Create additional messenger
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <Dialog
+        open={Boolean(pendingDeleteMessenger)}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingMessenger) setPendingDeleteMessenger(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Remove messenger</DialogTitle>
+            <DialogDescription>
+              This removes {pendingDeleteMessenger?.name || "this messenger"} from your workspace.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setPendingDeleteMessenger(null)}
+              disabled={isDeletingMessenger}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void confirmDeleteMessenger()}
+              disabled={isDeletingMessenger}
+            >
+              {isDeletingMessenger ? "Removing..." : "Remove messenger"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </SectionCard>
+  );
+}
+
+function AgentChannelSettings({
+  teamId,
+  isAdmin,
+  team,
+}: {
+  teamId: string | null;
+  isAdmin: boolean;
+  team: Team | null;
+}) {
+  const [agents, setAgents] = useState<AgentConfig[]>([]);
+  const [messengers, setMessengers] = useState<Widget[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  const [createMode, setCreateMode] = useState(false);
+  const isAgencyPlan = team?.planType === "agency" || team?.subscriptionTier === "enterprise";
+  const canManageMultipleAgents =
+    isAgencyPlan && (team?.subscriptionStatus === "active" || team?.subscriptionStatus === "trialing");
+
+  const loadAgentsData = useCallback(async () => {
+    if (!teamId) {
+      setAgents([]);
+      setMessengers([]);
+      setIsLoading(false);
+      return;
+    }
+
+    if (!canManageMultipleAgents) {
+      setAgents([]);
+      setMessengers([]);
+      setError(null);
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      setError(null);
+      const [agentsData, messengerData] = await Promise.all([
+        getAgents(teamId),
+        getWidgets()
+      ]);
+
+      let nextMessengers = messengerData;
+
+      // Simplify Autonomous setup: auto-assign the single default agent to the single messenger.
+      if (!isAgencyPlan && isAdmin && agentsData.length > 0 && messengerData.length === 1) {
+        const defaultAgentForWorkspace = agentsData.find((entry) => entry.isDefault && entry.id) || agentsData.find((entry) => entry.id);
+        const primaryMessenger = messengerData[0];
+
+        if (
+          defaultAgentForWorkspace?.id &&
+          primaryMessenger?.id &&
+          primaryMessenger.routing?.agentId !== defaultAgentForWorkspace.id
+        ) {
+          const currentRouting = primaryMessenger.routing || {
+            firstResponder: "human" as const,
+            aiState: "off" as const,
+            talkToHumanEnabled: false,
+            agentId: null
+          };
+          await updateWidgetRouting(primaryMessenger.id, {
+            ...currentRouting,
+            firstResponder: currentRouting.firstResponder ?? "human",
+            aiState: currentRouting.aiState ?? "off",
+            talkToHumanEnabled: currentRouting.talkToHumanEnabled ?? false,
+            agentId: defaultAgentForWorkspace.id,
+          });
+          nextMessengers = await getWidgets();
+        }
+      }
+
+      setAgents(agentsData);
+      setMessengers(nextMessengers);
+    } catch (err) {
+      console.error("Failed to load agents:", err);
+      setError("Unable to load AI agents.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [canManageMultipleAgents, isAdmin, isAgencyPlan, teamId]);
+
+  useEffect(() => {
+    void loadAgentsData();
+  }, [loadAgentsData]);
+
+  useEffect(() => {
+    if (createMode) return;
+    if (!agents.length) {
+      setSelectedAgentId(null);
+      return;
+    }
+    const preferredAgent = agents.find((agent) => agent.isDefault) || agents[0];
+    if (!selectedAgentId || !agents.some((agent) => agent.id === selectedAgentId)) {
+      setSelectedAgentId(preferredAgent?.id || null);
+    }
+  }, [agents, selectedAgentId, createMode]);
+
+  const assignedMessengerCount = useCallback((agentId?: string) => {
+    if (!agentId) return 0;
+    return messengers.filter((widget) => widget.routing?.agentId === agentId).length;
+  }, [messengers]);
+
+  const sortedAgents = useMemo(
+    () =>
+      [...agents].sort((a, b) => {
+        if (a.isDefault && !b.isDefault) return -1;
+        if (!a.isDefault && b.isDefault) return 1;
+        return (b.updatedAt?.getTime?.() || 0) - (a.updatedAt?.getTime?.() || 0);
+      }),
+    [agents]
+  );
+
+  const defaultAgent = sortedAgents.find((agent) => agent.isDefault) || sortedAgents[0] || null;
+  const visibleAgents = canManageMultipleAgents
+    ? sortedAgents
+    : defaultAgent
+      ? [defaultAgent]
+      : sortedAgents.slice(0, 1);
+  const additionalAgents = canManageMultipleAgents
+    ? sortedAgents.filter((agent) => agent.id !== defaultAgent?.id)
+    : [];
+  const hiddenAgentsCount = Math.max(0, sortedAgents.length - visibleAgents.length);
+  const selectedAgent =
+    (!createMode && selectedAgentId ? visibleAgents.find((agent) => agent.id === selectedAgentId) : null) || null;
+  const totalAgents = sortedAgents.length;
+  const defaultAgentAssignments = assignedMessengerCount(defaultAgent?.id);
+  const hasAgents = sortedAgents.length > 0;
+  const canCreateAgent = isAdmin && (canManageMultipleAgents || totalAgents === 0);
+
+  useEffect(() => {
+    if (canManageMultipleAgents) return;
+    if (totalAgents > 0 && createMode) {
+      setCreateMode(false);
+    }
+    if (defaultAgent?.id && selectedAgentId !== defaultAgent.id) {
+      setSelectedAgentId(defaultAgent.id);
+    }
+  }, [canManageMultipleAgents, createMode, defaultAgent?.id, selectedAgentId, totalAgents]);
+
+  if (!canManageMultipleAgents) {
+    return (
+      <AgentBuilderPage
+        embedded
+        agentIdOverride={defaultAgent?.id ?? null}
+        onSaved={(savedId: string) => {
+          setCreateMode(false);
+          setSelectedAgentId(savedId);
+          void loadAgentsData();
+        }}
+        onCancel={() => {
+          setCreateMode(false);
+        }}
+      />
+    );
+  }
+
+  return (
+    <SectionCard
+      title="Agents"
+      description={canManageMultipleAgents ? "Agency workspaces can manage multiple AI agents." : undefined}
+      action={
+        canCreateAgent ? (
+          <Button
+            onClick={() => {
+              setCreateMode(true);
+              setSelectedAgentId(null);
+            }}
+            disabled={!isAdmin}
+            data-tour="tour-agents-create"
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Create agent
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="space-y-4">
+        {isLoading && (
+          <div className="rounded-xl border border-border bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
+            Loading AI agents...
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
+          </div>
+        )}
+
+        {!isLoading && !error && (
+          <div className="space-y-4">
+            {!hasAgents && !createMode && (
+              <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+                No AI agents yet. Create one to power AI responses in your messenger.
+              </div>
+            )}
+
+            {defaultAgent && (
+              <div className="rounded-xl border border-border/60 bg-transparent px-4 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-border bg-muted/30 text-xs font-semibold text-foreground">
+                      {defaultAgent.avatarUrl ? (
+                        <img
+                          src={defaultAgent.avatarUrl}
+                          alt={defaultAgent.name || "Default agent"}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span>{(defaultAgent.agent_name || defaultAgent.name || "A").trim().charAt(0).toUpperCase()}</span>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Default agent</p>
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {defaultAgent.agent_name || defaultAgent.name || "Unnamed agent"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {defaultAgentAssignments === 0
+                          ? "Not assigned to any messenger yet."
+                          : `${defaultAgentAssignments} messenger${defaultAgentAssignments > 1 ? "s" : ""} assigned.`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="border-border bg-muted/25 text-muted-foreground">
+                      Always available
+                    </Badge>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setCreateMode(false);
+                        setSelectedAgentId(defaultAgent.id || null);
+                      }}
+                      disabled={!defaultAgent.id}
+                    >
+                      Open
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!canManageMultipleAgents && hiddenAgentsCount > 0 && (
+              <div className="rounded-lg border border-border/70 bg-muted/15 px-3 py-2 text-xs text-muted-foreground">
+                {hiddenAgentsCount} extra agent{hiddenAgentsCount > 1 ? "s are" : " is"} hidden on this plan.
+                Upgrade to Agency to manage multiple agents.
+              </div>
+            )}
+
+            {canManageMultipleAgents && additionalAgents.length > 0 && (
+              <div className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Additional agents ({additionalAgents.length})
+                </p>
+                <div className="mt-3 space-y-2">
+                  {additionalAgents.map((agent) => {
+                    const assigned = assignedMessengerCount(agent.id);
+                    return (
+                      <button
+                        key={agent.id}
+                        type="button"
+                        onClick={() => {
+                          setCreateMode(false);
+                          setSelectedAgentId(agent.id || null);
+                        }}
+                        className={`w-full rounded-lg border px-3 py-3 text-left transition ${
+                          selectedAgentId === agent.id && !createMode
+                            ? "border-border bg-muted/10"
+                            : "border-border/70 bg-transparent hover:bg-muted/15"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-border bg-muted/30 text-xs font-semibold text-foreground">
+                              {agent.avatarUrl ? (
+                                <img src={agent.avatarUrl} alt={agent.agent_name || agent.name || "Agent"} className="h-full w-full object-cover" />
+                              ) : (
+                                <span>{(agent.agent_name || agent.name || "A").trim().charAt(0).toUpperCase()}</span>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-foreground">
+                                {agent.agent_name || agent.name || "Unnamed agent"}
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {agent.agent_personality || "No personality configured"}
+                              </p>
+                            </div>
+                          </div>
+                          {assigned === 0 ? (
+                            <Badge variant="outline" className="border-amber-500/35 text-amber-700 dark:text-amber-300">
+                              Unassigned
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="border-border bg-muted/25 text-muted-foreground">
+                              {assigned} assigned
+                            </Badge>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {(createMode || selectedAgent || !hasAgents) && (
+              <div className="rounded-xl border border-border/60 bg-transparent p-4 minimal-controls">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      {createMode ? "Create agent" : "Agent configuration"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {createMode
+                        ? "Set identity, assignment, and behavior."
+                        : selectedAgent
+                          ? `Editing ${selectedAgent.agent_name || selectedAgent.name || "selected agent"}`
+                          : "Create your first agent."}
+                    </p>
+                  </div>
+                  {!createMode && selectedAgent && (
+                    <Badge variant="outline" className="border-border bg-muted/25 text-muted-foreground">
+                      {selectedAgent.isDefault ? "Default agent" : "Custom agent"}
+                    </Badge>
+                  )}
+                </div>
+
+                {isAdmin ? (
+                  <AgentBuilderPage
+                    embedded
+                    agentIdOverride={createMode ? null : selectedAgentId}
+                    onSaved={(savedId: string) => {
+                      setCreateMode(false);
+                      setSelectedAgentId(savedId);
+                      void loadAgentsData();
+                    }}
+                    onCancel={() => {
+                      setCreateMode(false);
+                    }}
+                  />
+                ) : (
+                  <div className="rounded-lg border border-border bg-muted/20 px-4 py-5 text-sm text-muted-foreground">
+                    You need admin access to edit agent settings.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
 export default function SettingsPage() {
-  const [activeSection, setActiveSection] = useState<string>("home");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [pendingSectionId, setPendingSectionId] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [teamData, setTeamData] = useState<Team | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
+  const [messengerSaveStatus, setMessengerSaveStatus] = useState({
+    isSaving: false,
+    hasUnsavedChanges: false
+  });
+  const [messengerHeaderSaveHandler, setMessengerHeaderSaveHandler] = useState<(() => void) | null>(null);
+  const handleRegisterMessengerHeaderSave = useCallback((handler: (() => void) | null) => {
+    // Store callback as state value (not as a React state updater function).
+    setMessengerHeaderSaveHandler(() => handler);
+  }, []);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const searchPanelRef = useRef<HTMLDivElement | null>(null);
-  const location = useLocation();
-  const navigate = useNavigate();
 
   const showIntegrations = true;
 
   const updateSearchParams = useCallback((nextSection?: string) => {
-    const params = new URLSearchParams(location.search);
+    const params = new URLSearchParams(
+      typeof window === "undefined" ? "" : window.location.search
+    );
     if (nextSection) {
       params.set("section", nextSection);
     }
@@ -494,10 +1955,10 @@ export default function SettingsPage() {
       { pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : "" },
       { replace: true }
     );
-  }, [location.pathname, location.search, navigate]);
+  }, [location.pathname, navigate]);
 
   const handleSectionChange = useCallback((nextSection: string, keepSearch = false) => {
-    setActiveSection(nextSection);
+    setPendingSectionId(nextSection);
     updateSearchParams(nextSection);
     if (!keepSearch) {
       setSearchQuery("");
@@ -508,6 +1969,11 @@ export default function SettingsPage() {
     setIsSearchOpen(false);
     setSearchQuery("");
   }, []);
+
+  const routeSection = useMemo(() => {
+    const { normalized } = resolveSectionParam(location.search);
+    return normalized;
+  }, [location.search]);
 
   useEffect(() => {
     const checkAdminStatus = async () => {
@@ -537,7 +2003,25 @@ export default function SettingsPage() {
     checkAdminStatus();
   }, []);
 
+  useEffect(() => {
+    if (!teamData?.id) return;
+    const dedupeKey = `app.settings_opened:${teamData.id}:${new Date().toISOString().slice(0, 10)}`;
+    void trackCanonicalEvent({
+      eventName: "app.settings_opened",
+      teamId: teamData.id,
+      dedupeKey,
+      properties: {
+        section: pendingSectionId || routeSection || "home",
+      },
+    }).catch(() => {
+      // Silent on purpose: tracking should never block settings.
+    });
+  }, [pendingSectionId, routeSection, teamData?.id]);
+
   const hasAIUsage = getAIEntitlement(teamData).canUseAI;
+  const handleTeamUpdated = useCallback((patch: Partial<Team>) => {
+    setTeamData((prev) => (prev ? ({ ...prev, ...patch } as Team) : prev));
+  }, []);
 
   const settingsCategories = useMemo(() => {
     const categories: SettingsCategory[] = [];
@@ -557,6 +2041,7 @@ export default function SettingsPage() {
               onNavigate={handleSectionChange}
               isAdmin={isAdmin}
               hasAIUsage={hasAIUsage}
+              teamId={teamData?.id ?? null}
             />
           ),
           keywords: ["home", "overview", "start", "setup", "dashboard", "quick actions"],
@@ -573,10 +2058,15 @@ export default function SettingsPage() {
           {
             id: "general",
             title: "General",
-            description: "Plan overview, limits, and renewal timeline.",
+            description: "Workspace name, logo, and profile details.",
             icon: LayoutGrid,
-            component: SubscriptionDetails,
-            keywords: ["plan", "limits", "seats", "workspace", "account", "organization"],
+            component: () => (
+              <WorkspaceGeneralSettings
+                team={teamData}
+                onTeamUpdated={handleTeamUpdated}
+              />
+            ),
+            keywords: ["workspace", "name", "logo", "branding", "account", "organization"],
           },
           {
             id: "billing",
@@ -585,14 +2075,6 @@ export default function SettingsPage() {
             icon: CreditCard,
             component: () => <BillingHub hasAIUsage={Boolean(hasAIUsage)} />,
             keywords: ["billing", "plan", "usage", "invoices", "payment", "subscription"],
-          },
-          {
-            id: "system-status",
-            title: "System status",
-            description: "Live health, errors, and AI service status.",
-            icon: Activity,
-            component: () => <SystemStatusSettings teamId={teamData?.id ?? null} />,
-            keywords: ["status", "health", "errors", "uptime", "monitoring"],
           },
         ],
       });
@@ -605,24 +2087,73 @@ export default function SettingsPage() {
           {
             id: "team-members",
             title: "Team members",
-            description: "Manage teammates, invitations, and access.",
+            description: "Manage teammates, invitations, and admin access.",
             icon: Users,
             component: TeamMembersList,
             keywords: ["members", "teammates", "agents", "staff", "invitations", "roles"],
           },
           {
-            id: "roles-permissions",
-            title: "Roles & permissions",
-            description: "Define permissions and role templates.",
-            icon: ShieldCheck,
+            id: "team-sla-policy",
+            title: "SLA policy",
+            description: "Set workspace default response targets and warnings.",
+            icon: Clock,
+            component: () => <WorkflowsSettings mode="sla-only" />,
+            keywords: ["sla", "response target", "warning", "breach", "routing policy"],
+          },
+        ],
+      });
+
+      categories.push({
+        id: "inboxes",
+        title: "Inboxes",
+        icon: Inbox,
+        sections: [
+          {
+            id: "channels-inbox-setup",
+            title: "Setup",
+            description: "Primary guided flow: set up Team Inbox, connect Outlook, choose from address, and apply visibility.",
+            icon: Mail,
             component: () => (
-              <PlaceholderSettings
-                title="Roles & permissions"
-                description="Define what each role can access."
-                detail="Role templates and the permission matrix will live here as the team settings expand."
+              <InboxSetupFlow
+                team={teamData}
+                onTeamUpdated={handleTeamUpdated}
+                onOpenSection={handleSectionChange}
               />
             ),
-            keywords: ["roles", "permissions", "access", "policy", "matrix"],
+            keywords: ["inbox setup", "outlook", "team inbox", "from address", "routing"],
+          },
+          {
+            id: "channels-inboxes",
+            title: "Inboxes",
+            description: "All configured inboxes with quick access to inbox-scoped email and routing.",
+            icon: Inbox,
+            component: () => (
+              <InboxesChannelSettings
+                team={teamData}
+              />
+            ),
+            keywords: ["inboxes", "team inbox", "personal inbox", "from address", "routing"],
+          },
+          {
+            id: "channels-email",
+            title: "Email",
+            description: "Email settings for each inbox: from address, signature, out-of-office, and checks.",
+            icon: Mail,
+            component: EmailSettings,
+            keywords: ["email", "from address", "signature", "alias", "deliverability", "spf", "dkim", "dmarc"],
+          },
+          {
+            id: "channels-team-inboxes",
+            title: "Team Inboxes",
+            description: "Team Inbox routing and mailbox mapping for shared inboxes.",
+            icon: Inbox,
+            component: () => (
+              <TeamInboxesChannelSettings
+                team={teamData}
+                onTeamUpdated={handleTeamUpdated}
+              />
+            ),
+            keywords: ["team inbox", "inboxes", "customer success", "sales inbox", "support inbox"],
           },
         ],
       });
@@ -633,26 +2164,33 @@ export default function SettingsPage() {
         icon: Mail,
         sections: [
           {
-            id: "channels-email",
-            title: "Email",
-            description: "Sender identity, signatures, and deliverability.",
-            icon: Mail,
-            component: EmailSettings,
-            keywords: ["email", "signature", "alias", "deliverability", "spf", "dkim", "dmarc"],
-          },
-          {
             id: "channels-messenger",
-            title: "Messenger / Chat",
-            description: "Configure in-app chat and widget behavior.",
+            title: "Messenger",
+            description: "Configure your website messenger and install it on your site.",
             icon: MessagesSquare,
             component: () => (
-              <PlaceholderSettings
-                title="Messenger / Chat"
-                description="Customize chat branding and availability."
-                detail="Chat controls will surface here once the messenger experience is enabled."
+              <MessengerChannelSettings
+                isAdmin={isAdmin}
+                team={teamData}
+                onSaveStateChange={setMessengerSaveStatus}
+                onRegisterHeaderSave={handleRegisterMessengerHeaderSave}
               />
             ),
             keywords: ["messenger", "chat", "widget", "live chat"],
+          },
+          {
+            id: "channels-agents",
+            title: "Agents",
+            description: "Configure the AI agent used for messenger routing.",
+            icon: Bot,
+            component: () => (
+              <AgentChannelSettings
+                teamId={teamData?.id ?? null}
+                isAdmin={isAdmin}
+                team={teamData}
+              />
+            ),
+            keywords: ["agents", "ai agents", "assistant", "bot", "routing"],
           },
         ],
       });
@@ -661,24 +2199,10 @@ export default function SettingsPage() {
         {
           id: "workflows",
           title: "Workflows",
-          description: "Automate routing, tagging, and alerts.",
+          description: "Templates and rules for proactive messaging, routing, and tagging.",
           icon: Workflow,
-          component: RulesSettings,
-          keywords: ["automation", "rules", "workflows", "routing", "triggers"],
-        },
-        {
-          id: "ai-features",
-          title: "AI features",
-          description: "Manage which AI capabilities are active.",
-          icon: Sparkles,
-          component: () => (
-            <PlaceholderSettings
-              title="AI features"
-              description="Toggle AI assistants and copilots."
-              detail="Feature-level AI controls will appear here as more AI tools are rolled out."
-            />
-          ),
-          keywords: ["ai", "assistant", "copilot", "automation"],
+          component: () => <WorkflowsSettings mode="rules-only" />,
+          keywords: ["automation", "rules", "workflows", "routing", "triggers", "proactive", "templates"],
         },
       ];
 
@@ -695,7 +2219,7 @@ export default function SettingsPage() {
 
       categories.push({
         id: "automation",
-        title: "Automation & AI",
+        title: "Automation",
         icon: Sparkles,
         sections: automationSections,
       });
@@ -717,7 +2241,7 @@ export default function SettingsPage() {
           title: "AI knowledge",
           description: "Upload documents and monitor AI knowledge health.",
           icon: Brain,
-          component: KnowledgeBaseSettings,
+          component: () => <KnowledgeBaseSettings teamId={teamData?.id ?? null} />,
           keywords: ["ai", "knowledge", "sources", "documents", "ingestion"],
         });
       }
@@ -738,7 +2262,7 @@ export default function SettingsPage() {
             {
               id: "integrations",
               title: "Connected apps",
-              description: "Connect the tools your team already uses.",
+              description: "Advanced provider connections. Inbox setup remains the primary path in Channels.",
               icon: Zap,
               component: IntegrationsSettings,
               keywords: ["slack", "hubspot", "calendar", "crm", "apps"],
@@ -752,14 +2276,6 @@ export default function SettingsPage() {
         title: "Security & Compliance",
         icon: ShieldCheck,
         sections: [
-          {
-            id: "auth-sessions",
-            title: "Authentication & sessions",
-            description: "Password policies and active session controls.",
-            icon: ShieldCheck,
-            component: AuthenticationSettings,
-            keywords: ["password", "2fa", "sessions", "authentication", "login"],
-          },
           {
             id: "audit-log",
             title: "Audit log",
@@ -775,14 +2291,6 @@ export default function SettingsPage() {
             icon: Lock,
             component: PrivacySettings,
             keywords: ["privacy", "retention", "gdpr", "delete", "compliance"],
-          },
-          {
-            id: "developer-access",
-            title: "Developer access",
-            description: "API keys and programmatic access.",
-            icon: KeyRound,
-            component: DeveloperAccessSettings,
-            keywords: ["api", "keys", "tokens", "developer", "integration"],
           },
         ],
       });
@@ -800,10 +2308,10 @@ export default function SettingsPage() {
       {
         id: "preferences",
         title: "Preferences",
-        description: "Appearance, notifications, and personal defaults.",
+        description: "Notification and personal defaults.",
         icon: SlidersHorizontal,
         component: PreferencesSettings,
-        keywords: ["theme", "notifications", "appearance", "preferences"],
+        keywords: ["notifications", "preferences"],
       },
     ];
 
@@ -815,7 +2323,7 @@ export default function SettingsPage() {
     });
 
     return categories;
-  }, [handleSectionChange, hasAIUsage, isAdmin, showIntegrations, teamData?.id]);
+  }, [handleRegisterMessengerHeaderSave, handleSectionChange, handleTeamUpdated, hasAIUsage, isAdmin, showIntegrations, teamData]);
 
   const allSections = useMemo(
     () => settingsCategories.flatMap((category) => category.sections),
@@ -870,27 +2378,23 @@ export default function SettingsPage() {
     return searchIndex.filter(matchesSearch).slice(0, 6);
   }, [matchesSearch, normalizedQuery, searchIndex]);
 
-  useEffect(() => {
-    const section = new URLSearchParams(location.search).get("section");
-    if (!section) return;
+  useLayoutEffect(() => {
+    if (isLoading || !allSections.length) return;
+    const fallback = allSections[0].id;
+    const routeSectionIsValid = routeSection ? allSections.some((item) => item.id === routeSection) : false;
 
-    const normalizedSection = legacySectionMap[section] || section;
-    if (allSections.some((item) => item.id === normalizedSection)) {
-      setActiveSection(normalizedSection);
-      if (normalizedSection !== section) {
-        updateSearchParams(normalizedSection);
-      }
-    }
-  }, [location.search, allSections]);
-
-  useEffect(() => {
-    if (!allSections.length) return;
-    if (!allSections.some((section) => section.id === activeSection)) {
-      const fallback = allSections[0].id;
-      setActiveSection(fallback);
+    if (!routeSection || !routeSectionIsValid) {
       updateSearchParams(fallback);
+      return;
     }
-  }, [activeSection, allSections]);
+  }, [isLoading, routeSection, allSections, updateSearchParams]);
+
+  useEffect(() => {
+    if (!pendingSectionId) return;
+    if (routeSection === pendingSectionId) {
+      setPendingSectionId(null);
+    }
+  }, [pendingSectionId, routeSection]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -928,25 +2432,39 @@ export default function SettingsPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isSearchOpen, closeSearch]);
 
-  const activeSettingSection = allSections.find((section) => section.id === activeSection);
+  const routeSectionIsValid =
+    routeSection !== null && allSections.some((section) => section.id === routeSection);
+  const pendingSectionIsValid =
+    pendingSectionId !== null && allSections.some((section) => section.id === pendingSectionId);
+  const displayedSectionId =
+    pendingSectionIsValid
+      ? pendingSectionId
+      : routeSectionIsValid
+        ? routeSection
+        : (allSections[0]?.id || "home");
+  const activeSettingSection = allSections.find((section) => section.id === displayedSectionId);
+  const useWideSectionLayout =
+    displayedSectionId === "channels-messenger" || displayedSectionId === "channels-agents";
+  const showMessengerHeaderSave = displayedSectionId === "channels-messenger";
+
+  useEffect(() => {
+    if (displayedSectionId !== "channels-messenger") {
+      setMessengerHeaderSaveHandler(null);
+      setMessengerSaveStatus({ isSaving: false, hasUnsavedChanges: false });
+    }
+  }, [displayedSectionId]);
   const ActiveComponent = activeSettingSection?.component;
 
   useEffect(() => {
     const currentCategory = settingsCategories.find((category) =>
-      category.sections.some((section) => section.id === activeSection)
+      category.sections.some((section) => section.id === displayedSectionId)
     );
     if (!currentCategory) return;
-    setExpandedCategories((prev) => ({
-      ...prev,
-      [currentCategory.id]: true,
-    }));
-  }, [activeSection, settingsCategories]);
+    setExpandedCategoryId(currentCategory.id);
+  }, [displayedSectionId, settingsCategories]);
 
   const toggleCategory = useCallback((categoryId: string) => {
-    setExpandedCategories((prev) => ({
-      ...prev,
-      [categoryId]: !prev[categoryId],
-    }));
+    setExpandedCategoryId((prev) => (prev === categoryId ? null : categoryId));
   }, []);
 
   if (isLoading) {
@@ -978,7 +2496,7 @@ export default function SettingsPage() {
       <div className="pointer-events-none absolute inset-0 bg-transparent" />
 
       <div className="relative z-10 m-2 flex h-[calc(100vh-16px)] w-[calc(100%-16px)] gap-0 motion-safe:animate-fade-in">
-        <aside className="w-60 max-w-[240px] shrink-0 rounded-2xl rounded-r-none border border-border border-r bg-[var(--sidebar-bg)]">
+        <aside className="relative z-30 w-60 max-w-[240px] shrink-0 overflow-visible rounded-2xl rounded-r-none border border-border border-r bg-[var(--settings-sidebar-bg)]">
           <div className="flex h-full flex-col">
             <div className="px-4 py-4 min-h-[64px]">
               <div className="flex items-center justify-between gap-3">
@@ -996,7 +2514,7 @@ export default function SettingsPage() {
                   </button>
 
                   <div
-                    className={`absolute left-1/2 top-9 z-20 transition-all duration-200 ${
+                    className={`absolute left-1/2 top-9 z-50 transition-all duration-200 ${
                       isSearchOpen || normalizedQuery
                         ? "w-64 -translate-x-[10%] opacity-100"
                         : "w-0 -translate-x-1/2 opacity-0 pointer-events-none"
@@ -1031,7 +2549,7 @@ export default function SettingsPage() {
                       </div>
 
                       {(isSearchOpen || normalizedQuery) && (
-                        <div className="absolute left-0 right-0 top-11 z-20 rounded-2xl border border-border bg-card p-4 shadow-[0_20px_50px_-30px_rgba(2,6,23,0.8)] backdrop-blur-2xl">
+                        <div className="absolute left-0 right-0 top-11 z-50 rounded-2xl border border-border bg-card p-4 shadow-[0_20px_50px_-30px_rgba(2,6,23,0.8)] backdrop-blur-2xl">
                           <div className="flex items-center justify-between">
                             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
                               Quick jump
@@ -1088,10 +2606,10 @@ export default function SettingsPage() {
 
                 <div className="space-y-6">
                   {filteredCategories.map((category) => {
+                    const isCategoryExpanded = Boolean(normalizedQuery) || expandedCategoryId === category.id;
                     if (category.id === "home") {
                       const section = category.sections[0];
-                      const Icon = section.icon;
-                      const isActive = activeSection === section.id;
+                      const isActive = displayedSectionId === section.id;
 
                       return (
                         <div key={category.id} className="space-y-2">
@@ -1105,15 +2623,6 @@ export default function SettingsPage() {
                             }`}
                           >
                             <div className="flex items-center gap-2">
-                              <span
-                                className={`flex h-4 w-4 items-center justify-center rounded-md border border-transparent ${
-                                  isActive
-                                    ? "bg-muted/60 text-foreground"
-                                    : "text-muted-foreground group-hover:text-foreground"
-                                }`}
-                              >
-                                <Icon className="h-4 w-4 block" />
-                              </span>
                               <span className="text-inherit">{section.title}</span>
                             </div>
                           </button>
@@ -1125,50 +2634,56 @@ export default function SettingsPage() {
                       <div key={category.id} className="space-y-1">
                         <button
                           onClick={() => toggleCategory(category.id)}
-                          data-expanded={expandedCategories[category.id] || normalizedQuery}
+                          data-expanded={isCategoryExpanded}
                           className="settings-accordion-button group flex w-full items-center justify-between rounded-lg border border-transparent bg-transparent px-3 py-1 text-left transition"
                         >
                           <span className="flex items-center gap-2">{category.title}</span>
                           <span
-                            className={`text-muted-foreground transition ${expandedCategories[category.id] || normalizedQuery ? "rotate-90" : ""}`}
+                            className={`text-muted-foreground transition duration-300 ease-out ${isCategoryExpanded ? "rotate-90" : ""}`}
                           >
                             <ChevronRight className="h-4 w-4 block" />
                           </span>
                         </button>
-                        {(expandedCategories[category.id] || normalizedQuery) && (
-                          <div className="space-y-0.5">
-                            {category.sections.map((section) => {
-                              const Icon = section.icon;
-                              const isActive = activeSection === section.id;
+                        <div
+                          className={`grid transition-all duration-300 ease-out ${
+                            isCategoryExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                          }`}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="space-y-0.5 pt-1">
+                              {category.sections.map((section) => {
+                                const Icon = section.icon;
+                                const isActive = displayedSectionId === section.id;
 
-                              return (
-                                <button
-                                  key={section.id}
-                                  onClick={() => handleSectionChange(section.id)}
-                                  data-active={isActive}
-                                  className={`settings-nav-button group w-full rounded-lg border border-transparent px-3 py-1 text-left transition ${
-                                    isActive
-                                      ? "bg-muted/50 text-foreground"
-                                      : "text-muted-foreground hover:bg-muted/30 hover:text-foreground"
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <span
-                                      className={`flex h-4 w-4 items-center justify-center rounded-md border border-transparent ${
-                                        isActive
-                                          ? "bg-muted/60 text-foreground"
-                                          : "text-muted-foreground group-hover:text-foreground"
-                                      }`}
-                                    >
-                                      <Icon className="h-4 w-4 block" />
-                                    </span>
-                                    <span className="text-inherit">{section.title}</span>
-                                  </div>
-                                </button>
-                              );
-                            })}
+                                return (
+                                  <button
+                                    key={section.id}
+                                    onClick={() => handleSectionChange(section.id)}
+                                    data-active={isActive}
+                                    className={`settings-nav-button group w-full rounded-lg border border-transparent px-3 py-1 text-left transition ${
+                                      isActive
+                                        ? "bg-muted/50 text-foreground"
+                                        : "text-muted-foreground hover:bg-muted/30 hover:text-foreground"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className={`flex h-4 w-4 items-center justify-center rounded-md border border-transparent ${
+                                          isActive
+                                            ? "bg-muted/60 text-foreground"
+                                            : "text-muted-foreground group-hover:text-foreground"
+                                        }`}
+                                      >
+                                        <Icon className="h-4 w-4 block" />
+                                      </span>
+                                      <span className="text-inherit">{section.title}</span>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
-                        )}
+                        </div>
                       </div>
                     );
                   })}
@@ -1181,15 +2696,45 @@ export default function SettingsPage() {
                 </div>
               </div>
             </div>
+
           </div>
         </aside>
 
-        <main className="flex-1 overflow-y-auto rounded-2xl rounded-l-none border border-border border-l-0 bg-card">
+        <main className="relative z-10 flex-1 overflow-y-auto rounded-2xl rounded-l-none border border-border border-l-0 bg-[var(--settings-main-bg)]">
           <div className="flex min-h-[64px] items-center justify-between border-b border-border px-6 lg:px-10">
             <div className="text-lg font-semibold text-foreground">
               {activeSettingSection?.title}
             </div>
-            {activeSettingSection?.primaryAction && (
+            {showMessengerHeaderSave ? (
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 rounded-full border border-border/45 bg-muted/20 px-3 py-1 text-xs text-muted-foreground">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      messengerSaveStatus.isSaving
+                        ? "bg-amber-500"
+                        : messengerSaveStatus.hasUnsavedChanges
+                          ? "bg-amber-500"
+                          : "bg-emerald-500"
+                    }`}
+                  />
+                  <span>
+                    {messengerSaveStatus.isSaving
+                      ? "Saving changes..."
+                      : messengerSaveStatus.hasUnsavedChanges
+                        ? "Unsaved changes"
+                        : "All changes saved"}
+                  </span>
+                </div>
+                <Button
+                  onClick={() => messengerHeaderSaveHandler?.()}
+                  isLoading={messengerSaveStatus.isSaving}
+                  disabled={!messengerHeaderSaveHandler}
+                  className="bg-primary text-primary-foreground shadow-none hover:bg-primary/90"
+                >
+                  Save Changes
+                </Button>
+              </div>
+            ) : activeSettingSection?.primaryAction ? (
               <button
                 onClick={activeSettingSection.primaryAction.onClick}
                 className="flex items-center gap-2 rounded-full border border-primary/40 bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-none transition hover:border-primary/60 hover:bg-primary/90"
@@ -1199,14 +2744,14 @@ export default function SettingsPage() {
                 )}
                 {activeSettingSection.primaryAction.label}
               </button>
-            )}
+            ) : null}
           </div>
           <div className="px-6 py-6 lg:px-10">
-            <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-12">
+            <div className={`mx-auto flex w-full flex-col ${useWideSectionLayout ? "max-w-none gap-8" : "max-w-[1040px] gap-12"}`}>
               {activeSettingSection && (
-                <div className="space-y-12 motion-safe:animate-fade-in-up" style={{ animationDelay: "120ms" }}>
-                  <div className="space-y-12">
-                    {ActiveComponent && <ActiveComponent />}
+                <div className={useWideSectionLayout ? "space-y-8" : "space-y-12"}>
+                  <div className={useWideSectionLayout ? "space-y-8" : "space-y-12"}>
+                    {ActiveComponent && <ActiveComponent key={`settings-section-${displayedSectionId}`} />}
                   </div>
                 </div>
               )}

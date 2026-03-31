@@ -110,7 +110,7 @@ export function SystemHealth({ teamId }: { teamId: string | null }) {
           {
             label: "Email",
             status: emailStatus,
-            detail: emailData.defaultAlias ? `From ${emailData.defaultAlias}` : "No sender alias set"
+            detail: emailData.defaultAlias ? `From ${emailData.defaultAlias}` : "No from address set"
           },
           {
             label: "Automation rules",

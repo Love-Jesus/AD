@@ -4,8 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "run": "node run.mjs",
-    "clean": "node run.mjs --cleanup"
+    "run": "node run.mjs --staging",
+    "run:full": "node run.mjs --staging --verbose",
+    "run:go-live": "node run.mjs --staging --only goLiveFlow --verbose",
+    "run:billing": "node run.mjs --staging --only billingFlows --verbose",
+    "clean": "node run.mjs --staging --cleanup",
+    "report:check": "node scripts/check-report.mjs",
+    "report:archive": "node scripts/archive-report.mjs",
+    "soak:48h": "node scripts/soak.mjs --hours=48 --interval-minutes=30"
   },
   "dependencies": {
     "axios": "^1.13.2",

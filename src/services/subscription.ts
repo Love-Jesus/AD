@@ -19,6 +19,7 @@ import {
   SubscriptionStatus,
   getPlanById
 } from '@/types/subscription';
+import { normalizePlanId } from '@/lib/plan-normalization';
 
 // Collection references
 const subscriptionsRef = collection(db, 'subscriptions');
@@ -49,9 +50,11 @@ export const getCurrentSubscription = async (): Promise<Subscription | null> => 
 
     querySnapshot.forEach((doc) => {
       const data = doc.data() as Subscription;
+      const normalizedPlanId = normalizePlanId((data as any).planId);
       if (data.createdAt > latestTimestamp) {
         latestSubscription = {
           ...data,
+          planId: (normalizedPlanId || (data as any).planId) as PlanId,
           id: doc.id
         };
         latestTimestamp = data.createdAt;
@@ -93,9 +96,11 @@ export const subscribeToCurrentSubscription = (
 
     querySnapshot.forEach((doc) => {
       const data = doc.data() as Subscription;
+      const normalizedPlanId = normalizePlanId((data as any).planId);
       if (data.createdAt > latestTimestamp) {
         latestSubscription = {
           ...data,
+          planId: (normalizedPlanId || (data as any).planId) as PlanId,
           id: doc.id
         };
         latestTimestamp = data.createdAt;
@@ -285,7 +290,7 @@ export const getCurrentPlan = async (): Promise<PlanId | null> => {
       return null;
     }
 
-    return subscription.planId;
+    return normalizePlanId(subscription.planId) || null;
   } catch (error) {
     console.error('Error getting current plan:', error);
     return null;

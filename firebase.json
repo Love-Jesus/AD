@@ -28,7 +28,7 @@
     },
     {
       "target": "landing",
-      "public": "landing-dist",
+      "public": "landing-next-dist",
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -37,7 +37,7 @@
       "cleanUrls": true,
       "rewrites": [
         {
-          "source": "/((?!api/|\\.js$|\\.css$|\\.png$|\\.jpg$|\\.jpeg$|\\.gif$|\\.svg$|\\.ico$|\\.json$|\\.txt$|\\.xml$|\\.pdf$|\\.csv$|\\.woff$|\\.woff2$|\\.ttf$|\\.eot$).)*",
+          "source": "**",
           "destination": "/index.html"
         }
       ],
@@ -81,6 +81,49 @@
         {
           "source": "**",
           "destination": "/help-index.html"
+        }
+      ]
+    },
+    {
+      "target": "widget",
+      "public": "widget-dist",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "headers": [
+        {
+          "source": "/widget.js",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=60, must-revalidate"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            }
+          ]
+        },
+        {
+          "source": "/dist/widget.js",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=60, must-revalidate"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            }
+          ]
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/dist/widget.js",
+          "destination": "/widget.js"
         }
       ]
     }

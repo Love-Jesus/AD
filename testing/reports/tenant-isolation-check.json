@@ -1,0 +1,165 @@
+{
+  "startedAt": "2026-03-18T11:07:11.458Z",
+  "finishedAt": "2026-03-18T11:07:48.580Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": true,
+          "details": "widgets (top-level) detected"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "setup teams/users/widgets",
+          "ok": true,
+          "details": "teams=cpwJz7DjPtUZOMxRNoh4,RLV24ys6JpAwvjJjlBPd"
+        }
+      ],
+      "data": {
+        "teams": {
+          "a": "cpwJz7DjPtUZOMxRNoh4",
+          "b": "RLV24ys6JpAwvjJjlBPd"
+        },
+        "widgets": {
+          "widgetA": {
+            "widgetId": "RggjcGOq6HvT0LFqNeTP",
+            "teamId": "cpwJz7DjPtUZOMxRNoh4"
+          },
+          "widgetB": {
+            "widgetId": "q7Iq06oLAxhqbreI59yt",
+            "teamId": "RLV24ys6JpAwvjJjlBPd"
+          }
+        }
+      }
+    },
+    {
+      "name": "clientAuth",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "auth aAdmin",
+          "ok": true,
+          "details": "AteexhbYfVXLGQPP2rJa8VvHiNu1"
+        },
+        {
+          "name": "auth aAgent",
+          "ok": true,
+          "details": "nd42qnhlaqNuGw2lKRcPJwfpktq2"
+        },
+        {
+          "name": "auth bAdmin",
+          "ok": true,
+          "details": "xC26f9ZmnSQC1fGDaIymxrZxif73"
+        },
+        {
+          "name": "auth visitor",
+          "ok": true,
+          "details": "OEAYM0rMVFSHK6NAPz9XCIHOLOF3"
+        }
+      ],
+      "data": {
+        "visitorUid": "OEAYM0rMVFSHK6NAPz9XCIHOLOF3"
+      }
+    },
+    {
+      "name": "widgetSession",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "sessionToken A generated",
+          "ok": true,
+          "details": "session_mmvxsx0w_mixtnn5g"
+        },
+        {
+          "name": "sessionToken B generated",
+          "ok": true,
+          "details": "session_mmvxsxfm_58xt1h4d"
+        },
+        {
+          "name": "widgetSessionOwner A",
+          "ok": true,
+          "details": "OEAYM0rMVFSHK6NAPz9XCIHOLOF3"
+        }
+      ]
+    },
+    {
+      "name": "tenantIsolation",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "A-admin read A session_summary",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "A-admin blocked from B session_summary",
+          "ok": true,
+          "details": "denied"
+        },
+        {
+          "name": "B-admin blocked from A session_summary",
+          "ok": true,
+          "details": "denied"
+        },
+        {
+          "name": "A-agent cannot update rules",
+          "ok": true,
+          "details": "denied"
+        },
+        {
+          "name": "A-admin can update rules",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "A-admin blocked from B help article",
+          "ok": true,
+          "details": "denied"
+        },
+        {
+          "name": "Connections not readable by team member",
+          "ok": true,
+          "details": "denied"
+        },
+        {
+          "name": "A-admin can read teamMessage",
+          "ok": true,
+          "details": "ok"
+        },
+        {
+          "name": "B-admin blocked from A teamMessage",
+          "ok": true,
+          "details": "denied"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  }
+}

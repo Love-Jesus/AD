@@ -51,12 +51,17 @@ import { getWidgetById, updateWidgetRouting } from "@/services/widgets";
 const mergeWidget = (incoming: Widget): Widget => {
   const defaultRouting = defaultWidget.routing as WidgetRoutingConfig;
   const incomingRouting: Partial<WidgetRoutingConfig> = incoming.routing ?? {};
+  const normalizedFirstResponder =
+    String(incomingRouting.firstResponder || "").toLowerCase() === "ai"
+      ? "ai_first"
+      : incomingRouting.firstResponder;
   return {
     ...defaultWidget,
     ...incoming,
     routing: {
       ...defaultRouting,
       ...incomingRouting,
+      firstResponder: (normalizedFirstResponder || defaultRouting?.firstResponder) as FirstResponderMode,
       handoffPolicy: {
         ...(defaultRouting?.handoffPolicy || {}),
         ...(incomingRouting?.handoffPolicy || {})
@@ -133,7 +138,7 @@ export default function WidgetCoveragePage() {
   const [agentsError, setAgentsError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [teamId, setTeamId] = useState<string | null>(null);
-  const [planType, setPlanType] = useState<"team_support" | "assist_automate">("team_support");
+  const [planType, setPlanType] = useState<"core" | "autonomous">("core");
   const [subscriptionStatus, setSubscriptionStatus] = useState<string | null>(null);
   const [teamData, setTeamData] = useState<Team | null>(null);
   const [knowledgeLoading, setKnowledgeLoading] = useState(false);
@@ -177,7 +182,7 @@ export default function WidgetCoveragePage() {
   useEffect(() => {
     if (!widget) return;
     setPreviewTheme(widget.design.theme === "dark" ? "dark" : "light");
-  }, [widget?.design.theme]);
+  }, [widget]);
 
   useEffect(() => {
     let isMounted = true;
@@ -190,7 +195,7 @@ export default function WidgetCoveragePage() {
         if (!isMounted) return;
         setTeamId(team?.id || null);
         setTeamData(team || null);
-        if (team?.planType === "assist_automate" || team?.planType === "team_support") {
+        if (team?.planType === "autonomous" || team?.planType === "core") {
           setPlanType(team.planType);
         }
         if (team?.id) {
@@ -394,7 +399,7 @@ export default function WidgetCoveragePage() {
       description: "Your team handles every conversation."
     },
     {
-      value: "ai",
+      value: "ai_first",
       label: "AI answers first",
       description: "AI leads, with human handoff when needed.",
       locked: !aiEntitled
@@ -475,7 +480,7 @@ export default function WidgetCoveragePage() {
       toast({
         type: "error",
         title: "AI access required",
-        description: "Start a trial or upgrade to Assist + Automate to enable AI routing."
+        description: "Start a trial or upgrade to Autonomous to enable AI routing."
       });
       return;
     }
@@ -553,7 +558,7 @@ export default function WidgetCoveragePage() {
       teamId &&
       teamData &&
       teamData.subscriptionStatus === "trialing" &&
-      teamData.planType === "assist_automate" &&
+      teamData.planType === "autonomous" &&
       !teamData.firstAIPreviewAt
     ) {
       try {
@@ -563,7 +568,7 @@ export default function WidgetCoveragePage() {
         );
         toast({
           title: "Your AI just proved value 🤖",
-          description: "Activate Assist + Automate to keep AI coverage live."
+          description: "Activate Autonomous to keep AI coverage live."
         });
       } catch (error) {
         console.error("Failed to record AI preview milestone:", error);
@@ -707,7 +712,7 @@ export default function WidgetCoveragePage() {
                   </div>
                   {!aiEntitled && (
                     <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                      AI routing is available during trial or on Assist + Automate.
+                      AI routing is available during trial or on Autonomous.
                     </div>
                   )}
                 </div>
@@ -804,9 +809,9 @@ export default function WidgetCoveragePage() {
                     <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
                       <div className="flex items-center justify-between">
                         <div>
-                          <div className="text-sm font-medium">Talk to a human</div>
+                          <div className="text-sm font-medium">Allow human handoff</div>
                           <div className="text-xs text-muted-foreground">
-                            Show a one-tap handoff button in the widget.
+                            Let visitors request human handoff in the conversation flow.
                           </div>
                         </div>
                         <Switch

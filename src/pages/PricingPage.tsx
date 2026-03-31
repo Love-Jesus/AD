@@ -46,7 +46,7 @@ export default function PricingPage() {
       <div className="text-center mb-12">
         <h1 className="text-4xl font-bold mb-4">Choose Your Plan</h1>
         <p className="text-xl text-gray-600 dark:text-gray-400 max-w-3xl mx-auto">
-          Human-first support, with an AI upgrade when you’re ready. Start a 14-day trial with no credit card required.
+          Core gives you the base workspace. Upgrade to Autonomous when you want AI to resolve conversations for you.
         </p>
       </div>
 

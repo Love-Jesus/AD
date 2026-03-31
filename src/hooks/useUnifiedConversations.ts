@@ -2,10 +2,18 @@ import { useState, useEffect, useCallback } from 'react';
 import { useEmailIntegration } from './useEmailIntegration';
 import { useChat, ChatConversation } from './useChat';
 import { EmailType } from '@/services/microsoftMail';
+import { normalizeConversationStatus, normalizeOwnerType } from '@/lib/conversationLifecycle';
 
 // Extended interface for chat data with status
 interface ExtendedChatData extends ChatConversation {
-  status?: 'new' | 'open' | 'pending' | 'snoozed' | 'closed' | 'resolved' | 'active' | 'agent_connected' | 'agent_requested' | 'ended';
+  status?: string;
+  ownerType?: 'ai' | 'queue' | 'agent' | 'none';
+  ownerId?: string | null;
+  agentId?: string | null;
+  assignedUserId?: string | null;
+  allowAIAtCreation?: boolean;
+  modeAtCreation?: string | null;
+  snoozeUntil?: number;
 }
 
 export type ConversationType = 'email' | 'chat';
@@ -20,7 +28,7 @@ export interface UnifiedConversation {
   participants: { name?: string; email?: string; id?: string }[];
   originalData: unknown; // Original email or chat data
   // Status-related properties for filtering
-  status?: 'new' | 'open' | 'pending' | 'snoozed' | 'closed';
+  status?: 'open' | 'pending' | 'snoozed' | 'closed';
   hasAgentReplied?: boolean;
   isPending?: boolean;
   isSnoozed?: boolean;
@@ -51,8 +59,7 @@ export const useUnifiedConversations = () => {
   // Convert emails to unified format
   const convertEmailsToUnified = useCallback((emails: EmailType[]): UnifiedConversation[] => {
     return emails.map(email => {
-      // Default status for emails
-      const status: 'new' | 'open' | 'pending' | 'snoozed' | 'closed' = 'new';
+      const status: 'open' | 'pending' | 'snoozed' | 'closed' = 'open';
       
       // Check if email is new (unread or received within the last 5 minutes)
       const isRecent = Date.now() - email.date < 5 * 60 * 1000; // 5 minutes
@@ -88,8 +95,7 @@ export const useUnifiedConversations = () => {
     if (!chatIntegration.conversations) return [];
     
     return chatIntegration.conversations.map(chat => {
-      // Default status for chats
-      let status: 'new' | 'open' | 'pending' | 'snoozed' | 'closed' = 'new';
+      let status: 'open' | 'pending' | 'snoozed' | 'closed' = 'open';
       let hasAgentReplied = false;
       let isPending = false;
       let isSnoozed = false;
@@ -97,6 +103,16 @@ export const useUnifiedConversations = () => {
       
       // Try to determine status from chat data if available
       const chatData = chat as ExtendedChatData;
+      const canonicalStatus = normalizeConversationStatus(chatData.status);
+      const canonicalOwnerType = normalizeOwnerType({
+        ownerType: chatData.ownerType,
+        ownerId: chatData.ownerId,
+        agentId: chatData.agentId,
+        assignedUserId: chatData.assignedUserId,
+        status: chatData.status,
+        allowAIAtCreation: chatData.allowAIAtCreation,
+        modeAtCreation: chatData.modeAtCreation
+      });
       
       // Check if there are any agent messages in the chat
       // Agent messages have senderId that is not the visitor's ID
@@ -106,20 +122,21 @@ export const useUnifiedConversations = () => {
         return visitorParticipant && msg.senderId !== visitorParticipant.id;
       });
       
-      if (chatData.status) {
-        if (chatData.status === 'agent_connected' || chatData.status === 'active' || chatData.status === 'open') {
-          status = 'open';
-          hasAgentReplied = true;
-        } else if (chatData.status === 'agent_requested') {
-          status = 'pending';
-          isPending = true;
-        } else if (chatData.status === 'snoozed') {
-          status = 'snoozed';
-          isSnoozed = true;
-        } else if (chatData.status === 'ended' || chatData.status === 'closed' || chatData.status === 'resolved') {
-          status = 'closed';
-          isClosed = true;
-        }
+      const isSnoozedByTime = typeof chatData.snoozeUntil === 'number' && chatData.snoozeUntil > Date.now();
+
+      if (canonicalStatus === 'resolved') {
+        status = 'closed';
+        isClosed = true;
+      } else if (isSnoozedByTime) {
+        status = 'snoozed';
+        isSnoozed = true;
+      } else if (canonicalStatus === 'waiting_on_team' || canonicalStatus === 'waiting_on_customer') {
+        status = 'pending';
+        isPending = true;
+        hasAgentReplied = canonicalOwnerType === 'agent' || hasAgentMessages;
+      } else if (canonicalStatus === 'open') {
+        status = 'open';
+        hasAgentReplied = canonicalOwnerType === 'agent' || hasAgentMessages;
       } else if (hasAgentMessages) {
         // If there are agent messages but no explicit status, consider it open
         status = 'open';
@@ -190,18 +207,15 @@ export const useUnifiedConversations = () => {
         // For email conversations, select the email and clear any chat selection
         emailIntegration.selectEmail(conversation.originalData);
         chatIntegration.selectConversation(null);
-        console.log('Selected email conversation:', conversation.id);
       } else if (conversation.type === 'chat' && isChatConversation(conversation.originalData)) {
         // For chat conversations, select the chat and clear any email selection
         emailIntegration.selectEmail(null);
         chatIntegration.selectConversation(conversation.originalData);
-        console.log('Selected chat conversation:', conversation.id);
       }
     } else {
       // Clear both selections if no conversation is selected
       emailIntegration.selectEmail(null);
       chatIntegration.selectConversation(null);
-      console.log('Cleared conversation selection');
     }
   }, [emailIntegration, chatIntegration]);
   

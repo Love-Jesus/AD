@@ -1,0 +1,187 @@
+/*
+ * Global Theme Tokens
+ * Single source of truth for light/dark visual design.
+ * Edit values in this file to re-theme the whole platform.
+ */
+
+:root,
+:root.light {
+  /* Typography */
+  --font-family-base: "Satoshi", "Mona Sans", "Inter", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-family-heading: "Satoshi", "Mona Sans", "Inter", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  --font-size-base: 16px;
+  --font-size-h1: 2.75rem;
+  --font-size-h2: 1.875rem;
+  --font-size-h3: 1.5rem;
+  --font-size-h4: 1.25rem;
+  --font-size-key-metric: 2rem;
+  --font-size-subtitle: 1rem;
+  --line-height-base: 1.55;
+  --line-height-heading: 1.15;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --letter-spacing-heading: -0.03em;
+  --letter-spacing-display: -0.025em;
+
+  /* Radius */
+  --radius: 0.5rem;
+
+  /* Core Palette - Light */
+  --background: #FBFBF5;
+  --foreground: #1A1A1A;
+  --primary: #5C667D;
+  --cta: #5C667D;
+  --cta-strong: #4B5569;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F8F8F7;
+  --secondary-foreground: #1A1A1A;
+  --accent: #6B7690;
+  --accent-foreground: #FFFFFF;
+  --card: #FFFFFF;
+  --card-foreground: #1A1A1A;
+  --popover: #FFFFFF;
+  --popover-foreground: #1A1A1A;
+  --muted: #F8F8F7;
+  --muted-foreground: #5E6059;
+  --destructive: #E36A6A;
+  --destructive-foreground: #FFFFFF;
+  --border: #E9EAE6;
+  --border-outer: #D3D5CF;
+  --input: #FFFFFF;
+  --ring: #D3D5CF;
+
+  /* App surfaces - Light */
+  --sidebar-bg: #EFF0EB;
+  --sidebar-border: #E9EAE6;
+  --settings-shell-bg: #EFF0EB;
+  --settings-sidebar-bg: #FBFBF9;
+  --settings-main-bg: #FFFFFF;
+  --settings-card-bg: #FFFFFF;
+  --settings-sidebar-text: #1A1A1A;
+  --settings-sidebar-muted: #1A1A1A;
+  --settings-sidebar-item-hover: #F0F1EF;
+  --settings-sidebar-item-active: #F0F1EF;
+
+  --agent-app-bg: var(--sidebar-bg);
+  --agent-sidebar-bg: #EFF0EB;
+  --agent-inbox-bg: #FBFBF5;
+  --agent-panel-bg: #FFFFFF;
+  --agent-panel-border: #E9EAE6;
+  --agent-inbox-divider: #E9EAE6;
+  --agent-conversation-divider: #E9EAE6;
+  --agent-pill-bg: #F8F8F7;
+  --agent-pill-border: #E9EAE6;
+  --agent-inbox-icon: #1A1A1A;
+  --agent-inbox-icon-active: #1A1A1A;
+  --agent-inbox-text: #1A1A1A;
+  --agent-inbox-text-active: #1A1A1A;
+  --agent-inbox-title: #1A1A1A;
+  --agent-message-bg: #F8F8F7;
+  --agent-message-text: #1A1A1A;
+  --agent-message-border: #E9EAE6;
+  --agent-hover-border-outer: #D3D5CF;
+  --trial-banner-border: #C9CCC3;
+  --trial-cta-bg: #1A1A1A;
+  --trial-cta-text: #FFFFFF;
+  --trial-cta-border: #1A1A1A;
+
+  /* Status + chart */
+  --accent-green: #2FBF8F;
+  --accent-red: #E36A6A;
+  --chart-1: #6B7690;
+  --chart-2: #2FBF8F;
+  --chart-3: #F6C356;
+  --chart-4: #E36A6A;
+  --chart-5: #94A3B8;
+
+  /* Effects */
+  --gradient-primary: linear-gradient(135deg, #5C667D 0%, #4B5569 100%);
+  --gradient-subtle: linear-gradient(135deg, #FFFFFF 0%, #FBFBF5 100%);
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --glass-blur: 22px;
+  --glass-border: rgba(216, 226, 240, 0.7);
+  --skeleton-base: #E8EEF6;
+  --skeleton-highlight: rgba(255, 255, 255, 0.75);
+  --theme-transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+:root.dark {
+  /* Core Palette - Dark */
+  --background: #101219;
+  --foreground: #E6EAF2;
+  --primary: #5C667D;
+  --cta: #5C667D;
+  --cta-strong: #4B5569;
+  --primary-foreground: #0B111B;
+  --secondary: #151720;
+  --secondary-foreground: #E6EAF2;
+  --accent: #5C667D;
+  --accent-foreground: #0B111B;
+  --card: #171923;
+  --card-foreground: #E6EAF2;
+  --popover: #171923;
+  --popover-foreground: #E6EAF2;
+  --muted: #1D1F2B;
+  --muted-foreground: #A9B2C3;
+  --destructive: #E36A6A;
+  --destructive-foreground: #0B111B;
+  --border: #1F212D;
+  --border-outer: #2A2D3A;
+  --input: #171923;
+  --ring: #5C667D;
+
+  /* App surfaces - Dark */
+  --sidebar-bg: #101219;
+  --sidebar-border: #1B1D28;
+  --settings-shell-bg: var(--background);
+  --settings-sidebar-bg: var(--sidebar-bg);
+  --settings-main-bg: var(--card);
+  --settings-card-bg: var(--card);
+  --settings-sidebar-text: var(--foreground);
+  --settings-sidebar-muted: var(--muted-foreground);
+  --settings-sidebar-item-hover: var(--muted);
+  --settings-sidebar-item-active: var(--muted);
+
+  --agent-app-bg: var(--sidebar-bg);
+  --agent-sidebar-bg: #101219;
+  --agent-inbox-bg: #151720;
+  --agent-panel-bg: #171923;
+  --agent-panel-border: #1F212D;
+  --agent-inbox-divider: #1B1D28;
+  --agent-conversation-divider: #212633;
+  --agent-pill-bg: #1D1F2B;
+  --agent-pill-border: #252938;
+  --agent-inbox-icon: #616573;
+  --agent-inbox-icon-active: #A7A9B4;
+  --agent-inbox-text: #B2B8CD;
+  --agent-inbox-text-active: #F7F8FB;
+  --agent-inbox-title: #DFE1EA;
+  --agent-message-bg: #1D1F2B;
+  --agent-message-text: #E6EAF2;
+  --agent-message-border: #252938;
+  --agent-hover-border-outer: #2A2D3A;
+  --trial-banner-border: #ECEFF6;
+  --trial-cta-bg: #FFFFFF;
+  --trial-cta-text: #101219;
+  --trial-cta-border: #FFFFFF;
+
+  /* Status + chart */
+  --accent-green: #2FBF8F;
+  --accent-red: #E36A6A;
+  --chart-1: #5C667D;
+  --chart-2: #2FBF8F;
+  --chart-3: #F6C356;
+  --chart-4: #E36A6A;
+  --chart-5: #A9B2C3;
+
+  /* Effects */
+  --gradient-primary: linear-gradient(135deg, #5C667D 0%, #4B5569 100%);
+  --gradient-subtle: linear-gradient(135deg, #172235 0%, #0B111B 100%);
+  --glass-bg: rgba(17, 26, 40, 0.7);
+  --glass-border: rgba(31, 33, 45, 0.55);
+  --skeleton-base: #172235;
+  --skeleton-highlight: rgba(255, 255, 255, 0.08);
+}

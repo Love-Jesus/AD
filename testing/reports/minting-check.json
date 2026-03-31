@@ -1,0 +1,190 @@
+{
+  "startedAt": "2026-03-17T20:54:39.551Z",
+  "finishedAt": "2026-03-17T20:55:09.020Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": true,
+          "details": "widgets (top-level) detected"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "setup teams/users/widgets",
+          "ok": true,
+          "details": "teams=45E28oKijAlqO2IsMBl6,7gyHWfFynO3VuW8IfMQw"
+        }
+      ],
+      "data": {
+        "teams": {
+          "a": "45E28oKijAlqO2IsMBl6",
+          "b": "7gyHWfFynO3VuW8IfMQw"
+        },
+        "widgets": {
+          "widgetA": {
+            "widgetId": "b6PIBsmVD6T9ki1dMba3",
+            "teamId": "45E28oKijAlqO2IsMBl6"
+          },
+          "widgetB": {
+            "widgetId": "3SsSWRqmvTJ8P2RiHBiv",
+            "teamId": "7gyHWfFynO3VuW8IfMQw"
+          }
+        }
+      }
+    },
+    {
+      "name": "clientAuth",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "auth aAdmin",
+          "ok": true,
+          "details": "jVDvPklfBdZjqkjmKPaMQsRMOir1"
+        },
+        {
+          "name": "auth aAgent",
+          "ok": true,
+          "details": "O2hiaw8B7hX2JpXI57ZhjD4vVBu2"
+        },
+        {
+          "name": "auth bAdmin",
+          "ok": true,
+          "details": "6TjJA09M2USEI04E1FB8lwqCk9c2"
+        },
+        {
+          "name": "auth visitor",
+          "ok": true,
+          "details": "7YmXn6tRwqRjKFKRf9aDEda3Wwv2"
+        }
+      ],
+      "data": {
+        "visitorUid": "7YmXn6tRwqRjKFKRf9aDEda3Wwv2"
+      }
+    },
+    {
+      "name": "widgetSession",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "sessionToken A generated",
+          "ok": true,
+          "details": "session_mmv3cfgw_ze6csos0"
+        },
+        {
+          "name": "sessionToken B generated",
+          "ok": true,
+          "details": "session_mmv3cfxv_tx9ma4gl"
+        },
+        {
+          "name": "widgetSessionOwner A",
+          "ok": true,
+          "details": "7YmXn6tRwqRjKFKRf9aDEda3Wwv2"
+        }
+      ]
+    },
+    {
+      "name": "mintingEndpoints",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "realtime client secret requires token",
+          "ok": true,
+          "details": "status 401"
+        },
+        {
+          "name": "realtime client secret rejects bad token",
+          "ok": true,
+          "details": "status 401"
+        },
+        {
+          "name": "realtime client secret accepts good token",
+          "ok": true,
+          "details": "status 200"
+        },
+        {
+          "name": "realtime control requires token",
+          "ok": true,
+          "details": "status 401"
+        },
+        {
+          "name": "realtime control rejects bad token",
+          "ok": true,
+          "details": "status 401"
+        },
+        {
+          "name": "realtime control accepts good token",
+          "ok": true,
+          "details": "status 200"
+        },
+        {
+          "name": "webrtc proxy requires token",
+          "ok": true,
+          "details": "status 401"
+        },
+        {
+          "name": "webrtc proxy rejects bad token",
+          "ok": true,
+          "details": "status 401"
+        },
+        {
+          "name": "webrtc proxy accepts good token",
+          "ok": true,
+          "details": "status 502"
+        },
+        {
+          "name": "resolveIdentity requires token",
+          "ok": true,
+          "details": "status 401"
+        },
+        {
+          "name": "resolveIdentity rejects bad token",
+          "ok": true,
+          "details": "status 401"
+        },
+        {
+          "name": "resolveIdentity accepts good token",
+          "ok": true,
+          "details": "status 200"
+        },
+        {
+          "name": "trackWidgetInteraction rejects disallowed origin",
+          "ok": true,
+          "details": "status 403"
+        },
+        {
+          "name": "trackWidgetInteraction accepts allowed origin",
+          "ok": true,
+          "details": "status 200"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  }
+}

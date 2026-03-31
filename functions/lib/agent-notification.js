@@ -14,6 +14,8 @@ const database_2 = require("firebase-admin/database");
 const firestore_1 = require("firebase-admin/firestore");
 const messaging_1 = require("firebase-admin/messaging");
 const logger_1 = require("./utils/logger");
+const lifecycle_transitions_1 = require("./lifecycle-transitions");
+const lifecycle_contract_1 = require("./lifecycle-contract");
 // Initialize Firebase Admin SDK (if not already done)
 try {
     (0, app_1.initializeApp)();
@@ -110,13 +112,17 @@ const notifyAssignedAgent = async ({ widgetId, sessionId, sessionData, teamId, c
         assignmentPending: true,
         agentNotifiedAt: { '.sv': 'timestamp' }
     });
-    const usersRef = db.collection('users');
-    const assignedUserDoc = await usersRef.doc(assignedUserId).get();
-    if (!assignedUserDoc.exists) {
-        logger.error(`Assigned user ${assignedUserId} not found`);
-        return { success: false, error: 'Assigned user not found' };
+    const teamMemberDoc = await db.collection('teamMembers').doc(assignedUserId).get();
+    if (!teamMemberDoc.exists) {
+        logger.error(`Assigned team member ${assignedUserId} not found`);
+        return { success: false, error: 'Assigned team member not found' };
     }
-    const assignedUserData = assignedUserDoc.data();
+    const teamMemberData = teamMemberDoc.data() || {};
+    if (teamMemberData.teamId !== teamId) {
+        logger.error(`Assigned team member ${assignedUserId} does not belong to team ${teamId}`);
+        return { success: false, error: 'Assigned team member not in team' };
+    }
+    const assignedUserData = (await db.collection('users').doc(assignedUserId).get()).data() || {};
     const assignedByAI = sessionData.assignedByAI === true;
     if (assignedUserData?.fcmToken) {
         try {
@@ -158,24 +164,38 @@ const notifyAssignedAgent = async ({ widgetId, sessionId, sessionData, teamId, c
 /**
  * Notify agents when a visitor requests support or is assigned to a specific agent
  *
- * This function is triggered when a session's status changes to 'agent_requested' or 'assigned_pending'.
- * For 'agent_requested': finds available agents and notifies all of them.
- * For 'assigned_pending': notifies only the specific assigned user.
+ * This function is triggered when a session enters canonical waiting_on_team states:
+ * - ownerType='queue': finds available agents and notifies all of them.
+ * - ownerType='agent' with assignmentPending=true: notifies only the specific assignee.
  */
-exports.notifyAgentsOnRequest = (0, database_1.onValueUpdated)('widget_sessions/{widgetId}/{sessionId}/status', async (event) => {
+exports.notifyAgentsOnRequest = (0, database_1.onValueUpdated)('widget_sessions/{widgetId}/{sessionId}', async (event) => {
     const { widgetId, sessionId } = event.params;
-    const newValue = event.data.after.val();
-    const previousValue = event.data.before.val();
-    // Only proceed if status changed to agent_requested or assigned_pending
-    const isAgentRequested = previousValue !== 'agent_requested' && newValue === 'agent_requested';
-    const isAssignedPending = previousValue !== 'assigned_pending' && newValue === 'assigned_pending';
+    const afterSession = event.data.after.val() || {};
+    const beforeSession = event.data.before.val() || {};
+    const beforeStatus = String(beforeSession.status || '').toLowerCase();
+    const afterStatus = String(afterSession.status || '').toLowerCase();
+    const beforeOwner = String(beforeSession.ownerType || '').toLowerCase();
+    const afterOwner = String(afterSession.ownerType || '').toLowerCase();
+    const beforeAssignedUserId = String(beforeSession.assignedUserId || '').trim();
+    const afterAssignedUserId = String(afterSession.assignedUserId || '').trim();
+    // Canonical trigger conditions:
+    // - waiting_on_team + ownerType=queue => broadcast human-request notifications.
+    // - waiting_on_team + ownerType=agent + assignmentPending=true + assignedUserId => direct assignee notify.
+    const isAgentRequested = !(beforeStatus === 'waiting_on_team' && beforeOwner === 'queue') &&
+        afterStatus === 'waiting_on_team' &&
+        afterOwner === 'queue';
+    const isAssignedPending = afterStatus === 'waiting_on_team' &&
+        afterOwner === 'agent' &&
+        afterSession.assignmentPending === true &&
+        afterAssignedUserId.length > 0 &&
+        (beforeAssignedUserId !== afterAssignedUserId ||
+            beforeOwner !== 'agent' ||
+            beforeSession.assignmentPending !== true);
     if (isAgentRequested || isAssignedPending) {
         logger.info(`Agent requested for session ${sessionId} in widget ${widgetId}`);
         try {
-            // Get session data
             const sessionRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`);
-            const sessionSnapshot = await sessionRef.once('value');
-            const sessionData = sessionSnapshot.val();
+            const sessionData = afterSession;
             if (!sessionData) {
                 logger.error(`Session data not found for ${sessionId}`);
                 return null;
@@ -290,29 +310,21 @@ exports.notifyAgentsOnRequest = (0, database_1.onValueUpdated)('widget_sessions/
             // Build query for team members (online/away handled on member doc)
             const agentsQuery = teamMembersRef.where('teamId', '==', teamId);
             const agentsSnapshot = await agentsQuery.get();
-            // Get team members and their user data for capacity + notifications
+            // Get team members for routing/capacity authority.
             let availableAgents = [];
             if (!agentsSnapshot.empty) {
                 const teamMembers = agentsSnapshot.docs.map(doc => ({
                     ...doc.data(),
                     id: doc.id
                 }));
-                // Get user data for each team member to check capacity + FCM token
-                const usersRef = db.collection('users');
-                const userPromises = teamMembers.map(member => usersRef.doc(member.id).get());
-                const userSnapshots = await Promise.all(userPromises);
                 // Filter agents by online status and availability
                 const normalizedChatType = normalizeDepartment(chatType);
-                const onlineAgents = teamMembers.filter((member, index) => {
+                const onlineAgents = teamMembers.filter((member) => {
                     if (member.status !== 'online' || member.isAvailable !== true) {
                         return false;
                     }
                     if (chatConfig.enableDepartmentRouting && normalizedChatType) {
-                        const userDoc = userSnapshots[index];
-                        const userData = userDoc.exists ? userDoc.data() : undefined;
-                        const userDept = normalizeDepartment(userData?.department) ||
-                            normalizeDepartment(userData?.jobRole) ||
-                            normalizeDepartment(member.department) ||
+                        const userDept = normalizeDepartment(member.department) ||
                             normalizeDepartment(member.jobRole) ||
                             normalizeDepartment(member.role);
                         return userDept === normalizedChatType;
@@ -321,16 +333,7 @@ exports.notifyAgentsOnRequest = (0, database_1.onValueUpdated)('widget_sessions/
                 });
                 if (enableMultiChat) {
                     // Filter by capacity
-                    availableAgents = onlineAgents.map(agent => {
-                        const userDoc = userSnapshots[teamMembers.findIndex(m => m.id === agent.id)];
-                        const userData = userDoc?.exists ? userDoc.data() : undefined;
-                        return {
-                            ...agent,
-                            ...(userData || {}), // Include user data like activeChatCount, maxConcurrentChats, fcmToken
-                            status: agent.status,
-                            isAvailable: agent.isAvailable
-                        };
-                    }).filter(agent => {
+                    availableAgents = onlineAgents.filter(agent => {
                         const currentChats = agent.activeChatCount ?? 0;
                         const maxChats = agent.maxConcurrentChats ?? maxConcurrentChatsDefault;
                         return currentChats < maxChats;
@@ -339,24 +342,36 @@ exports.notifyAgentsOnRequest = (0, database_1.onValueUpdated)('widget_sessions/
                 }
                 else {
                     // Traditional single-chat: only agents with no active chats
-                    availableAgents = onlineAgents.map(agent => {
-                        const userDoc = userSnapshots[teamMembers.findIndex(m => m.id === agent.id)];
-                        const userData = userDoc?.exists ? userDoc.data() : undefined;
-                        return {
-                            ...agent,
-                            ...(userData || {}),
-                            status: agent.status,
-                            isAvailable: agent.isAvailable
-                        };
-                    }).filter(agent => !agent.currentChatSessionId && (agent.activeChatCount || 0) === 0);
+                    availableAgents = onlineAgents.filter(agent => !agent.currentChatSessionId && (agent.activeChatCount || 0) === 0);
                     logger.info(`Single-chat mode: ${onlineAgents.length} online agents, ${availableAgents.length} available`);
                 }
+            }
+            // For explicit assignment, notify the assignee even if no "available" agents are detected.
+            if (isAssignedPending) {
+                logger.info(`Assigned session ${sessionId} to user ${sessionData.assignedUserId || 'unknown'}. Notifying them.`);
+                return await notifyAssignedAgent({
+                    widgetId,
+                    sessionId,
+                    sessionData,
+                    teamId,
+                    chatType: chatType || null,
+                    sessionRef
+                });
             }
             if (availableAgents.length === 0) {
                 logger.warn(`No available agents found for team ${teamId}. Queueing session ${sessionId}.`);
                 const waitMessageSentAt = sessionData?.handoff?.waitMessageSentAt || sessionData?.waitMessageSentAt;
+                await (0, lifecycle_transitions_1.applySessionTransition)({
+                    widgetId,
+                    sessionId,
+                    action: 'queue_for_human',
+                    actorType: 'system',
+                    actorId: 'agent-notification',
+                    source: 'notifyAgentsOnRequest',
+                    reason: 'no_available_agents',
+                    idempotencyKey: `queue_for_human:${widgetId}:${sessionId}`
+                });
                 const updatePayload = {
-                    status: 'in_queue',
                     queuedAt: { '.sv': 'timestamp' },
                     noAgentsAvailable: true,
                     assignmentPending: true,
@@ -402,36 +417,34 @@ exports.notifyAgentsOnRequest = (0, database_1.onValueUpdated)('widget_sessions/
                 }
                 return { success: true, queued: true, chatType };
             }
-            // Handle direct assignment vs agent request
-            if (newValue === 'assigned_pending') {
-                logger.info(`Assigned session ${sessionId} to user ${sessionData.assignedUserId || 'unknown'}. Notifying them.`);
-                return await notifyAssignedAgent({
-                    widgetId,
-                    sessionId,
-                    sessionData,
-                    teamId,
-                    chatType: chatType || null,
-                    sessionRef
-                });
-            }
-            else {
-                // Agent Request: Notify all available agents (existing logic)
+            // Agent Request: Notify all available agents (existing logic)
+            {
                 logger.info(`Found ${availableAgents.length} available agents for team ${teamId}. Notifying them for session ${sessionId}.`);
                 // Update session with assignment pending (status remains 'agent_requested' until assigned)
                 await sessionRef.update({
                     assignmentPending: true,
                     agentNotifiedAt: { '.sv': 'timestamp' }
                 });
+                const usersRef = db.collection('users');
+                const fcmTokenByAgent = new Map();
+                const tokenSnapshots = await Promise.all(availableAgents.map((agent) => usersRef.doc(agent.id).get()));
+                tokenSnapshots.forEach((snap, index) => {
+                    const token = snap.exists ? snap.data()?.fcmToken : undefined;
+                    if (token) {
+                        fcmTokenByAgent.set(availableAgents[index].id, token);
+                    }
+                });
                 // Notify agents (via FCM if tokens available)
                 for (const agent of availableAgents) {
-                    if (agent.fcmToken) {
+                    const agentFcmToken = fcmTokenByAgent.get(agent.id) || agent.fcmToken;
+                    if (agentFcmToken) {
                         try {
                             const notificationTitle = chatType === 'sales' ? 'New Sales Inquiry' : 'New Support Request';
                             const notificationBody = chatType === 'sales'
                                 ? 'A prospect is requesting sales assistance'
                                 : 'A visitor is requesting agent support';
                             await messaging.send({
-                                token: agent.fcmToken,
+                                token: agentFcmToken,
                                 notification: {
                                     title: notificationTitle,
                                     body: notificationBody
@@ -487,7 +500,7 @@ exports.notifyAgentsOnRequest = (0, database_1.onValueUpdated)('widget_sessions/
     return null;
 });
 /**
- * Notify assigned agent if assignedUserId changes while status is already assigned_pending
+ * Notify assigned agent if assignedUserId changes while canonical assignment is waiting_on_team + ownerType=agent
  * (covers reassignment without a status change).
  */
 exports.notifyAssignedAgentOnAssignedUserChange = (0, database_1.onValueUpdated)('widget_sessions/{widgetId}/{sessionId}/assignedUserId', async (event) => {
@@ -504,7 +517,11 @@ exports.notifyAssignedAgentOnAssignedUserChange = (0, database_1.onValueUpdated)
         if (!sessionData) {
             return null;
         }
-        if (sessionData.status !== 'assigned_pending') {
+        const normalizedStatus = String(sessionData.status || '').toLowerCase();
+        const normalizedOwnerType = String(sessionData.ownerType || '').toLowerCase();
+        if (normalizedStatus !== 'waiting_on_team' ||
+            normalizedOwnerType !== 'agent' ||
+            sessionData.assignmentPending !== true) {
             return null;
         }
         const teamId = sessionData.teamId;
@@ -601,7 +618,9 @@ exports.assignChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async
         if (!teamId) {
             throw new https_2.HttpsError('failed-precondition', 'Session has no teamId.');
         }
-        if (sessionData.status === 'closed' || sessionData.status === 'ended' || sessionData.status === 'resolved') {
+        const canonicalSession = (0, lifecycle_contract_1.normalizeCanonicalSessionState)(sessionData);
+        const normalizedStatus = canonicalSession.status;
+        if (normalizedStatus === 'resolved') {
             throw new https_2.HttpsError('failed-precondition', 'Cannot assign a resolved session.');
         }
         const teamMembersRef = db.collection('teamMembers');
@@ -617,14 +636,18 @@ exports.assignChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async
         if (!callerData || !assigneeData || callerData.teamId !== teamId || assigneeData.teamId !== teamId) {
             throw new https_2.HttpsError('permission-denied', 'Caller or assignee is not in this team.');
         }
+        if (!isActiveTeamMemberStatus(callerData.status) || !isActiveTeamMemberStatus(assigneeData.status)) {
+            throw new https_2.HttpsError('permission-denied', 'Caller or assignee is not active in this team.');
+        }
         const callerRole = typeof callerData?.role === 'string' ? callerData.role : '';
         const callerIsOwner = callerData?.teamOwnerId === requesterId;
         const callerIsAdmin = callerIsOwner || ['admin', 'owner', 'lead'].includes(callerRole);
         const callerIsCurrentOwner = sessionData.agentId && sessionData.agentId === requesterId;
-        const sessionStatus = sessionData.status;
+        const sessionStatus = normalizedStatus;
+        const sessionOwnerType = canonicalSession.ownerType;
         const alreadyAssignedToSame = (sessionData.assignedUserId === assigneeUserId &&
-            (sessionStatus === 'assigned_pending' || sessionData.assignmentPending === true)) ||
-            (sessionData.agentId === assigneeUserId && sessionStatus === 'agent_connected');
+            (sessionStatus === 'waiting_on_team' || sessionData.assignmentPending === true)) ||
+            (sessionData.ownerId === assigneeUserId && sessionOwnerType === 'agent');
         if (alreadyAssignedToSame) {
             return { success: true, alreadyAssigned: true };
         }
@@ -672,8 +695,21 @@ exports.assignChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async
         if (!assignmentKey) {
             throw new https_2.HttpsError('internal', 'Failed to create assignment history entry.');
         }
+        const transition = await (0, lifecycle_transitions_1.applySessionTransition)({
+            widgetId,
+            sessionId,
+            action: 'assign_agent',
+            actorType: 'agent',
+            actorId: requesterId,
+            source: 'assignChatSession',
+            reason: assignmentReason,
+            idempotencyKey: `assign_chat:${assignmentRequestId}`,
+            payload: { assigneeUserId }
+        });
+        if (transition.requestStatus === 'rejected') {
+            throw new https_2.HttpsError('failed-precondition', transition.errorMessage || 'Could not assign this session.');
+        }
         const updates = {
-            [`widget_sessions/${widgetId}/${sessionId}/status`]: 'assigned_pending',
             [`widget_sessions/${widgetId}/${sessionId}/assignedUserId`]: assigneeUserId,
             [`widget_sessions/${widgetId}/${sessionId}/assignedBy`]: requesterId,
             [`widget_sessions/${widgetId}/${sessionId}/assignedByName`]: assignerUser?.displayName || assignerUser?.name || 'Agent',
@@ -692,7 +728,7 @@ exports.assignChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async
                 reason: assignmentReason
             }
         };
-        if (sessionData.agentId && sessionData.agentId !== assigneeUserId) {
+        if (sessionData.ownerId && sessionData.ownerId !== assigneeUserId) {
             updates[`widget_sessions/${widgetId}/${sessionId}/agentId`] = null;
             updates[`widget_sessions/${widgetId}/${sessionId}/agentName`] = null;
             updates[`widget_sessions/${widgetId}/${sessionId}/agentAvatarUrl`] = null;
@@ -748,15 +784,12 @@ exports.handleAgentAssignment = (0, https_1.onCall)({ enforceAppCheck: true }, a
     }
     try {
         // Get the agent's information
-        const usersRef = db.collection('users');
-        const resolvedAgentId = agentId || request.auth.uid;
+        if (agentId && agentId !== request.auth.uid) {
+            throw new https_2.HttpsError('permission-denied', 'agentId must match the authenticated user.');
+        }
+        const resolvedAgentId = request.auth.uid;
         logger.info(`handleAgentAssignment: widgetId=${widgetId} sessionId=${sessionId} agentId=${resolvedAgentId}`);
         logger.info(`handleAgentAssignment: RTDB URL=${getRtdb().app?.options?.databaseURL || 'unknown'}`);
-        const agentDoc = await usersRef.doc(resolvedAgentId).get();
-        if (!agentDoc.exists) {
-            throw new https_2.HttpsError('not-found', 'Agent not found.');
-        }
-        const agentData = agentDoc.data();
         // Get the session data (wait briefly for RTDB propagation if needed)
         const sessionRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`);
         const waitForSession = async (tries = 6, delayMs = 80) => {
@@ -786,64 +819,32 @@ exports.handleAgentAssignment = (0, https_1.onCall)({ enforceAppCheck: true }, a
             throw new https_2.HttpsError('permission-denied', 'You are not a member of this team.');
         }
         const teamMemberData = teamMemberDoc.data();
-        if (!teamMemberData || teamMemberData.teamId !== sessionData.teamId) {
+        if (!teamMemberData || teamMemberData.teamId !== sessionData.teamId || !isActiveTeamMemberStatus(teamMemberData.status)) {
             throw new https_2.HttpsError('permission-denied', 'You are not a member of this team.');
         }
-        // Capture agent ID before transaction (request.auth may not be available in callback scope)
+        const canonicalSession = (0, lifecycle_contract_1.normalizeCanonicalSessionState)(sessionData);
+        if (canonicalSession.status === 'resolved') {
+            throw new https_2.HttpsError('failed-precondition', 'This chat session is already resolved.');
+        }
         const finalAgentId = resolvedAgentId;
-        // Atomic claim via Firestore lock to avoid RTDB transaction inconsistency
-        const claimableStatuses = [
-            'in_queue',
-            'assigned_pending',
-            'agent_requested',
-            'active',
-            'new',
-            'open',
-            'pending',
-            'assigned'
-        ];
-        const lockId = `${widgetId}_${sessionId}`;
-        const lockRef = db.collection('session_locks').doc(lockId);
-        const lockExpiryMs = 30000;
-        try {
-            await db.runTransaction(async (tx) => {
-                const lockSnap = await tx.get(lockRef);
-                const lockData = lockSnap.data();
-                const lockedAtMs = lockData?.lockedAt?.toMillis?.() || 0;
-                const isExpired = !lockedAtMs || (Date.now() - lockedAtMs) > lockExpiryMs;
-                const isSameAgent = lockData?.agentId === finalAgentId;
-                if (lockSnap.exists && !isExpired && !isSameAgent) {
-                    throw new https_2.HttpsError('failed-precondition', 'This chat was just picked up by another agent');
-                }
-                tx.set(lockRef, {
-                    agentId: finalAgentId,
-                    lockedAt: firestore_1.FieldValue.serverTimestamp()
-                }, { merge: true });
-            });
+        const transition = await (0, lifecycle_transitions_1.applySessionTransition)({
+            widgetId,
+            sessionId,
+            action: 'accept_agent',
+            actorType: 'agent',
+            actorId: finalAgentId,
+            source: 'handleAgentAssignment',
+            reason: 'agent_accept',
+            idempotencyKey: `accept_agent:${widgetId}:${sessionId}:${finalAgentId}`,
+            payload: { agentId: finalAgentId }
+        });
+        if (transition.requestStatus === 'rejected') {
+            throw new https_2.HttpsError('failed-precondition', transition.errorMessage || 'This chat session is no longer available');
         }
-        catch (error) {
-            if (error instanceof https_2.HttpsError) {
-                throw error;
-            }
-            logger.error('Lock transaction failed:', error);
-            throw new https_2.HttpsError('internal', 'Failed to claim chat session');
-        }
-        // Re-read session after lock to ensure status is still claimable
-        const postLockSnapshot = await sessionRef.once('value');
-        const postLockData = postLockSnapshot.val();
-        if (!postLockData || !claimableStatuses.includes(postLockData.status)) {
-            await lockRef.delete().catch(err => logger.warn('Failed to release lock', err));
-            throw new https_2.HttpsError('failed-precondition', 'This chat session is no longer available');
-        }
-        if (postLockData.agentId && postLockData.agentId !== finalAgentId) {
-            await lockRef.delete().catch(err => logger.warn('Failed to release lock', err));
-            throw new https_2.HttpsError('failed-precondition', 'This chat was just picked up by another agent');
-        }
-        // Claim in RTDB (lock ensures exclusivity)
+        const agentData = teamMemberData;
         const agentAvatarUrl = agentData?.photoURL || agentData?.avatar || '';
         const agentDepartment = agentData?.department || agentData?.jobRole || '';
         await sessionRef.update({
-            status: 'agent_connected',
             agentId: finalAgentId,
             agentName: agentData?.displayName || agentData?.name || 'Support Agent',
             agentAvatarUrl,
@@ -851,15 +852,6 @@ exports.handleAgentAssignment = (0, https_1.onCall)({ enforceAppCheck: true }, a
             agentDepartment,
             agentConnectedAt: { '.sv': 'timestamp' },
             assignmentPending: false
-        });
-        // Update agent's status in Firestore with multi-chat support
-        // Note: Agent status data is stored in the users collection, not teamMembers
-        const currentChatCount = agentData.activeChatCount || 0;
-        const maxChats = agentData.maxConcurrentChats || 3;
-        await usersRef.doc(agentId || request.auth.uid).update({
-            activeChatCount: currentChatCount + 1,
-            currentChatSessionId: sessionId, // Keep for backward compatibility
-            isAvailable: (currentChatCount + 1) < maxChats // Still available if under limit
         });
         // Add a system message to the chat
         const messagesRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}/messages`);
@@ -883,7 +875,7 @@ exports.handleAgentAssignment = (0, https_1.onCall)({ enforceAppCheck: true }, a
         catch (error) {
             logger.warn(`Failed to remove session ${sessionId} from chat_overflow: ${error.message}`);
         }
-        logger.info(`Agent ${agentId || request.auth.uid} assigned to session ${sessionId}`);
+        logger.info(`Agent ${finalAgentId} assigned to session ${sessionId}`);
         return { success: true };
     }
     catch (error) {
@@ -903,11 +895,11 @@ exports.handleAgentAssignment = (0, https_1.onCall)({ enforceAppCheck: true }, a
 exports.reopenChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
     // Check if the user is authenticated
     if (!request.auth) {
-        throw new Error('The function must be called while authenticated.');
+        throw new https_2.HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
     const { widgetId, sessionId } = request.data;
     if (!widgetId || !sessionId) {
-        throw new Error('The function must be called with widgetId and sessionId.');
+        throw new https_2.HttpsError('invalid-argument', 'The function must be called with widgetId and sessionId.');
     }
     try {
         // Get the session data
@@ -915,7 +907,7 @@ exports.reopenChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async
         const sessionSnapshot = await sessionRef.once('value');
         const sessionData = sessionSnapshot.val();
         if (!sessionData) {
-            throw new Error('Session not found.');
+            throw new https_2.HttpsError('not-found', 'Session not found.');
         }
         // Check if the user is the agent who was assigned to this session
         const isAgent = sessionData.agentId === request.auth.uid;
@@ -924,16 +916,29 @@ exports.reopenChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async
             const teamMembersRef = db.collection('teamMembers');
             const teamMemberDoc = await teamMembersRef.doc(request.auth.uid).get();
             if (!teamMemberDoc.exists) {
-                throw new Error('You are not authorized to reopen this session.');
+                throw new https_2.HttpsError('permission-denied', 'You are not authorized to reopen this session.');
             }
             const teamMemberData = teamMemberDoc.data();
             if (!teamMemberData || teamMemberData.teamId !== sessionData.teamId || !isActiveTeamMemberStatus(teamMemberData.status)) {
-                throw new Error('You are not authorized to reopen this session.');
+                throw new https_2.HttpsError('permission-denied', 'You are not authorized to reopen this session.');
             }
         }
-        // Update the session status back to 'open'
+        const reopenTransition = await (0, lifecycle_transitions_1.applySessionTransition)({
+            widgetId,
+            sessionId,
+            action: 'reopen',
+            actorType: 'agent',
+            actorId: request.auth.uid,
+            source: 'reopenChatSession',
+            reason: 'manual_reopen',
+            idempotencyKey: `reopen:${widgetId}:${sessionId}:${request.auth.uid}`
+        });
+        if (reopenTransition.requestStatus === 'rejected') {
+            throw new https_2.HttpsError('failed-precondition', reopenTransition.errorMessage || 'Conversation cannot be reopened from its current state.');
+        }
         await sessionRef.update({
-            status: 'open'
+            statusChangedBy: request.auth.uid,
+            statusChangedAt: { '.sv': 'timestamp' }
         });
         // Add a system message to the chat
         const messagesRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}/messages`);
@@ -949,7 +954,10 @@ exports.reopenChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async
     }
     catch (error) {
         logger.error(`Error reopening session ${sessionId}:`, error);
-        throw new Error('Error reopening session.');
+        if (error instanceof https_2.HttpsError) {
+            throw error;
+        }
+        throw new https_2.HttpsError('internal', 'Error reopening session.');
     }
 });
 /**
@@ -961,11 +969,11 @@ exports.reopenChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async
 exports.endChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
     // Check if the user is authenticated
     if (!request.auth) {
-        throw new Error('The function must be called while authenticated.');
+        throw new https_2.HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
     const { widgetId, sessionId } = request.data;
     if (!widgetId || !sessionId) {
-        throw new Error('The function must be called with widgetId and sessionId.');
+        throw new https_2.HttpsError('invalid-argument', 'The function must be called with widgetId and sessionId.');
     }
     try {
         // Get the session data
@@ -973,7 +981,7 @@ exports.endChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async (r
         const sessionSnapshot = await sessionRef.once('value');
         const sessionData = sessionSnapshot.val();
         if (!sessionData) {
-            throw new Error('Session not found.');
+            throw new https_2.HttpsError('not-found', 'Session not found.');
         }
         // Check if the user is the visitor or an agent
         const isVisitor = sessionData.visitorUid === request.auth.uid;
@@ -983,43 +991,30 @@ exports.endChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async (r
             const teamMembersRef = db.collection('teamMembers');
             const teamMemberDoc = await teamMembersRef.doc(request.auth.uid).get();
             if (!teamMemberDoc.exists) {
-                throw new Error('You are not authorized to end this session.');
+                throw new https_2.HttpsError('permission-denied', 'You are not authorized to end this session.');
             }
             const teamMemberData = teamMemberDoc.data();
             if (!teamMemberData || teamMemberData.teamId !== sessionData.teamId || !isActiveTeamMemberStatus(teamMemberData.status)) {
-                throw new Error('You are not authorized to end this session.');
+                throw new https_2.HttpsError('permission-denied', 'You are not authorized to end this session.');
             }
         }
-        // Update the session status
-        await sessionRef.update({
-            status: 'resolved',
-            endedAt: { '.sv': 'timestamp' },
-            endedBy: request.auth.uid
+        const resolveTransition = await (0, lifecycle_transitions_1.applySessionTransition)({
+            widgetId,
+            sessionId,
+            action: 'resolve',
+            actorType: isVisitor ? 'visitor' : 'agent',
+            actorId: request.auth.uid,
+            source: 'endChatSession',
+            reason: 'manual_resolve',
+            idempotencyKey: `resolve:${widgetId}:${sessionId}:${request.auth.uid}`
         });
-        // If an agent was connected, update their status with multi-chat support
-        if (sessionData.agentId) {
-            const usersRef = db.collection('users');
-            try {
-                const agentDoc = await usersRef.doc(sessionData.agentId).get();
-                if (agentDoc.exists) {
-                    const agentData = agentDoc.data();
-                    if (!agentData) {
-                        throw new Error('Agent data not found.');
-                    }
-                    const currentChatCount = Math.max((agentData.activeChatCount || 1) - 1, 0);
-                    const maxChats = agentData.maxConcurrentChats || 3;
-                    await usersRef.doc(sessionData.agentId).update({
-                        activeChatCount: currentChatCount,
-                        currentChatSessionId: currentChatCount === 0 ? null : agentData.currentChatSessionId, // Clear if no active chats
-                        isAvailable: currentChatCount < maxChats // Available if under limit
-                    });
-                    logger.info(`Agent ${sessionData.agentId} chat count decremented to ${currentChatCount}`);
-                }
-            }
-            catch (error) {
-                logger.warn(`Failed to update agent ${sessionData.agentId} status after session end: ${error.message}`);
-            }
+        if (resolveTransition.requestStatus === 'rejected') {
+            throw new https_2.HttpsError('failed-precondition', resolveTransition.errorMessage || 'Conversation cannot be resolved from its current state.');
         }
+        await sessionRef.update({
+            statusChangedBy: request.auth.uid,
+            statusChangedAt: { '.sv': 'timestamp' }
+        });
         // Add a system message to the chat
         const messagesRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}/messages`);
         const endMessage = 'This chat has been resolved.';
@@ -1035,7 +1030,10 @@ exports.endChatSession = (0, https_1.onCall)({ enforceAppCheck: true }, async (r
     }
     catch (error) {
         logger.error(`Error ending session ${sessionId}:`, error);
-        throw new Error('Error ending session.');
+        if (error instanceof https_2.HttpsError) {
+            throw error;
+        }
+        throw new https_2.HttpsError('internal', 'Error ending session.');
     }
 });
 //# sourceMappingURL=agent-notification.js.map

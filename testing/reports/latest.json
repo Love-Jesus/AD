@@ -1,0 +1,92 @@
+{
+  "startedAt": "2026-03-17T20:31:20.857Z",
+  "finishedAt": "2026-03-17T20:32:02.227Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "FAIL",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": false,
+          "details": "Failed to query widgets: 14 UNAVAILABLE: Name resolution failed for target dns:firestore.googleapis.com:443"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "SKIP",
+      "checks": [
+        {
+          "name": "dependency gate",
+          "ok": true,
+          "details": "SKIP: dependencies not PASS (discovery:FAIL)"
+        }
+      ]
+    },
+    {
+      "name": "clientAuth",
+      "status": "SKIP",
+      "checks": [
+        {
+          "name": "dependency gate",
+          "ok": true,
+          "details": "SKIP: dependencies not PASS (setup:SKIP)"
+        }
+      ]
+    },
+    {
+      "name": "widgetSession",
+      "status": "SKIP",
+      "checks": [
+        {
+          "name": "dependency gate",
+          "ok": true,
+          "details": "SKIP: dependencies not PASS (clientAuth:SKIP)"
+        }
+      ]
+    },
+    {
+      "name": "billingFlows",
+      "status": "SKIP",
+      "checks": [
+        {
+          "name": "dependency gate",
+          "ok": true,
+          "details": "SKIP: dependencies not PASS (widgetSession:SKIP)"
+        }
+      ]
+    },
+    {
+      "name": "goLiveFlow",
+      "status": "SKIP",
+      "checks": [
+        {
+          "name": "dependency gate",
+          "ok": true,
+          "details": "SKIP: dependencies not PASS (billingFlows:SKIP)"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "skip": 5
+  }
+}

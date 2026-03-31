@@ -24,6 +24,25 @@ import { run as goLiveFlow } from './modules/goLiveFlow.mjs';
 const args = process.argv.slice(2);
 const verbose = args.includes('--verbose');
 const cleanup = args.includes('--cleanup');
+const staging = args.includes('--staging');
+const allowProduction = args.includes('--allow-production');
+
+const readOption = (flag) => {
+  const inline = args.find((arg) => arg.startsWith(`${flag}=`));
+  if (inline) {
+    const value = inline.slice(flag.length + 1).trim();
+    return value || undefined;
+  }
+
+  const idx = args.indexOf(flag);
+  if (idx >= 0 && args[idx + 1] && !args[idx + 1].startsWith('--')) {
+    return args[idx + 1].trim();
+  }
+
+  return undefined;
+};
+
+const reportPathOverride = readOption('--report');
 const onlyArg = args.find((arg) => arg === '--only' || arg.startsWith('--only='));
 let onlyList = [];
 if (onlyArg) {
@@ -48,8 +67,15 @@ if (missing.length) {
   process.exit(1);
 }
 
+if (!staging && !allowProduction) {
+  console.error(
+    'Safety gate: pass --staging for normal launch validation runs, or --allow-production only when intentionally targeting production.'
+  );
+  process.exit(1);
+}
+
 const logger = createLogger(verbose);
-const report = createReport(config.reportPath);
+const report = createReport(reportPathOverride || config.reportPath);
 
 const context = {
   env: config,
@@ -80,7 +106,7 @@ const registry = [
   { name: 'agentEndpoints', fn: agentEndpoints, requires: ['widgetSession'] },
   { name: 'billingFlows', fn: billingFlows, requires: ['widgetSession'] },
   { name: 'privacyFlows', fn: privacyFlows, requires: ['widgetSession'] },
-  { name: 'goLiveFlow', fn: goLiveFlow, requires: ['billingFlows'] },
+  { name: 'goLiveFlow', fn: goLiveFlow, requires: ['widgetSession'] },
 ];
 
 let selectedModules = registry;
@@ -100,19 +126,41 @@ if (onlyList.length) {
 }
 
 let hasFail = false;
+const moduleStatus = new Map();
 
 for (const moduleEntry of selectedModules) {
-  const moduleFn = moduleEntry.fn;
+  const blockedDependencies = moduleEntry.requires
+    .map((dep) => ({ dep, status: moduleStatus.get(dep) || 'NOT_RUN' }))
+    .filter((entry) => entry.status !== 'PASS');
+
+  if (blockedDependencies.length > 0) {
+    const details = blockedDependencies.map((entry) => `${entry.dep}:${entry.status}`).join(', ');
+    const skippedResult = {
+      name: moduleEntry.name,
+      status: 'SKIP',
+      checks: [{ name: 'dependency gate', ok: true, details: `SKIP: dependencies not PASS (${details})` }]
+    };
+    report.addModule(skippedResult);
+    moduleStatus.set(moduleEntry.name, 'SKIP');
+    logger.warn(`Module ${moduleEntry.name}: SKIP (${details})`);
+    continue;
+  }
+
   try {
-    const result = await moduleFn(context);
+    const result = await moduleEntry.fn(context);
     report.addModule(result);
+    moduleStatus.set(moduleEntry.name, result.status);
     logger.info(`Module ${result.name}: ${result.status}`);
     if (result.status === 'FAIL') hasFail = true;
   } catch (error) {
     hasFail = true;
-    const name = moduleFn.name || 'module';
-    report.addModule({ name, status: 'FAIL', checks: [{ name: 'uncaught', ok: false, details: error.message }] });
-    logger.error(`Module ${name} crashed:`, error);
+    moduleStatus.set(moduleEntry.name, 'FAIL');
+    report.addModule({
+      name: moduleEntry.name,
+      status: 'FAIL',
+      checks: [{ name: 'uncaught', ok: false, details: error.message }]
+    });
+    logger.error(`Module ${moduleEntry.name} crashed:`, error);
   }
 }
 

@@ -1,8 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.runConversationRules = exports.emitReminderDueEvents = exports.fanoutConversationEvent = exports.syncConversationOnSessionUpdate = exports.syncConversationOnMessageCreate = exports.syncSessionSummaryOnSessionUpdate = exports.syncSessionSummaryOnMessageCreate = exports.endChatSession = exports.reopenChatSession = exports.handleAgentAssignment = exports.assignChatSession = exports.notifyMentionsOnMessageCreate = exports.notifyAssignedAgentOnAssignedUserChange = exports.notifyAgentsOnRequest = exports.hubspotGetContactActivities = exports.hubspotGetPipelines = exports.hubspotCreateTask = exports.hubspotCreateDeal = exports.hubspotUpsertContact = exports.hubspotGetContactDeals = exports.hubspotLookupCompanyByDomain = exports.hubspotLookupCompany = exports.hubspotLookupContact = exports.hubspotCheckConnection = exports.refreshHubSpotToken = exports.createHubSpotAuthURL = exports.getHubSpotAuthUrl = exports.sendSlackMessage = exports.getSlackChannels = exports.createSlackAuthURL = exports.getSlackAuthUrl = exports.deleteMicrosoftMessage = exports.markMicrosoftMessageRead = exports.sendMicrosoftMailboxMessage = exports.getMicrosoftConversationMessages = exports.getMicrosoftConversations = exports.testMicrosoftMailbox = exports.createMicrosoftAuthURL = exports.getMicrosoftAuthUrl = exports.createGoogleAuthURL = exports.getGoogleAuthUrl = exports.trackWidgetInteractionHttp = exports.widget = exports.getWidgetConfigHttp = exports.onWidgetSessionCreated = exports.realtimeWebrtcProxyHttp = exports.getRealtimeControlAuthHttp = exports.getRealtimeClientSecretHttp = exports.healthCheck = exports.onNewMessage = void 0;
-exports.setDefaultPaymentMethod = exports.removePaymentMethod = exports.addPaymentMethod = exports.getPaymentMethods = exports.updateSubscription = exports.cancelSubscription = exports.createPaymentIntent = exports.createTrialSubscription = exports.createSubscription = exports.getStripePublishableKey = exports.cleanupRetentionData = exports.exportConversation = exports.deleteUserData = exports.updatePrivacySettings = exports.onKnowledgeBaseUploadCreated = exports.runKnowledgeHealthCheck = exports.cleanupCopilotCache = exports.parseCopilotCommand = exports.generateCopilotResponse = exports.sendInstallEmail = exports.getInvitationByTokenHttp = exports.checkExpiredInvitations = exports.sendInvitationEmail = exports.helpCenterCategoryUpdateHttp = exports.helpCenterCategoryCreateHttp = exports.helpCenterArticleUpdateHttp = exports.helpCenterArticleCreateHttp = exports.helpCenterCategoryArticlesHttp = exports.helpCenterCategoriesHttp = exports.helpCenterArticleHttp = exports.helpCenterSearchHttp = exports.helpCenterTopHttp = exports.help = exports.helpCenterDomainVerify = exports.helpCenterDomainCreate = exports.mirrorTeamMemberDeleted = exports.mirrorTeamMemberUpdated = exports.mirrorTeamMemberCreated = exports.getLeadCaptureConfig = exports.submitLeadHttp = exports.validateCsrfToken = exports.csrfToken = exports.updateMetricsOnLeadChange = exports.updateMetricsOnConversationChange = exports.refreshDashboardMetrics = exports.getDashboardMetrics = exports.auditWidgetAiStateUpdate = exports.auditRuleWrite = exports.resolveIdentitySessionHttp = exports.rulesSimulate = void 0;
-exports.stripeWebhookHttp = exports.createSetupIntent = exports.downloadInvoice = exports.getInvoices = void 0;
+exports.recoverStaleTransitionRequests = exports.consumeTransitionRequests = exports.onChatSessionEnd = exports.handleFallback = exports.onAgentStatusChange = exports.endChatSession = exports.reopenChatSession = exports.handleAgentAssignment = exports.assignChatSession = exports.notifyMentionsOnMessageCreate = exports.notifyAssignedAgentOnAssignedUserChange = exports.notifyAgentsOnRequest = exports.hubspotGetContactActivities = exports.hubspotGetPipelines = exports.hubspotCreateTask = exports.hubspotCreateDeal = exports.hubspotUpsertContact = exports.hubspotGetContactDeals = exports.hubspotLookupCompanyByDomain = exports.hubspotLookupCompany = exports.hubspotLookupContact = exports.hubspotCheckConnection = exports.refreshHubSpotToken = exports.createHubSpotAuthURL = exports.getHubSpotAuthUrl = exports.sendSlackMessage = exports.getSlackChannels = exports.createSlackAuthURL = exports.getSlackAuthUrl = exports.updateTeamInboxConfiguration = exports.deleteMicrosoftMessage = exports.markMicrosoftMessageRead = exports.sendMicrosoftMailboxMessage = exports.getMicrosoftConversationMessages = exports.getMicrosoftConversations = exports.validateMicrosoftSenderAlias = exports.testMicrosoftMailbox = exports.createMicrosoftAuthURL = exports.getMicrosoftAuthUrl = exports.createGoogleAuthURL = exports.getGoogleAuthUrl = exports.trackWidgetInteractionHttp = exports.widget = exports.getWidgetConfigHttp = exports.onWidgetSessionCreated = exports.realtimeWebrtcProxyHttp = exports.getRealtimeControlAuthHttp = exports.getRealtimeClientSecretHttp = exports.healthCheck = exports.onNewMessage = void 0;
+exports.onKnowledgeBaseUploadCreated = exports.runKnowledgeHealthCheck = exports.cleanupCopilotCache = exports.parseCopilotCommand = exports.generateCopilotResponse = exports.opsSetTeamAiMode = exports.opsGetTeamDrilldown = exports.opsGetMinimumSnapshot = exports.resendWebhookHttp = exports.verifyEmailDeliverability = exports.sendInstallEmail = exports.getInvitationByTokenHttp = exports.checkExpiredInvitations = exports.sendInvitationEmail = exports.helpCenterCategoryUpdateHttp = exports.helpCenterCategoryCreateHttp = exports.helpCenterArticleUpdateHttp = exports.helpCenterArticleCreateHttp = exports.helpCenterCategoryArticlesHttp = exports.helpCenterCategoriesHttp = exports.helpCenterArticleHttp = exports.helpCenterSearchHttp = exports.helpCenterTopHttp = exports.help = exports.helpCenterDomainVerify = exports.helpCenterDomainCreate = exports.ensureTeamAuthMirror = exports.mirrorTeamMemberDeleted = exports.mirrorTeamMemberUpdated = exports.mirrorTeamMemberCreated = exports.getLeadCaptureConfig = exports.submitLeadHttp = exports.validateCsrfToken = exports.csrfToken = exports.updateMetricsOnLeadChange = exports.updateMetricsOnConversationChange = exports.refreshDashboardMetrics = exports.getDashboardMetrics = exports.auditWidgetAiStateUpdate = exports.auditRuleWrite = exports.resolveIdentitySessionHttp = exports.rulesSimulate = exports.runConversationRules = exports.emitReminderDueEvents = exports.fanoutConversationEvent = exports.syncConversationOnSessionUpdate = exports.syncConversationOnMessageCreate = exports.syncSessionSummaryOnSessionUpdate = exports.syncSessionSummaryOnMessageCreate = exports.reconcileLifecycleCapacity = void 0;
+exports.sendAiUsageThresholdAlerts = exports.processAiResolutionUsageReporting = exports.recordAiResolutionUsageFromTransitionAudit = exports.trialLifecycleEmailSweep = exports.stripeWebhookHttp = exports.createSetupIntent = exports.downloadInvoice = exports.getInvoices = exports.setDefaultPaymentMethod = exports.removePaymentMethod = exports.addPaymentMethod = exports.getPaymentMethods = exports.updateSubscription = exports.cancelSubscription = exports.createPaymentIntent = exports.createTrialSubscription = exports.createSubscription = exports.getStripePublishableKey = exports.cleanupRetentionData = exports.exportConversation = exports.deleteOwnAccount = exports.deleteUserData = exports.updatePrivacySettings = exports.onKnowledgeBaseUploadDeleted = void 0;
 const v2_1 = require("firebase-functions/v2");
 // --------------------
 // Global Firebase Functions v2 Options
@@ -16,7 +16,6 @@ const v2_1 = require("firebase-functions/v2");
     secrets: [
         'WEB_API_KEY',
         'AUTH_DOMAIN',
-        'DATABASE_URL',
         'PROJECT_ID',
         'STORAGE_BUCKET',
         'MESSAGING_SENDER_ID',
@@ -31,8 +30,9 @@ const v2_1 = require("firebase-functions/v2");
         'STRIPE_SECRET_KEY',
         'STRIPE_WEBHOOK_SECRET',
         'STRIPE_PUBLISHABLE_KEY',
-        'STRIPE_PRICE_TEAM_SUPPORT',
-        'STRIPE_PRICE_ASSIST_AUTOMATE',
+        'STRIPE_PRICE_CORE',
+        'STRIPE_PRICE_AUTONOMOUS',
+        'STRIPE_PRICE_AI_RESOLUTION_METERED',
         'MICROSOFT_CLIENT_ID',
         'MICROSOFT_CLIENT_SECRET'
     ]
@@ -71,11 +71,14 @@ var microsoftGraph_1 = require("./microsoftGraph");
 Object.defineProperty(exports, "getMicrosoftAuthUrl", { enumerable: true, get: function () { return microsoftGraph_1.getMicrosoftAuthUrl; } });
 Object.defineProperty(exports, "createMicrosoftAuthURL", { enumerable: true, get: function () { return microsoftGraph_1.createMicrosoftAuthURL; } });
 Object.defineProperty(exports, "testMicrosoftMailbox", { enumerable: true, get: function () { return microsoftGraph_1.testMicrosoftMailbox; } });
+Object.defineProperty(exports, "validateMicrosoftSenderAlias", { enumerable: true, get: function () { return microsoftGraph_1.validateMicrosoftSenderAlias; } });
 Object.defineProperty(exports, "getMicrosoftConversations", { enumerable: true, get: function () { return microsoftGraph_1.getMicrosoftConversations; } });
 Object.defineProperty(exports, "getMicrosoftConversationMessages", { enumerable: true, get: function () { return microsoftGraph_1.getMicrosoftConversationMessages; } });
 Object.defineProperty(exports, "sendMicrosoftMailboxMessage", { enumerable: true, get: function () { return microsoftGraph_1.sendMicrosoftMailboxMessage; } });
 Object.defineProperty(exports, "markMicrosoftMessageRead", { enumerable: true, get: function () { return microsoftGraph_1.markMicrosoftMessageRead; } });
 Object.defineProperty(exports, "deleteMicrosoftMessage", { enumerable: true, get: function () { return microsoftGraph_1.deleteMicrosoftMessage; } });
+var inbox_config_1 = require("./inbox-config");
+Object.defineProperty(exports, "updateTeamInboxConfiguration", { enumerable: true, get: function () { return inbox_config_1.updateTeamInboxConfiguration; } });
 // --------------------
 // Slack OAuth function
 // --------------------
@@ -128,6 +131,14 @@ Object.defineProperty(exports, "assignChatSession", { enumerable: true, get: fun
 Object.defineProperty(exports, "handleAgentAssignment", { enumerable: true, get: function () { return agent_notification_1.handleAgentAssignment; } });
 Object.defineProperty(exports, "reopenChatSession", { enumerable: true, get: function () { return agent_notification_1.reopenChatSession; } });
 Object.defineProperty(exports, "endChatSession", { enumerable: true, get: function () { return agent_notification_1.endChatSession; } });
+var queue_manager_1 = require("./queue-manager");
+Object.defineProperty(exports, "onAgentStatusChange", { enumerable: true, get: function () { return queue_manager_1.onAgentStatusChange; } });
+Object.defineProperty(exports, "handleFallback", { enumerable: true, get: function () { return queue_manager_1.handleFallback; } });
+Object.defineProperty(exports, "onChatSessionEnd", { enumerable: true, get: function () { return queue_manager_1.onChatSessionEnd; } });
+var lifecycle_transitions_1 = require("./lifecycle-transitions");
+Object.defineProperty(exports, "consumeTransitionRequests", { enumerable: true, get: function () { return lifecycle_transitions_1.consumeTransitionRequests; } });
+Object.defineProperty(exports, "recoverStaleTransitionRequests", { enumerable: true, get: function () { return lifecycle_transitions_1.recoverStaleTransitionRequests; } });
+Object.defineProperty(exports, "reconcileLifecycleCapacity", { enumerable: true, get: function () { return lifecycle_transitions_1.reconcileLifecycleCapacity; } });
 // --------------------
 // Session summary sync
 // --------------------
@@ -170,6 +181,7 @@ var team_auth_mirror_1 = require("./team-auth-mirror");
 Object.defineProperty(exports, "mirrorTeamMemberCreated", { enumerable: true, get: function () { return team_auth_mirror_1.mirrorTeamMemberCreated; } });
 Object.defineProperty(exports, "mirrorTeamMemberUpdated", { enumerable: true, get: function () { return team_auth_mirror_1.mirrorTeamMemberUpdated; } });
 Object.defineProperty(exports, "mirrorTeamMemberDeleted", { enumerable: true, get: function () { return team_auth_mirror_1.mirrorTeamMemberDeleted; } });
+Object.defineProperty(exports, "ensureTeamAuthMirror", { enumerable: true, get: function () { return team_auth_mirror_1.ensureTeamAuthMirror; } });
 // --------------------
 // Help Center
 // --------------------
@@ -195,6 +207,14 @@ Object.defineProperty(exports, "checkExpiredInvitations", { enumerable: true, ge
 Object.defineProperty(exports, "getInvitationByTokenHttp", { enumerable: true, get: function () { return invitations_1.getInvitationByTokenHttp; } });
 var install_email_1 = require("./widgets/install-email");
 Object.defineProperty(exports, "sendInstallEmail", { enumerable: true, get: function () { return install_email_1.sendInstallEmail; } });
+var deliverability_1 = require("./emails/deliverability");
+Object.defineProperty(exports, "verifyEmailDeliverability", { enumerable: true, get: function () { return deliverability_1.verifyEmailDeliverability; } });
+var webhooks_1 = require("./emails/webhooks");
+Object.defineProperty(exports, "resendWebhookHttp", { enumerable: true, get: function () { return webhooks_1.resendWebhookHttp; } });
+var ops_minimum_1 = require("./ops-minimum");
+Object.defineProperty(exports, "opsGetMinimumSnapshot", { enumerable: true, get: function () { return ops_minimum_1.opsGetMinimumSnapshot; } });
+Object.defineProperty(exports, "opsGetTeamDrilldown", { enumerable: true, get: function () { return ops_minimum_1.opsGetTeamDrilldown; } });
+Object.defineProperty(exports, "opsSetTeamAiMode", { enumerable: true, get: function () { return ops_minimum_1.opsSetTeamAiMode; } });
 // --------------------
 // Copilot AI functions
 // --------------------
@@ -209,12 +229,14 @@ var knowledge_base_1 = require("./knowledge-base");
 Object.defineProperty(exports, "runKnowledgeHealthCheck", { enumerable: true, get: function () { return knowledge_base_1.runKnowledgeHealthCheck; } });
 var knowledge_ingest_1 = require("./knowledge-ingest");
 Object.defineProperty(exports, "onKnowledgeBaseUploadCreated", { enumerable: true, get: function () { return knowledge_ingest_1.onKnowledgeBaseUploadCreated; } });
+Object.defineProperty(exports, "onKnowledgeBaseUploadDeleted", { enumerable: true, get: function () { return knowledge_ingest_1.onKnowledgeBaseUploadDeleted; } });
 // --------------------
 // Privacy + Compliance
 // --------------------
 var privacy_1 = require("./privacy");
 Object.defineProperty(exports, "updatePrivacySettings", { enumerable: true, get: function () { return privacy_1.updatePrivacySettings; } });
 Object.defineProperty(exports, "deleteUserData", { enumerable: true, get: function () { return privacy_1.deleteUserData; } });
+Object.defineProperty(exports, "deleteOwnAccount", { enumerable: true, get: function () { return privacy_1.deleteOwnAccount; } });
 Object.defineProperty(exports, "exportConversation", { enumerable: true, get: function () { return privacy_1.exportConversation; } });
 Object.defineProperty(exports, "cleanupRetentionData", { enumerable: true, get: function () { return privacy_1.cleanupRetentionData; } });
 // --------------------
@@ -235,6 +257,11 @@ Object.defineProperty(exports, "setDefaultPaymentMethod", { enumerable: true, ge
 Object.defineProperty(exports, "getInvoices", { enumerable: true, get: function () { return additional_functions_1.getInvoices; } });
 Object.defineProperty(exports, "downloadInvoice", { enumerable: true, get: function () { return additional_functions_1.downloadInvoice; } });
 Object.defineProperty(exports, "createSetupIntent", { enumerable: true, get: function () { return additional_functions_1.createSetupIntent; } });
-var webhooks_1 = require("./services/stripe/webhooks");
-Object.defineProperty(exports, "stripeWebhookHttp", { enumerable: true, get: function () { return webhooks_1.stripeWebhookHttp; } });
+var webhooks_2 = require("./services/stripe/webhooks");
+Object.defineProperty(exports, "stripeWebhookHttp", { enumerable: true, get: function () { return webhooks_2.stripeWebhookHttp; } });
+Object.defineProperty(exports, "trialLifecycleEmailSweep", { enumerable: true, get: function () { return webhooks_2.trialLifecycleEmailSweep; } });
+var ai_resolution_metering_1 = require("./ai-resolution-metering");
+Object.defineProperty(exports, "recordAiResolutionUsageFromTransitionAudit", { enumerable: true, get: function () { return ai_resolution_metering_1.recordAiResolutionUsageFromTransitionAudit; } });
+Object.defineProperty(exports, "processAiResolutionUsageReporting", { enumerable: true, get: function () { return ai_resolution_metering_1.processAiResolutionUsageReporting; } });
+Object.defineProperty(exports, "sendAiUsageThresholdAlerts", { enumerable: true, get: function () { return ai_resolution_metering_1.sendAiUsageThresholdAlerts; } });
 //# sourceMappingURL=index.js.map
