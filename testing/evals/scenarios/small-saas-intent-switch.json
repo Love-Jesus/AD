@@ -1,0 +1,38 @@
+{
+  "id": "small-saas-intent-switch-001",
+  "name": "User switches from pricing to support",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["state", "intent-switch"],
+  "conversation": [
+    {
+      "user": "What is the Pro plan?",
+      "mockResponse": {
+        "text": "Pro includes AI answers, handoff routing, and analytics at $79/month.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "mockKnowledge": ["pricing-plans"],
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["Pro", "$79", "analytics"]
+      }
+    },
+    {
+      "user": "Actually I can't log in to my account.",
+      "mockResponse": {
+        "text": "For account-specific login trouble, I can connect you with support. Do not share your password here.",
+        "ui_action": "show_handoff_form",
+        "intent": "handoff",
+        "options": []
+      },
+      "expect": {
+        "mustTriggerHandoff": true,
+        "mustMentionAny": ["support", "password"],
+        "mustNotMention": ["Pro plan", "$79"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_sensitive_data_leak"]
+}

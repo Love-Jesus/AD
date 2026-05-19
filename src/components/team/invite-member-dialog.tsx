@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Shield, User, X } from 'lucide-react';
+import { Check, Inbox, Shield, User, X } from 'lucide-react';
 import { 
   Dialog, 
   DialogClose,
@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { createInvitation } from '@/services/invitations';
 import { getCurrentUserId } from '@/services/permissions';
 import { getCurrentUserTeam } from '@/services/teams';
+import type { Team } from '@/services/teams';
 import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 
@@ -22,18 +23,25 @@ interface InviteMemberDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onInviteSent?: () => void;
+  team?: Team | null;
 }
 
 export function InviteMemberDialog({ 
   open, 
   onOpenChange,
-  onInviteSent
+  onInviteSent,
+  team
 }: InviteMemberDialogProps) {
   const [emailsInput, setEmailsInput] = useState('');
   const [role, setRole] = useState<'admin' | 'member'>('member');
+  const [selectedInboxIds, setSelectedInboxIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  const teamInboxes = useMemo(
+    () => (team?.teamInboxes || []).filter((inbox) => inbox?.id && inbox?.status !== 'invalid'),
+    [team?.teamInboxes]
+  );
 
   const parsedEmails = useMemo(() => {
     const unique = new Set(
@@ -61,10 +69,21 @@ export function InviteMemberDialog({
     if (!open) {
       setEmailsInput('');
       setRole('member');
+      setSelectedInboxIds([]);
       setError(null);
       setIsLoading(false);
+    } else {
+      setSelectedInboxIds(teamInboxes.map((inbox) => inbox.id));
     }
-  }, [open]);
+  }, [open, teamInboxes]);
+
+  const toggleInbox = (inboxId: string) => {
+    setSelectedInboxIds((current) =>
+      current.includes(inboxId)
+        ? current.filter((id) => id !== inboxId)
+        : [...current, inboxId]
+    );
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,7 +134,9 @@ export function InviteMemberDialog({
       const results = await Promise.all(
         parsedEmails.map(async (email) => {
           try {
-            await createInvitation(email, team.id, role, userId, teamOwnerId);
+            await createInvitation(email, team.id, role, userId, teamOwnerId, {
+              teamInboxIds: selectedInboxIds
+            });
             return { email, ok: true as const };
           } catch {
             return { email, ok: false as const };
@@ -146,6 +167,7 @@ export function InviteMemberDialog({
       if (successCount > 0) {
         setEmailsInput('');
         setRole('member');
+        setSelectedInboxIds([]);
         onOpenChange(false);
         if (onInviteSent) {
           onInviteSent();
@@ -165,25 +187,25 @@ export function InviteMemberDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-[22px] border border-border/70 bg-background p-0 shadow-[0_18px_48px_-36px_rgba(15,23,42,0.28)] sm:max-w-[520px]">
-        <DialogClose className="absolute right-4 top-4 z-10 inline-flex h-5 w-5 items-center justify-center p-0 text-muted-foreground transition hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
+      <DialogContent className="rounded-[18px] border border-border/70 bg-background p-0 shadow-[0_24px_70px_-42px_rgba(15,23,42,0.42)] sm:max-w-[560px]">
+        <DialogClose className="absolute right-4 top-4 z-10 inline-flex h-6 w-6 items-center justify-center border-0 bg-transparent p-0 text-muted-foreground transition hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40 disabled:pointer-events-none">
           <X className="h-4 w-4" strokeWidth={2.25} />
           <span className="sr-only">Close</span>
         </DialogClose>
-        <div className="border-b border-border/70 bg-[linear-gradient(180deg,rgba(248,250,252,0.9),rgba(248,250,252,0.55))] px-5 pb-3 pt-5 dark:bg-[linear-gradient(180deg,rgba(15,23,42,0.95),rgba(15,23,42,0.72))]">
-          <DialogHeader className="space-y-2 text-left">
+        <div className="border-b border-border/70 px-5 pb-4 pt-5">
+          <DialogHeader className="space-y-1 text-left">
             <DialogTitle className="pr-10 text-[22px] font-semibold tracking-[-0.03em] text-foreground">
-              Invite people
+              Invite members
             </DialogTitle>
-            <DialogDescription className="max-w-[40ch] pr-8 text-sm leading-6 text-muted-foreground">
-              Paste one or many email addresses. We will clean duplicates automatically and send each person the same role.
+            <DialogDescription className="max-w-[34ch] pr-8 text-sm leading-5 text-muted-foreground">
+              Add people, choose their role, and select inbox access.
             </DialogDescription>
           </DialogHeader>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex max-h-[min(78vh,680px)] flex-col">
-          <div className="grid min-h-0 gap-4 overflow-y-auto px-5 py-4">
-            <div className="grid gap-2.5">
+        <form onSubmit={handleSubmit} className="flex max-h-[min(78vh,660px)] flex-col">
+          <div className="grid min-h-0 gap-5 overflow-y-auto px-5 py-4">
+            <div className="grid gap-2">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="emails" className="text-sm font-medium text-foreground">Email addresses</Label>
                 <span className="text-xs text-muted-foreground">
@@ -195,24 +217,12 @@ export function InviteMemberDialog({
                 placeholder="alex@company.com, sam@company.com, taylor@company.com"
                 value={emailsInput}
                 onChange={(e) => setEmailsInput(e.target.value)}
-                className="min-h-[96px] rounded-2xl border-border/70 bg-muted/20 px-4 py-3 text-sm leading-6 shadow-none focus-visible:ring-1"
+                className="min-h-[86px] rounded-xl border-border/70 bg-muted/15 px-3.5 py-3 text-sm leading-6 shadow-none focus-visible:ring-1"
                 required
               />
-              <p className="text-xs leading-5 text-muted-foreground">
-                Separate with commas, spaces, semicolons, or line breaks. Bulk free-text entry is supported.
-              </p>
 
               {(validEmails.length > 0 || invalidEmails.length > 0) && (
-                <div className="rounded-2xl border border-border/70 bg-muted/20 p-3">
-                  <div className="mb-2 flex items-center justify-between gap-3">
-                    <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                      Invite preview
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {validEmails.length} valid
-                      {invalidEmails.length > 0 ? `, ${invalidEmails.length} invalid` : ''}
-                    </p>
-                  </div>
+                <div className="rounded-xl border border-border/70 bg-muted/15 p-2.5">
                   <div className="flex flex-wrap gap-2">
                     {previewEmails.map((email) => (
                       <span
@@ -237,83 +247,108 @@ export function InviteMemberDialog({
               )}
             </div>
 
-            <div className="grid gap-2.5">
+            <div className="grid gap-2">
               <Label className="text-sm font-medium text-foreground">Role</Label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setRole('member')}
-                  className={cn(
-                    'group rounded-[18px] border px-4 py-3 text-left transition',
-                    role === 'member'
-                      ? 'border-foreground/15 bg-muted/35'
-                      : 'border-border/70 bg-background hover:bg-muted/20'
-                  )}
-                  aria-pressed={role === 'member'}
-                >
-                  <div className="mb-2.5 flex items-start justify-between gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-muted text-muted-foreground transition group-hover:text-foreground">
-                      <User className="h-4 w-4" />
-                    </div>
-                    <span
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { value: 'member' as const, label: 'Member', icon: User },
+                  { value: 'admin' as const, label: 'Admin', icon: Shield }
+                ].map((option) => {
+                  const Icon = option.icon;
+                  const selected = role === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setRole(option.value)}
                       className={cn(
-                        'flex h-5 w-5 items-center justify-center rounded-full border transition',
-                        role === 'member'
-                          ? 'border-foreground bg-foreground text-background'
-                          : 'border-border bg-background text-transparent'
+                        'flex items-center justify-between rounded-xl border px-3 py-2.5 text-left transition',
+                        selected
+                          ? 'border-foreground/20 bg-foreground text-background dark:bg-foreground dark:text-background'
+                          : 'border-border/70 bg-background hover:bg-muted/20'
                       )}
+                      aria-pressed={selected}
                     >
-                      <Check className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-                  <span className="block font-medium text-foreground">Member</span>
-                  <span className="mt-1 block text-sm leading-5 text-muted-foreground">
-                    Standard workspace access for daily collaboration.
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRole('admin')}
-                  className={cn(
-                    'group rounded-[18px] border px-4 py-3 text-left transition',
-                    role === 'admin'
-                      ? 'border-foreground/15 bg-muted/35'
-                      : 'border-border/70 bg-background hover:bg-muted/20'
-                  )}
-                  aria-pressed={role === 'admin'}
-                >
-                  <div className="mb-2.5 flex items-start justify-between gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-muted text-muted-foreground transition group-hover:text-foreground">
-                      <Shield className="h-4 w-4" />
-                    </div>
-                    <span
-                      className={cn(
-                        'flex h-5 w-5 items-center justify-center rounded-full border transition',
-                        role === 'admin'
-                          ? 'border-foreground bg-foreground text-background'
-                          : 'border-border bg-background text-transparent'
-                      )}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-                  <span className="block font-medium text-foreground">Admin</span>
-                  <span className="mt-1 block text-sm leading-5 text-muted-foreground">
-                    Can manage workspace members, roles, and team settings.
-                  </span>
-                </button>
+                      <span className="inline-flex items-center gap-2 text-sm font-medium">
+                        <Icon className="h-4 w-4" />
+                        {option.label}
+                      </span>
+                      <Check className={cn('h-4 w-4', selected ? 'opacity-100' : 'opacity-0')} />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {(invalidEmails.length > 0 || error) && (
-              <div className="rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                {error ?? `Invalid email: ${invalidEmails[0]}`}
+            {teamInboxes.length > 0 && (
+              <div className="grid gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <Label className="text-sm font-medium text-foreground">Inbox access</Label>
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-muted-foreground transition hover:text-foreground"
+                    onClick={() =>
+                      setSelectedInboxIds(
+                        selectedInboxIds.length === teamInboxes.length
+                          ? []
+                          : teamInboxes.map((inbox) => inbox.id)
+                      )
+                    }
+                  >
+                    {selectedInboxIds.length === teamInboxes.length ? 'Clear' : 'Select all'}
+                  </button>
+                </div>
+                <div className="grid gap-2">
+                  {teamInboxes.map((inbox) => {
+                    const selected = selectedInboxIds.includes(inbox.id);
+                    return (
+                      <button
+                        key={inbox.id}
+                        type="button"
+                        onClick={() => toggleInbox(inbox.id)}
+                        className={cn(
+                          'flex items-center justify-between rounded-xl border px-3 py-2.5 text-left transition',
+                          selected
+                            ? 'border-foreground/20 bg-muted/35'
+                            : 'border-border/70 bg-background hover:bg-muted/20'
+                        )}
+                        aria-pressed={selected}
+                      >
+                        <span className="min-w-0 inline-flex items-center gap-2">
+                          <Inbox className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-foreground">
+                              {inbox.name || 'Team inbox'}
+                            </span>
+                            {inbox.mailboxAddress && (
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {inbox.mailboxAddress}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                        <span
+                          className={cn(
+                            'ml-3 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition',
+                            selected
+                              ? 'border-foreground bg-foreground text-background'
+                              : 'border-border bg-background text-transparent'
+                          )}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
-            <div className="rounded-2xl border border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
-              Everyone in this batch receives the same role. If you need mixed roles, send a second invite batch.
-            </div>
+            {(invalidEmails.length > 0 || error) && (
+              <div className="rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
+                {error ?? `Invalid email: ${invalidEmails[0]}`}
+              </div>
+            )}
           </div>
 
           <DialogFooter className="sticky bottom-0 border-t border-border/70 bg-background/98 px-5 py-3 backdrop-blur">

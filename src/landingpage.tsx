@@ -9,13 +9,13 @@ import { Helmet } from 'react-helmet';
 // --- SEO HEAD COMPONENT ---
 const SEOHead = () => (
   <Helmet>
-    <title>Adealo - AI Sales Assistant | Automate Demos & Support</title>
-    <meta name="description" content="Turn website traffic into qualified pipeline with AI. Engage visitors instantly, book demos automatically, and handle support conversations. No code required." />
-    <meta name="keywords" content="AI sales assistant, automated demos, customer support AI, lead qualification, visitor engagement, booking automation, sales automation" />
+    <title>Adealo - AI Website Agent | Chat, Handoff & Help Center</title>
+    <meta name="description" content="Turn website traffic into qualified pipeline with AI chat, shared inbox handoff, and a hosted help center. No code required." />
+    <meta name="keywords" content="AI website agent, customer support AI, lead qualification, visitor engagement, shared inbox, help center" />
     
     {/* Open Graph */}
     <meta property="og:title" content="Adealo - Turn Traffic into Pipeline" />
-    <meta property="og:description" content="AI engages visitors instantly, books demos automatically. Live on your site in minutes." />
+    <meta property="og:description" content="AI engages visitors instantly and routes conversations to your team. Live on your site in minutes." />
     <meta property="og:image" content="/og-image.png" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://adealo.com" />
@@ -34,7 +34,7 @@ const SEOHead = () => (
           "highPrice": "Custom",
           "priceCurrency": "USD"
         },
-        "description": "AI-powered sales assistant that books demos and handles support automatically",
+        "description": "AI-powered website agent that qualifies visitors and handles support conversations",
         "author": {
           "@type": "Organization",
           "name": "Adealo",
@@ -143,16 +143,16 @@ const ChatDemo = () => {
     { role: 'user', text: 'Mostly sales, but support too.' },
     { role: 'agent', text: 'Got it.\nRoughly how big is your team?' },
     { role: 'user', text: 'Around 20 people.' },
-    { role: 'agent', text: 'Perfect! Teams that size use Adealo to:\n– Engage visitors automatically\n– Answer pricing & product questions\n– Book demos without follow-up\n\nWhat’s the main goal right now?', type: 'options', options: ['Increase demos', 'Reduce questions', 'Both'] },
+    { role: 'agent', text: 'Perfect! Teams that size use Adealo to:\n– Engage visitors instantly\n– Answer pricing & product questions\n– Route qualified conversations to the right teammate\n\nWhat’s the main goal right now?', type: 'options', options: ['Increase demos', 'Reduce questions', 'Both'] },
     { role: 'user', text: 'Both.' },
-    { role: 'agent', text: 'Makes sense.\n\nWant me to book a quick demo?\n20 minutes, no slides.' },
+    { role: 'agent', text: 'Makes sense.\n\nWant me to route this to the team for a quick demo?\n20 minutes, no slides.' },
     { role: 'user', text: 'Sure.' },
-    { role: 'agent', text: 'Great.\nWhat’s the best work email for the invite?' },
+    { role: 'agent', text: 'Great.\nWhat’s the best work email for follow-up?' },
     { role: 'user', text: 'alex@company.com' },
-    { role: 'agent', text: 'Thanks.\nPick a time 👇', type: 'calendar' },
-    { role: 'user', text: 'Tomorrow at 14:30' },
-    { role: 'agent', text: 'Booked ✅\nCalendar invite sent to alex@company.com.' },
-    { role: 'system', text: 'Qualified lead\nTeam size: 20\nUse case: Sales + Support\nPage: Pricing\nDemo booked → HubSpot deal created' }
+    { role: 'agent', text: 'Thanks.\nWhat should the team know before they reply?' },
+    { role: 'user', text: 'We want chat, AI answers, and handoff in one inbox.' },
+    { role: 'agent', text: 'Got it. I’m sending this to the team with the full context.' },
+    { role: 'system', text: 'Qualified conversation\nTeam size: 20\nUse case: Sales + Support\nPage: Pricing\nHuman handoff ready' }
   ];
 
   // Support Scenario Data
@@ -358,7 +358,7 @@ const Hero = () => {
              <span className="pulse-dot"></span> For modern revenue teams
           </div>
           <h1 className="heading-style-h1">Turn traffic into qualified pipeline.</h1>
-          <p>AI engages visitors instantly, books demos automatically, and handles support conversations.</p>
+          <p>AI engages visitors instantly, answers common questions, and routes conversations to your team.</p>
           
           <div className="hero-cta-group">
             <a href="/signup" className="btn-primary large pulse-hover">Get Started</a>
@@ -401,7 +401,7 @@ const FeatureTabs = () => {
     {
       id: 1,
       title: "Smart Qualify",
-      desc: "AI understands intent, asks questions, and books demos on the spot.",
+      desc: "AI understands intent, asks questions, and routes qualified conversations.",
       icon: (active: boolean) => (
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={active ? "#2563eb" : "currentColor"} strokeWidth="2">
            <path d="M9 11l3 3L22 4" />
@@ -475,7 +475,7 @@ const FeatureTabs = () => {
                 </div>
                 <div className="viz-step-arrow">→</div>
                 <div className="viz-step">
-                    {/* PREMIUM: Demo Booked Icon - Star/Calendar */}
+                    {/* Qualified handoff icon */}
                     <div className="viz-step-icon">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.5">
                             <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
@@ -483,7 +483,7 @@ const FeatureTabs = () => {
                             <path d="M12 17l-1 4h2l-1-4" />
                         </svg>
                     </div>
-                    <div className="viz-step-text">Demo booked</div>
+                    <div className="viz-step-text">Handoff ready</div>
                 </div>
             </div>
             <div className="viz-qualify-result">
@@ -825,11 +825,11 @@ const OutcomesSection = () => {
             id: 0,
             title: "For Sales Teams",
             icon: "⚡️",
-            headline: "Turn intent into booked demos",
-            subhead: "AI qualifies visitors in real time and schedules meetings instantly.",
+            headline: "Turn intent into qualified conversations",
+            subhead: "AI qualifies visitors in real time and routes the right conversations to your team.",
             metric: "38%",
-            metricLabel: "More demos",
-            visual: "calendar",
+            metricLabel: "More qualified chats",
+            visual: "handoff",
             cta: "See how →"
         },
         {
@@ -871,14 +871,14 @@ const OutcomesSection = () => {
                         <div className="outcome-cal-body">
                             <div className="outcome-cal-slot booked">
                                 <div className="outcome-cal-time">10:00 AM</div>
-                                <div className="outcome-cal-tag">Demo booked</div>
+                                <div className="outcome-cal-tag">Qualified chat</div>
                             </div>
                             <div className="outcome-cal-slot free">
                                 <div className="outcome-cal-time">11:00 AM</div>
                             </div>
                             <div className="outcome-cal-slot booked">
                                 <div className="outcome-cal-time">2:00 PM</div>
-                                <div className="outcome-cal-tag">Demo booked</div>
+                                <div className="outcome-cal-tag">Qualified chat</div>
                             </div>
                         </div>
                     </div>
@@ -979,50 +979,13 @@ const OutcomesSection = () => {
     );
 };
 
-// NEW: Professional Integrations Section - FIXED: REMOVED NAMES, BIGGER LOGOS
-const IntegrationsSection = () => {
-    // Integration logos as SVG files
-    const integrationLogos = [
-        { name: "HubSpot", file: "HubSpot.svg" },
-        { name: "Slack", file: "Slack.svg" },
-        { name: "Gmail", file: "Gmail.svg" },
-        { name: "Microsoft", file: "Microsoft.svg" },
-        { name: "Calendly", file: "Calendly.svg" }
-    ];
-
-    return (
-        <section id="integrations" className="section section-integrations">
-            <div className="container center">
-                <h2 className="mb-40 reveal-on-scroll">Native integrations</h2>
-                <div className="integrations-grid max-w-1000 center-x reveal-on-scroll">
-                    {integrationLogos.map((logo, i) => (
-                        <div
-                            key={logo.name}
-                            className="integration-item"
-                            style={{ animationDelay: `${i * 0.1}s` }}
-                        >
-                            <div className="integration-logo-wrapper">
-                                <img
-                                    src={`/assets/${logo.file}`}
-                                    alt={`${logo.name} logo`}
-                                    className="integration-logo-svg"
-                                />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        </section>
-    );
-};
-
 // Enhanced FAQ Section - Modern 2026
 const FAQSection = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   
   const faqs = [
-    { q: "How fast can I get Adealo live?", a: "Minutes. Add one line of code, connect your calendar, and you're live." },
-    { q: "Does it book meetings directly into my calendar?", a: "Yes. Native Google Calendar and Outlook sync—no back-and-forth." },
+    { q: "How fast can I get Adealo live?", a: "Minutes. Add one line of code, configure your widget, and you're live." },
+    { q: "Does it replace my team?", a: "No. Adealo answers common questions first and hands off to humans with full context when needed." },
     { q: "What happens when a human is needed?", a: "Adealo hands off instantly to your team with full conversation context." },
     { q: "Why not just use live chat or ticketing tools?", a: "They require humans to be online. Adealo is proactive and always on." },
     { q: "How does this help my team?", a: "Adealo handles repetitive conversations so your team focuses on high-value work." },
@@ -1090,7 +1053,7 @@ const Pricing = () => {
                <ul className="p-features">
                   <li className="feature-item">Up to 500 visitors/mo</li>
                   <li className="feature-item">Basic Chatbot</li>
-                  <li className="feature-item">Email Support</li>
+                  <li className="feature-item">Website chat widget</li>
                </ul>
                <a href="/signup" className="btn-outline-dark">Get started</a>
             </div>
@@ -1098,12 +1061,12 @@ const Pricing = () => {
                <div className="popular-badge">Most Popular</div>
                <div className="p-plan">Growth</div>
                <div className="p-price">${annual ? '63' : '79'}<span>/mo</span></div>
-               <p className="p-desc">For growing teams needing automation.</p>
+               <p className="p-desc">For growing teams needing AI support and handoff.</p>
                <ul className="p-features">
                   <li className="feature-item highlight">Up to 10,000 visitors/mo</li>
                   <li className="feature-item">Advanced Qualification</li>
-                  <li className="feature-item">Calendar Integration</li>
-                  <li className="feature-item">Slack Alerts</li>
+                  <li className="feature-item">Shared inbox handoff</li>
+                  <li className="feature-item">Hosted help center</li>
                </ul>
                <a href="/signup" className="btn-primary-glow">Get started</a>
             </div>
@@ -1158,7 +1121,6 @@ const Footer = () => (
        <div className="f-col">
           <h4>Product</h4>
           <a href="#features">Features</a>
-          <a href="#integrations">Integrations</a>
           <a href="#pricing">Pricing</a>
        </div>
        <div className="f-col">
@@ -1210,7 +1172,6 @@ const App = () => {
         <OutcomesSection />
         <FeatureTabs />
         <CommandCenterSection />
-        <IntegrationsSection />
         <FAQSection />
         <Pricing />
         <CTASection />

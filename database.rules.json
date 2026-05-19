@@ -67,31 +67,31 @@
             ".validate": "newData.isNumber()"
           },
           "snoozeUntil": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "newData.isNumber()"
           },
           "agentId": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "newData.isString()"
           },
           "agentName": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "newData.isString()"
           },
           "agentAvatarUrl": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "newData.isString()"
           },
           "agentConnectedAt": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "true"
           },
           "agentTyping": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "newData.isBoolean()"
           },
           "lastMessageTimestamp": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "true"
           },
           "agentRequestedAt": {
@@ -103,12 +103,24 @@
             ".validate": "newData.isString()"
           },
           "endedAt": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "true"
           },
           "endedBy": {
-            ".write": "auth != null && root.child('team_auth').child(data.child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
             ".validate": "newData.isString()"
+          },
+          "reminderAt": {
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isNumber() || newData.val() == null || !newData.exists()"
+          },
+          "statusChangedBy": {
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isString() || newData.val() == null || !newData.exists()"
+          },
+          "statusChangedAt": {
+            ".write": "auth != null && root.child('team_auth').child(data.parent().child('teamId').val()).child('members').child(auth.uid).child('isActive').val() == true",
+            ".validate": "newData.isNumber() || newData.val() == null || !newData.exists()"
           },
           "transitionRequests": {
             "$requestId": {

@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -13,10 +12,9 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Bot, Building2, Clock, Eye, EyeOff, ImagePlus, Loader2, Save, ShieldAlert, Trash2 } from "lucide-react";
+import { Bot, Loader2, Save, ShieldAlert } from "lucide-react";
 import { getCurrentUserId } from "@/services/permissions";
 import { getCurrentUserTeam, type Team } from "@/services/teams";
 import { isTeamAdmin } from "@/services/teamMembers";
@@ -30,7 +28,6 @@ import {
 import { AgentConfig, defaultAgentConfig } from "@/types/agent";
 import { getWidgets, updateWidgetRouting, type Widget } from "@/services/widgets";
 import { defaultWidget, type WidgetRoutingConfig } from "@/components/widget-editor/widget-types";
-import { uploadFile } from "@/services/fileUpload";
 
 const DEFAULT_PRIVACY_NOTE = "We'll use this to follow up about your request.";
 
@@ -55,7 +52,6 @@ export function AgentBuilderPage({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [previewTemplate, setPreviewTemplate] = useState(false);
   const [originalPrompt, setOriginalPrompt] = useState("");
   const [originalVersion, setOriginalVersion] = useState(0);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -67,21 +63,6 @@ export function AgentBuilderPage({
   const [availableMessengers, setAvailableMessengers] = useState<Widget[]>([]);
   const [assignedMessengerIds, setAssignedMessengerIds] = useState<string[]>([]);
   const [assignmentsLoading, setAssignmentsLoading] = useState(false);
-  const [avatarUploading, setAvatarUploading] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
-
-  const renderedPrompt = useMemo(() => {
-    if (!agent?.system_prompt_template) return "";
-    return agent.system_prompt_template
-      .replace(/\{\{agent_name\}\}/g, agent.agent_name || "[Agent Name]")
-      .replace(/\{\{agent_personality\}\}/g, agent.agent_personality || "[Personality]")
-      .replace(/\{\{company_name\}\}/g, agent.company_name || "[Company Name]")
-      .replace(/\{\{company_description\}\}/g, agent.company_description || "[Description]")
-      .replace(/\{\{business_hours_start\}\}/g, String(agent.business_hours_start ?? 9))
-      .replace(/\{\{business_hours_end\}\}/g, String(agent.business_hours_end ?? 17))
-      .replace(/\{\{booking_buffer_hours\}\}/g, String(agent.booking_buffer_hours ?? 24))
-      .replace(/\{\{meeting_duration_minutes\}\}/g, String(agent.meeting_duration_minutes ?? 30));
-  }, [agent]);
 
   const loadMessengerAssignments = async (selectedAgentId?: string | null) => {
     try {
@@ -305,6 +286,47 @@ export function AgentBuilderPage({
     };
   };
 
+  const normalizeMvpAgentDefaults = (value: AgentConfig): AgentConfig => {
+    const defaultHandoff = defaultAgentConfig.handoff_settings!;
+    const currentHandoff = value.handoff_settings || defaultHandoff;
+    const currentCapture = currentHandoff.capture || defaultHandoff.capture;
+    const currentFields = currentCapture.fields || defaultHandoff.capture.fields;
+
+    return {
+      ...value,
+      agent_personality:
+        (value.agent_personality || "").trim() || defaultAgentConfig.agent_personality,
+      company_name:
+        (value.company_name || "").trim() || defaultAgentConfig.company_name,
+      system_prompt_enabled: value.system_prompt_enabled !== false,
+      system_prompt_template:
+        value.system_prompt_template || defaultAgentConfig.system_prompt_template,
+      handoff_settings: {
+        ...defaultHandoff,
+        ...currentHandoff,
+        buttonDelay: 2,
+        ratingTriggerEnabled: true,
+        ratingThreshold: 3,
+        capture: {
+          ...defaultHandoff.capture,
+          ...currentCapture,
+          enabled: true,
+          emailRequired: currentCapture.emailRequired !== false,
+          reasonRequired: false,
+          phoneRequired: false,
+          privacyNote: currentCapture.privacyNote || DEFAULT_PRIVACY_NOTE,
+          fields: {
+            ...defaultHandoff.capture.fields,
+            ...currentFields,
+            email: currentFields.email !== false,
+            reason: false,
+            description: true
+          }
+        }
+      }
+    };
+  };
+
   const handleSave = async () => {
     if (!agent || !teamId) return;
     if (!isAdmin) {
@@ -323,7 +345,7 @@ export function AgentBuilderPage({
       const newVersion = promptChanged ? currentVersion + 1 : currentVersion;
 
       let payload: AgentConfig = {
-        ...normalizeAgentIdentity(agent),
+        ...normalizeMvpAgentDefaults(normalizeAgentIdentity(agent)),
         teamId,
         system_prompt_version: newVersion
       };
@@ -370,36 +392,10 @@ export function AgentBuilderPage({
     }
   };
 
-  const handleAgentAvatarUpload = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.currentTarget.value = "";
-    if (!file || !teamId) return;
-
-    if (!file.type.startsWith("image/")) {
-      setError("Please upload a valid image file.");
-      return;
-    }
-
-    setAvatarUploading(true);
-    setError(null);
-    try {
-      const uploaded = await uploadFile(file, `agent-avatars/${teamId}`);
-      updateAgentState((current) => ({
-        ...current,
-        avatarUrl: uploaded.url,
-      }));
-    } catch (uploadError) {
-      console.error("Failed to upload agent avatar:", uploadError);
-      setError("Could not upload logo. Try a smaller image.");
-    } finally {
-      setAvatarUploading(false);
-    }
-  };
-
   if (loading) {
     return (
-      <div className={`flex items-center justify-center bg-background ${embedded ? "min-h-[320px]" : "h-screen"}`}>
-        <Loader2 className="h-8 w-8 animate-spin" />
+      <div className={`flex items-center justify-center ${embedded ? "min-h-[180px] bg-transparent" : "h-screen bg-background"}`}>
+        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       </div>
     );
   }
@@ -426,22 +422,22 @@ export function AgentBuilderPage({
     );
   }
 
-  const neutralCardClass = "border-border/60 bg-transparent shadow-none hover:translate-y-0 hover:shadow-none";
+  const neutralCardClass = "border-border/60 bg-card shadow-none hover:translate-y-0 hover:shadow-none";
 
   return (
-      <div className={`bg-background text-foreground ${embedded ? "" : "min-h-screen"}`}>
-      <div className={`${embedded ? "max-w-none px-0 py-0" : "max-w-5xl mx-auto px-8 py-10"} ${embedded ? "space-y-5" : "space-y-8"}`}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className={embedded ? "text-xl font-semibold" : "text-3xl font-bold"}>
-              {agent.agent_name || agent.name || "Agent configuration"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {embedded
-                ? "Configure identity, assignment, and behavior."
-                : "Configure how this agent speaks, routes, and captures leads."}
-            </p>
-          </div>
+    <div className={`${embedded ? "bg-transparent" : "bg-background"} text-foreground ${embedded ? "" : "min-h-screen"}`}>
+      <div className={`${embedded ? "max-w-none px-0 py-0" : "mx-auto max-w-5xl px-8 py-10"} ${embedded ? "space-y-6" : "space-y-8"}`}>
+        <div className={`flex flex-wrap items-center gap-4 ${embedded ? "justify-end" : "justify-between"}`}>
+          {!embedded && (
+            <div>
+              <h1 className="text-3xl font-bold">
+                {agent.agent_name || agent.name || "Agent configuration"}
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                Configure how this agent speaks, routes, and captures leads.
+              </p>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             {agent.isDefault && (
               <Badge variant="outline" className="border-border bg-muted/25 text-muted-foreground">
@@ -453,7 +449,7 @@ export function AgentBuilderPage({
                 Unassigned
               </Badge>
             )}
-            <Button onClick={handleSave} disabled={saving || avatarUploading || !isAdmin}>
+            <Button onClick={handleSave} disabled={saving || !isAdmin}>
               {saving ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -503,308 +499,76 @@ export function AgentBuilderPage({
           </Card>
         )}
 
-        <Tabs defaultValue="basics">
-          <TabsList className="h-auto w-fit gap-1 rounded-none border-b border-border/60 bg-transparent p-0">
-            <TabsTrigger value="basics" className="rounded-none border-b-2 border-transparent px-3 py-2 text-sm data-[state=active]:border-foreground">
-              Basics
-            </TabsTrigger>
-            <TabsTrigger value="advanced" className="rounded-none border-b-2 border-transparent px-3 py-2 text-sm data-[state=active]:border-foreground">
-              Advanced
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="basics" className="mt-6">
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-              <div className="space-y-6">
-                {isAgencyPlan && (
-                  <Card className={neutralCardClass}>
-                    <CardHeader>
-                      <CardTitle>Assignment</CardTitle>
-                      <CardDescription>
-                        Choose which messengers this agent is responsible for.
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      {assignmentsLoading ? (
-                        <div className="text-sm text-muted-foreground">Loading messengers...</div>
-                      ) : availableMessengers.length === 0 ? (
-                        <div className="text-sm text-muted-foreground">
-                          No messengers found yet. Set up messenger first in Settings.
-                        </div>
-                      ) : (
-                        availableMessengers.map((messenger) => {
-                          if (!messenger.id) return null;
-                          const checked = assignedMessengerIds.includes(messenger.id);
-                          return (
-                            <div
-                              key={messenger.id}
-                              className="flex items-center justify-between rounded-md border border-border p-3"
-                            >
-                              <div>
-                                <p className="text-sm font-medium text-foreground">
-                                  {messenger.name || "Untitled messenger"}
-                                </p>
-                                <p className="text-xs text-muted-foreground">Status: {messenger.status}</p>
-                              </div>
-                              <Checkbox
-                                checked={checked}
-                                onCheckedChange={(nextChecked) =>
-                                  setAssignedMessengerIds((current) =>
-                                    nextChecked
-                                      ? Array.from(new Set([...current, messenger.id as string]))
-                                      : current.filter((id) => id !== messenger.id)
-                                  )
-                                }
-                              />
-                            </div>
-                          );
-                        })
-                      )}
-                      {!assignmentsLoading && availableMessengers.length > 0 && assignedMessengerIds.length === 0 && (
-                        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-                          This agent is currently unassigned.
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                )}
-
-                <Card className={neutralCardClass}>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Building2 className="h-5 w-5" />
-                      Company Information
-                    </CardTitle>
-                    <CardDescription>Tell prospects about your company.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="company-name">Company name</Label>
-                      <Input
-                        id="company-name"
-                        value={agent.company_name || ""}
-                        onChange={(e) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            company_name: e.target.value
-                          }))
-                        }
-                        placeholder="Adealo"
-                      />
+        <div className="grid gap-6">
+          <div className="space-y-6">
+            {isAgencyPlan && (
+              <Card className={neutralCardClass}>
+                <CardHeader>
+                  <CardTitle>Assignment</CardTitle>
+                  <CardDescription>
+                    Choose which messengers this agent is responsible for.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {assignmentsLoading ? (
+                    <div className="text-sm text-muted-foreground">Loading messengers...</div>
+                  ) : availableMessengers.length === 0 ? (
+                    <div className="text-sm text-muted-foreground">
+                      No messengers found yet. Set up messenger first in Settings.
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company-description">Company description</Label>
-                      <Textarea
-                        id="company-description"
-                        value={agent.company_description || ""}
-                        onChange={(e) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            company_description: e.target.value
-                          }))
-                        }
-                        rows={3}
-                        placeholder="What does your company do?"
-                      />
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card className={neutralCardClass}>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Clock className="h-5 w-5" />
-                      Business Hours & Scheduling
-                    </CardTitle>
-                    <CardDescription>Configure when meetings can be booked.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="agent-calendar-provider">Calendar provider</Label>
-                      <Select
-                        value={agent.calendar_provider || "workspace"}
-                        onValueChange={(value) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            calendar_provider: value as NonNullable<AgentConfig["calendar_provider"]>,
-                          }))
-                        }
-                      >
-                        <SelectTrigger id="agent-calendar-provider" className="w-[260px]">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="workspace">Workspace default</SelectItem>
-                          <SelectItem value="google">Google Calendar</SelectItem>
-                          <SelectItem value="microsoft">Outlook Calendar</SelectItem>
-                          <SelectItem value="none">No calendar</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <p className="text-xs text-muted-foreground">
-                        {workspaceCalendarConnectionId
-                          ? `Workspace connection: ${workspaceCalendarProvider === "microsoft" ? "Outlook" : workspaceCalendarProvider === "google" ? "Google" : "None"}`
-                          : "No workspace calendar connected yet. Connect Google or Outlook in Connected apps."}
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                      <div className="space-y-2">
-                        <Label htmlFor="business-hours-start">Start hour</Label>
-                        <Select
-                          value={String(agent.business_hours_start ?? 9)}
-                          onValueChange={(value) =>
-                            updateAgentState((current) => ({
-                              ...current,
-                              business_hours_start: parseInt(value, 10)
-                            }))
-                          }
+                  ) : (
+                    availableMessengers.map((messenger) => {
+                      if (!messenger.id) return null;
+                      const checked = assignedMessengerIds.includes(messenger.id);
+                      return (
+                        <div
+                          key={messenger.id}
+                          className="flex items-center justify-between rounded-md border border-border p-3"
                         >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {Array.from({ length: 12 }, (_, i) => i + 6).map((hour) => (
-                              <SelectItem key={hour} value={String(hour)}>
-                                {hour}:00
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="business-hours-end">End hour</Label>
-                        <Select
-                          value={String(agent.business_hours_end ?? 17)}
-                          onValueChange={(value) =>
-                            updateAgentState((current) => ({
-                              ...current,
-                              business_hours_end: parseInt(value, 10)
-                            }))
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {Array.from({ length: 12 }, (_, i) => i + 12).map((hour) => (
-                              <SelectItem key={hour} value={String(hour)}>
-                                {hour}:00
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="booking-buffer">Buffer hours</Label>
-                        <Select
-                          value={String(agent.booking_buffer_hours ?? 24)}
-                          onValueChange={(value) =>
-                            updateAgentState((current) => ({
-                              ...current,
-                              booking_buffer_hours: parseInt(value, 10)
-                            }))
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {[1, 2, 4, 6, 12, 24, 48].map((hours) => (
-                              <SelectItem key={hours} value={String(hours)}>
-                                {hours} hour{hours !== 1 ? "s" : ""}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="meeting-duration">Meeting duration</Label>
-                      <Select
-                        value={String(agent.meeting_duration_minutes ?? 30)}
-                        onValueChange={(value) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            meeting_duration_minutes: parseInt(value, 10)
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="w-48">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {[15, 30, 45, 60, 90, 120].map((minutes) => (
-                            <SelectItem key={minutes} value={String(minutes)}>
-                              {minutes} minutes
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              <div className="space-y-6 xl:sticky xl:top-20 xl:self-start">
-                <Card className={neutralCardClass}>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Bot className="h-5 w-5" />
-                      Branding
-                    </CardTitle>
-                    <CardDescription>Logo, naming, and tone used in agent-facing UI.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handleAgentAvatarUpload}
-                    />
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-transparent p-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-card text-sm font-semibold text-foreground">
-                          {agent.avatarUrl ? (
-                            <img src={agent.avatarUrl} alt={`${agent.agent_name || agent.name || "Agent"} logo`} className="h-full w-full object-cover" />
-                          ) : (
-                            <span>{(agent.agent_name || agent.name || "A").trim().charAt(0).toUpperCase()}</span>
-                          )}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-foreground">Agent logo</p>
-                          <p className="text-xs text-muted-foreground">Used in messenger and handoff cards.</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => avatarInputRef.current?.click()}
-                          disabled={avatarUploading}
-                        >
-                          <ImagePlus className="mr-2 h-4 w-4" />
-                          {avatarUploading ? "Uploading..." : "Upload"}
-                        </Button>
-                        {agent.avatarUrl && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              updateAgentState((current) => ({
-                                ...current,
-                                avatarUrl: "",
-                              }))
+                          <div>
+                            <p className="text-sm font-medium text-foreground">
+                              {messenger.name || "Untitled messenger"}
+                            </p>
+                            <p className="text-xs text-muted-foreground">Status: {messenger.status}</p>
+                          </div>
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={(nextChecked) =>
+                              setAssignedMessengerIds((current) =>
+                                nextChecked
+                                  ? Array.from(new Set([...current, messenger.id as string]))
+                                  : current.filter((id) => id !== messenger.id)
+                              )
                             }
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Remove
-                          </Button>
-                        )}
-                      </div>
+                          />
+                        </div>
+                      );
+                    })
+                  )}
+                  {!assignmentsLoading && availableMessengers.length > 0 && assignedMessengerIds.length === 0 && (
+                    <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                      This agent is currently unassigned.
                     </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
+            <Card className={neutralCardClass}>
+              <CardHeader>
+                <CardTitle>Agent profile</CardTitle>
+                <CardDescription>Name, avatar, and tone shown in the messenger.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 md:grid-cols-[96px_minmax(0,1fr)]">
+                  <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-border bg-muted/30 text-xl font-semibold text-foreground">
+                    {agent.avatarUrl ? (
+                      <img src={agent.avatarUrl} alt={agent.agent_name || "Agent"} className="h-full w-full object-cover" />
+                    ) : (
+                      <span>{(agent.agent_name || agent.name || "A").trim().charAt(0).toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="agent-name">Agent name</Label>
                       <Input
@@ -820,7 +584,21 @@ export function AgentBuilderPage({
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="agent-personality">Personality</Label>
+                      <Label htmlFor="agent-avatar-url">Avatar URL</Label>
+                      <Input
+                        id="agent-avatar-url"
+                        value={agent.avatarUrl || ""}
+                        onChange={(e) =>
+                          updateAgentState((current) => ({
+                            ...current,
+                            avatarUrl: e.target.value
+                          }))
+                        }
+                        placeholder="https://..."
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="agent-personality">Response style</Label>
                       <Input
                         id="agent-personality"
                         value={agent.agent_personality || ""}
@@ -833,317 +611,271 @@ export function AgentBuilderPage({
                         placeholder="Friendly, direct, concise"
                       />
                     </div>
-                  </CardContent>
-                </Card>
-
-                <Card className={neutralCardClass}>
-                  <CardHeader>
-                    <CardTitle className="text-base">Preview</CardTitle>
-                    <CardDescription>How this agent appears in workspace UI.</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="rounded-xl border border-border/60 bg-muted/10 p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-border bg-card text-xs font-semibold text-foreground">
-                          {agent.avatarUrl ? (
-                            <img src={agent.avatarUrl} alt={`${agent.agent_name || agent.name || "Agent"} preview`} className="h-full w-full object-cover" />
-                          ) : (
-                            <span>{(agent.agent_name || agent.name || "A").trim().charAt(0).toUpperCase()}</span>
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground">{agent.agent_name || agent.name || "Assistant"}</p>
-                          <p className="truncate text-xs text-muted-foreground">{agent.agent_personality || "No personality set yet"}</p>
-                        </div>
-                      </div>
-                      <p className="mt-3 text-xs text-muted-foreground">
-                        {agent.company_description || "Company description will appear in lead-capture and assistant context."}
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="advanced" className="mt-6 space-y-6">
-            {aiAccess && (
-              <Card className={neutralCardClass}>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Bot className="h-5 w-5" />
-                    AI System Prompt
-                  </CardTitle>
-                  <CardDescription>Customize how your AI agent behaves.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label>Custom system prompt</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Enable custom prompts to override default AI behavior.
-                      </p>
-                    </div>
-                    <Switch
-                      checked={agent.system_prompt_enabled !== false}
-                      onCheckedChange={(checked) =>
-                        updateAgentState((current) => ({
-                          ...current,
-                          system_prompt_enabled: checked
-                        }))
-                      }
-                    />
                   </div>
+                </div>
+              </CardContent>
+            </Card>
 
-                  {agent.system_prompt_enabled !== false && (
-                    <>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label htmlFor="system-prompt">Prompt template</Label>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setPreviewTemplate((prev) => !prev)}
-                          >
-                            {previewTemplate ? (
-                              <>
-                                <EyeOff className="h-4 w-4 mr-2" />
-                                Hide Preview
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="h-4 w-4 mr-2" />
-                                Show Preview
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                        <Textarea
-                          id="system-prompt"
-                          value={agent.system_prompt_template || ""}
-                          onChange={(e) =>
-                            updateAgentState((current) => ({
-                              ...current,
-                              system_prompt_template: e.target.value
-                            }))
-                          }
-                          rows={8}
-                          className="font-mono text-sm"
-                          placeholder="Enter your custom system prompt. Use {{variable}} for dynamic content..."
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          Available variables: {"{{agent_name}}"}, {"{{agent_personality}}"}, {"{{company_name}}"}, {"{{company_description}}"}, {"{{business_hours_start}}"}, {"{{business_hours_end}}"}, {"{{booking_buffer_hours}}"}, {"{{meeting_duration_minutes}}"}
-                        </p>
-                      </div>
+            <Card className={neutralCardClass}>
+              <CardHeader>
+                <CardTitle>Company context</CardTitle>
+                <CardDescription>Short guidance the agent should always keep in mind.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="company-name">Company name</Label>
+                  <Input
+                    id="company-name"
+                    value={agent.company_name || ""}
+                    onChange={(e) =>
+                      updateAgentState((current) => ({
+                        ...current,
+                        company_name: e.target.value
+                      }))
+                    }
+                    placeholder="Adealo"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="company-description">What should the agent know?</Label>
+                  <Textarea
+                    id="company-description"
+                    value={agent.company_description || ""}
+                    onChange={(e) =>
+                      updateAgentState((current) => ({
+                        ...current,
+                        company_description: e.target.value
+                      }))
+                    }
+                    rows={7}
+                    className="min-h-[180px]"
+                    placeholder="Who you help, what you sell, common use cases, pricing notes, and anything the agent should not promise."
+                  />
+                </div>
+              </CardContent>
+            </Card>
 
-                      {previewTemplate && agent.system_prompt_template && (
-                        <div className="space-y-2">
-                          <Label>Rendered preview</Label>
-                          <div className="p-3 bg-muted rounded-md">
-                            <pre className="text-sm whitespace-pre-wrap">{renderedPrompt}</pre>
-                          </div>
-                        </div>
-                      )}
+            <Card className={neutralCardClass}>
+              <CardHeader>
+                <CardTitle>Knowledge source</CardTitle>
+                <CardDescription>Control what the agent can use when answering visitors.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="rounded-lg border border-border/70 bg-muted/20 p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">Help Center and uploaded sources</p>
+                      <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                        Published articles and connected files are treated as the agent's source of truth.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Badge variant="outline" className="rounded-full border-border bg-background px-2.5 py-1 text-xs font-medium">
+                        {agent.knowledgeStatus === "ready"
+                          ? "Ready"
+                          : agent.knowledgeStatus === "indexing"
+                            ? "Indexing"
+                            : agent.knowledgeStatus === "error"
+                              ? "Needs attention"
+                              : "Add sources"}
+                      </Badge>
+                      <Badge variant="outline" className="rounded-full border-border bg-background px-2.5 py-1 text-xs font-medium">
+                        {agent.knowledgeSources?.length || 0} source{(agent.knowledgeSources?.length || 0) === 1 ? "" : "s"}
+                      </Badge>
+                    </div>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate("/settings?section=ai-knowledge")}
+                >
+                  Manage knowledge
+                </Button>
+              </CardContent>
+            </Card>
 
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline">Version: {agent.system_prompt_version || 0}</Badge>
-                        <p className="text-xs text-muted-foreground">
-                          Version auto-increments when the prompt changes.
-                        </p>
-                      </div>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-            )}
-
-            {aiAccess && (
-              <Card className={neutralCardClass}>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Bot className="h-5 w-5" />
-                    Handoff & Lead Capture
-                  </CardTitle>
-                  <CardDescription>Control when to offer a human handoff.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="handoff-button-delay">Show \"Talk to human\" after</Label>
-                      <Input
-                        id="handoff-button-delay"
-                        type="number"
-                        min={1}
-                        max={6}
-                        value={agent.handoff_settings?.buttonDelay ?? 2}
-                        onChange={(e) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            handoff_settings: {
-                              ...(current.handoff_settings || defaultAgentConfig.handoff_settings!),
-                              buttonDelay: Math.max(1, parseInt(e.target.value || "2", 10))
-                            }
-                          }))
-                        }
-                      />
+            <Card className={neutralCardClass}>
+              <CardHeader>
+                <CardTitle>Demo booking</CardTitle>
+                <CardDescription>Choose whether the agent collects requests or offers live calendar times.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="rounded-lg border border-border/70 bg-muted/20 p-4">
+                  <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_260px] md:items-start">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">
+                        {workspaceCalendarConnectionId ? "Calendar booking is available" : "Collect demo requests"}
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {workspaceCalendarConnectionId ? (
+                          `Connected to ${workspaceCalendarProvider === "microsoft" ? "Outlook Calendar" : workspaceCalendarProvider === "google" ? "Google Calendar" : "your workspace calendar"}.`
+                        ) : (
+                          <>
+                            No workspace calendar is connected. Demo requests will be captured for follow-up.{" "}
+                            <button
+                              type="button"
+                              className="font-medium text-foreground underline underline-offset-4"
+                              onClick={() => navigate("/settings?section=integrations")}
+                            >
+                              Connect a calendar
+                            </button>
+                          </>
+                        )}
+                      </p>
                     </div>
                     <div className="space-y-2">
-                      <Label>Offer handoff after low rating</Label>
-                      <div className="flex items-center justify-between rounded-md border p-3">
-                        <span className="text-sm text-muted-foreground">Trigger on rating ≤ threshold</span>
-                        <Switch
-                          checked={agent.handoff_settings?.ratingTriggerEnabled ?? true}
-                          onCheckedChange={(checked) =>
-                            updateAgentState((current) => ({
-                              ...current,
-                              handoff_settings: {
-                                ...(current.handoff_settings || defaultAgentConfig.handoff_settings!),
-                                ratingTriggerEnabled: checked
-                              }
-                            }))
-                          }
-                        />
-                      </div>
+                      <Label htmlFor="agent-calendar-provider">Booking mode</Label>
                       <Select
-                        value={String(agent.handoff_settings?.ratingThreshold ?? 3)}
+                        value={workspaceCalendarConnectionId ? (agent.calendar_provider || "workspace") : "none"}
                         onValueChange={(value) =>
                           updateAgentState((current) => ({
                             ...current,
-                            handoff_settings: {
-                              ...(current.handoff_settings || defaultAgentConfig.handoff_settings!),
-                              ratingThreshold: parseInt(value, 10)
-                            }
+                            calendar_provider: value as NonNullable<AgentConfig["calendar_provider"]>,
                           }))
                         }
                       >
-                        <SelectTrigger>
+                        <SelectTrigger id="agent-calendar-provider" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {[1, 2, 3, 4, 5].map((score) => (
-                            <SelectItem key={score} value={String(score)}>
-                              {score} stars or less
-                            </SelectItem>
-                          ))}
+                          {workspaceCalendarConnectionId && (
+                            <SelectItem value="workspace">Workspace calendar</SelectItem>
+                          )}
+                          {workspaceCalendarProvider === "google" && workspaceCalendarConnectionId && (
+                            <SelectItem value="google">Google Calendar</SelectItem>
+                          )}
+                          {workspaceCalendarProvider === "microsoft" && workspaceCalendarConnectionId && (
+                            <SelectItem value="microsoft">Outlook Calendar</SelectItem>
+                          )}
+                          <SelectItem value="none">Collect requests only</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                   </div>
+                </div>
 
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="flex items-center justify-between rounded-md border p-3">
-                      <div>
-                        <Label>Require email</Label>
-                        <p className="text-xs text-muted-foreground">
-                          GDPR‑friendly, minimum data collection
-                        </p>
-                      </div>
-                      <Switch
-                        checked={agent.handoff_settings?.capture?.emailRequired ?? true}
-                        onCheckedChange={(checked) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            handoff_settings: {
-                              ...(current.handoff_settings || defaultAgentConfig.handoff_settings!),
-                              capture: {
-                                ...(current.handoff_settings?.capture ||
-                                  defaultAgentConfig.handoff_settings!.capture),
-                                emailRequired: checked
-                              }
-                            }
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="flex items-center justify-between rounded-md border p-3">
-                      <div>
-                        <Label>Collect phone (optional)</Label>
-                        <p className="text-xs text-muted-foreground">Optional field for faster follow‑up</p>
-                      </div>
-                      <Switch
-                        checked={agent.handoff_settings?.capture?.fields?.phone ?? false}
-                        onCheckedChange={(checked) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            handoff_settings: {
-                              ...(current.handoff_settings || defaultAgentConfig.handoff_settings!),
-                              capture: {
-                                ...(current.handoff_settings?.capture ||
-                                  defaultAgentConfig.handoff_settings!.capture),
-                                fields: {
-                                  ...(current.handoff_settings?.capture?.fields ||
-                                    defaultAgentConfig.handoff_settings!.capture.fields),
-                                  phone: checked
-                                },
-                                phoneRequired: checked
-                                  ? current.handoff_settings?.capture?.phoneRequired ?? false
-                                  : false
-                              }
-                            }
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="flex items-center justify-between rounded-md border p-3">
-                      <div>
-                        <Label>Collect reason</Label>
-                        <p className="text-xs text-muted-foreground">Sales / Support / Billing / Other</p>
-                      </div>
-                      <Switch
-                        checked={agent.handoff_settings?.capture?.fields?.reason ?? true}
-                        onCheckedChange={(checked) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            handoff_settings: {
-                              ...(current.handoff_settings || defaultAgentConfig.handoff_settings!),
-                              capture: {
-                                ...(current.handoff_settings?.capture ||
-                                  defaultAgentConfig.handoff_settings!.capture),
-                                fields: {
-                                  ...(current.handoff_settings?.capture?.fields ||
-                                    defaultAgentConfig.handoff_settings!.capture.fields),
-                                  reason: checked
-                                }
-                              }
-                            }
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="flex items-center justify-between rounded-md border p-3">
-                      <div>
-                        <Label>Collect description</Label>
-                        <p className="text-xs text-muted-foreground">Short context for agents</p>
-                      </div>
-                      <Switch
-                        checked={agent.handoff_settings?.capture?.fields?.description ?? true}
-                        onCheckedChange={(checked) =>
-                          updateAgentState((current) => ({
-                            ...current,
-                            handoff_settings: {
-                              ...(current.handoff_settings || defaultAgentConfig.handoff_settings!),
-                              capture: {
-                                ...(current.handoff_settings?.capture ||
-                                  defaultAgentConfig.handoff_settings!.capture),
-                                fields: {
-                                  ...(current.handoff_settings?.capture?.fields ||
-                                    defaultAgentConfig.handoff_settings!.capture.fields),
-                                  description: checked
-                                }
-                              }
-                            }
-                          }))
-                        }
-                      />
-                    </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="business-hours-start">Start hour</Label>
+                    <Select
+                      value={String(agent.business_hours_start ?? 9)}
+                      onValueChange={(value) =>
+                        updateAgentState((current) => ({
+                          ...current,
+                          business_hours_start: parseInt(value, 10)
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 12 }, (_, i) => i + 6).map((hour) => (
+                          <SelectItem key={hour} value={String(hour)}>
+                            {hour}:00
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="business-hours-end">End hour</Label>
+                    <Select
+                      value={String(agent.business_hours_end ?? 17)}
+                      onValueChange={(value) =>
+                        updateAgentState((current) => ({
+                          ...current,
+                          business_hours_end: parseInt(value, 10)
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 12 }, (_, i) => i + 12).map((hour) => (
+                          <SelectItem key={hour} value={String(hour)}>
+                            {hour}:00
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="booking-buffer">Notice</Label>
+                    <Select
+                      value={String(agent.booking_buffer_hours ?? 24)}
+                      onValueChange={(value) =>
+                        updateAgentState((current) => ({
+                          ...current,
+                          booking_buffer_hours: parseInt(value, 10)
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[1, 2, 4, 6, 12, 24, 48].map((hours) => (
+                          <SelectItem key={hours} value={String(hours)}>
+                            {hours} hour{hours !== 1 ? "s" : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="meeting-duration">Duration</Label>
+                    <Select
+                      value={String(agent.meeting_duration_minutes ?? 30)}
+                      onValueChange={(value) =>
+                        updateAgentState((current) => ({
+                          ...current,
+                          meeting_duration_minutes: parseInt(value, 10)
+                        }))
+                      }
+                    >
+                      <SelectTrigger id="meeting-duration">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[15, 30, 45, 60, 90, 120].map((minutes) => (
+                          <SelectItem key={minutes} value={String(minutes)}>
+                            {minutes} minutes
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {aiAccess && (
+              <Card className={neutralCardClass}>
+                <CardHeader>
+                  <CardTitle>Human handoff</CardTitle>
+                  <CardDescription>Choose the contact fields required before a teammate follows up.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="rounded-lg border border-border/70 bg-muted/20 p-4">
+                    <p className="text-sm font-medium text-foreground">Handoff requests stay lightweight</p>
+                    <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                      Visitors can ask for a person at any time. The agent only asks for the fields selected below.
+                    </p>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="handoff-privacy-note">Privacy note</Label>
-                    <Textarea
-                      id="handoff-privacy-note"
-                      value={agent.handoff_settings?.capture?.privacyNote || DEFAULT_PRIVACY_NOTE}
-                      onChange={(e) =>
+                  <div className="flex items-start justify-between gap-4 rounded-lg border border-border/70 p-4">
+                    <div>
+                      <Label className="text-sm font-medium">Email</Label>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Recommended when your team follows up after the visitor leaves.
+                      </p>
+                    </div>
+                    <Checkbox
+                      checked={agent.handoff_settings?.capture?.fields?.email !== false}
+                      onCheckedChange={(checked) =>
                         updateAgentState((current) => ({
                           ...current,
                           handoff_settings: {
@@ -1151,20 +883,54 @@ export function AgentBuilderPage({
                             capture: {
                               ...(current.handoff_settings?.capture ||
                                 defaultAgentConfig.handoff_settings!.capture),
-                              privacyNote: e.target.value
+                              emailRequired: Boolean(checked),
+                              fields: {
+                                ...(current.handoff_settings?.capture?.fields ||
+                                  defaultAgentConfig.handoff_settings!.capture.fields),
+                                email: Boolean(checked)
+                              }
                             }
                           }
                         }))
                       }
-                      rows={2}
-                      placeholder={DEFAULT_PRIVACY_NOTE}
+                      aria-label="Collect email before handoff"
+                    />
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4 rounded-lg border border-border/70 p-4">
+                    <div>
+                      <Label className="text-sm font-medium">Phone number</Label>
+                      <p className="mt-1 text-sm text-muted-foreground">Optional field for sales or callback workflows.</p>
+                    </div>
+                    <Checkbox
+                      checked={agent.handoff_settings?.capture?.fields?.phone ?? false}
+                      onCheckedChange={(checked) =>
+                        updateAgentState((current) => ({
+                          ...current,
+                          handoff_settings: {
+                            ...(current.handoff_settings || defaultAgentConfig.handoff_settings!),
+                            capture: {
+                              ...(current.handoff_settings?.capture ||
+                                defaultAgentConfig.handoff_settings!.capture),
+                              fields: {
+                                ...(current.handoff_settings?.capture?.fields ||
+                                  defaultAgentConfig.handoff_settings!.capture.fields),
+                                phone: Boolean(checked)
+                              },
+                              phoneRequired: false
+                            }
+                          }
+                        }))
+                      }
+                      aria-label="Collect phone number before handoff"
                     />
                   </div>
                 </CardContent>
               </Card>
             )}
-          </TabsContent>
-        </Tabs>
+          </div>
+
+        </div>
       </div>
     </div>
   );

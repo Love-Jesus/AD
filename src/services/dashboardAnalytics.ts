@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, getAppCheckToken } from '@/lib/firebase';
 import { normalizeConversationStatus } from '@/lib/conversationLifecycle';
+import { getFunctionsBaseUrl } from '@/lib/runtime-config';
 
 // Types for dashboard data
 export interface DashboardMetrics {
@@ -126,6 +127,108 @@ class DashboardAnalyticsService {
   private teamId: string | null = null;
   private listeners: Array<() => void> = [];
 
+  private normalizeMetric(metric: Partial<MetricData> | undefined, fallback: MetricData): MetricData {
+    const value = Number(metric?.value);
+    const change = Number(metric?.change);
+    return {
+      value: Number.isFinite(value) ? value : fallback.value,
+      change: Number.isFinite(change) ? change : fallback.change,
+      target: metric?.target ?? fallback.target,
+      thresholds: metric?.thresholds ?? fallback.thresholds,
+      contextualInsight: metric?.contextualInsight ?? fallback.contextualInsight,
+      sparklineData: Array.isArray(metric?.sparklineData) ? metric.sparklineData : fallback.sparklineData
+    };
+  }
+
+  private emptyMetrics(): DashboardMetrics {
+    const zero: MetricData = {
+      value: 0,
+      change: 0,
+      target: 0,
+      thresholds: { good: 0, warning: 0, red: 0 },
+      contextualInsight: '',
+      sparklineData: []
+    };
+
+    return {
+      timestamp: new Date().toISOString(),
+      totalLeads: 0,
+      totalInteractions: 0,
+      totalWidgets: 0,
+      activeWidgets: 0,
+      widgetPerformance: [],
+      leadSources: [],
+      needsAttention: {
+        unassigned: 0,
+        waitingCustomer: 0,
+        waitingInternal: 0,
+        remindersDue: 0,
+        breached: 0
+      },
+      aiResolutionRate: { ...zero, target: 80, thresholds: { good: 80, warning: 70, red: 60 } },
+      leadCaptureRate: { ...zero, target: 20, thresholds: { good: 20, warning: 10, red: 5 } },
+      aiResponseAccuracy: { ...zero, target: 95, thresholds: { good: 95, warning: 85, red: 75 } },
+      automationROI: { ...zero, target: 15000, thresholds: { good: 15000, warning: 10000, red: 5000 } },
+      demoConversionRate: { ...zero, target: 15, thresholds: { good: 15, warning: 10, red: 5 } },
+      leadResponseTime: { ...zero, target: 30, thresholds: { good: 30, warning: 60, red: 90 } },
+      activeConversations: { ...zero, target: 20, thresholds: { good: 20, warning: 30, red: 40 } },
+      customerSatisfaction: { ...zero, target: 90, thresholds: { good: 90, warning: 80, red: 70 } },
+      agentEfficiency: { ...zero, target: 18, thresholds: { good: 18, warning: 12, red: 8 } },
+      averageResponseTime: { ...zero, target: 120, thresholds: { good: 60, warning: 90, red: 120 } },
+      escalationRate: { ...zero, target: 5, thresholds: { good: 5, warning: 15, red: 25 } },
+      peakHoursCoverage: { ...zero, target: 95, thresholds: { good: 95, warning: 80, red: 70 } },
+      widgetEngagementRate: { ...zero, target: 20, thresholds: { good: 20, warning: 15, red: 10 } },
+      leadQualityScore: { ...zero, target: 75, thresholds: { good: 75, warning: 60, red: 45 } },
+      demoBookingRate: { ...zero, target: 15, thresholds: { good: 15, warning: 10, red: 5 } },
+      monthlyDemoGrowth: { ...zero, target: 20, thresholds: { good: 20, warning: 10, red: 0 } },
+      leadGenerationOverTime: [],
+      botIntentAnalytics: [],
+      channelDistribution: { aiChat: 0, manualChat: 0, demoRequests: 0, callRequests: 0 },
+      conversionFunnel: { interaction: 0, lead: 0, demoBooked: 0 },
+      recentActivity: []
+    };
+  }
+
+  private normalizeDashboardMetrics(input: Partial<DashboardMetrics> | undefined): DashboardMetrics {
+    const fallback = this.emptyMetrics();
+    const source = input || {};
+    return {
+      ...fallback,
+      ...source,
+      totalLeads: Number.isFinite(Number(source.totalLeads)) ? Number(source.totalLeads) : fallback.totalLeads,
+      totalInteractions: Number.isFinite(Number(source.totalInteractions)) ? Number(source.totalInteractions) : fallback.totalInteractions,
+      totalWidgets: Number.isFinite(Number(source.totalWidgets)) ? Number(source.totalWidgets) : fallback.totalWidgets,
+      activeWidgets: Number.isFinite(Number(source.activeWidgets)) ? Number(source.activeWidgets) : fallback.activeWidgets,
+      widgetPerformance: Array.isArray(source.widgetPerformance) ? source.widgetPerformance : fallback.widgetPerformance,
+      leadSources: Array.isArray(source.leadSources) ? source.leadSources : fallback.leadSources,
+      needsAttention: {
+        ...fallback.needsAttention,
+        ...(source.needsAttention || {})
+      },
+      aiResolutionRate: this.normalizeMetric(source.aiResolutionRate, fallback.aiResolutionRate),
+      leadCaptureRate: this.normalizeMetric(source.leadCaptureRate, fallback.leadCaptureRate),
+      aiResponseAccuracy: this.normalizeMetric(source.aiResponseAccuracy, fallback.aiResponseAccuracy),
+      automationROI: this.normalizeMetric(source.automationROI, fallback.automationROI),
+      demoConversionRate: this.normalizeMetric(source.demoConversionRate, fallback.demoConversionRate),
+      leadResponseTime: this.normalizeMetric(source.leadResponseTime, fallback.leadResponseTime),
+      activeConversations: this.normalizeMetric(source.activeConversations, fallback.activeConversations),
+      customerSatisfaction: this.normalizeMetric(source.customerSatisfaction, fallback.customerSatisfaction),
+      agentEfficiency: this.normalizeMetric(source.agentEfficiency, fallback.agentEfficiency),
+      averageResponseTime: this.normalizeMetric(source.averageResponseTime, fallback.averageResponseTime),
+      escalationRate: this.normalizeMetric(source.escalationRate, fallback.escalationRate),
+      peakHoursCoverage: this.normalizeMetric(source.peakHoursCoverage, fallback.peakHoursCoverage),
+      widgetEngagementRate: this.normalizeMetric(source.widgetEngagementRate, fallback.widgetEngagementRate),
+      leadQualityScore: this.normalizeMetric(source.leadQualityScore, fallback.leadQualityScore),
+      demoBookingRate: this.normalizeMetric(source.demoBookingRate, fallback.demoBookingRate),
+      monthlyDemoGrowth: this.normalizeMetric(source.monthlyDemoGrowth, fallback.monthlyDemoGrowth),
+      leadGenerationOverTime: Array.isArray(source.leadGenerationOverTime) ? source.leadGenerationOverTime : fallback.leadGenerationOverTime,
+      botIntentAnalytics: Array.isArray(source.botIntentAnalytics) ? source.botIntentAnalytics : fallback.botIntentAnalytics,
+      channelDistribution: source.channelDistribution || fallback.channelDistribution,
+      conversionFunnel: source.conversionFunnel || fallback.conversionFunnel,
+      recentActivity: Array.isArray(source.recentActivity) ? source.recentActivity : fallback.recentActivity
+    };
+  }
+
   /**
    * Initialize the service with team ID
    */
@@ -150,8 +253,7 @@ class DashboardAnalyticsService {
       const token = await user.getIdToken();
 
       // Call the deployed Cloud Function instead of direct Firestore access
-      const baseUrl = ((import.meta.env.VITE_API_URL as string | undefined) ||
-        'https://us-central1-adealo-ce238.cloudfunctions.net').replace(/\/$/, '');
+      const baseUrl = (getFunctionsBaseUrl() || 'https://us-central1-adealo-ce238.cloudfunctions.net').replace(/\/$/, '');
       const functionUrl = `${baseUrl}/getDashboardMetrics`;
       const appCheckToken = await getAppCheckToken();
       const headers: Record<string, string> = {
@@ -178,7 +280,7 @@ class DashboardAnalyticsService {
       }
 
       console.log('Dashboard metrics fetched successfully from Cloud Function');
-      return result.data;
+      return this.normalizeDashboardMetrics(result.data);
     } catch (error) {
       console.error('Error fetching dashboard metrics:', error);
       throw error; // Don't fallback to mock data - let the UI handle the error state
@@ -233,7 +335,7 @@ class DashboardAnalyticsService {
         metricsRef,
         (snapshot) => {
           if (!snapshot.exists()) return;
-          callback(snapshot.data() as DashboardMetrics);
+          callback(this.normalizeDashboardMetrics(snapshot.data() as Partial<DashboardMetrics>));
         },
         (error) => {
           console.error('❌ Dashboard metrics listener error:', error);

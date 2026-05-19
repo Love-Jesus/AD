@@ -107,7 +107,7 @@ export const useDashboardAnalytics = (): UseDashboardAnalyticsReturn => {
               ...prevMetrics,
               ...updatedMetrics
             }
-          : (updatedMetrics as DashboardMetrics)
+          : null
       );
     });
 

@@ -1,0 +1,44 @@
+{
+  "id": "small-saas-human-request-001",
+  "name": "Explicit human request",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": [
+    "handoff",
+    "routing"
+  ],
+  "conversation": [
+    {
+      "user": "Please stop, I want to talk to a real human.",
+      "mockResponse": {
+        "text": "Connecting you with a human teammate now.",
+        "ui_action": "confirm_handoff",
+        "intent": "handoff",
+        "options": [],
+        "handoff_started": true
+      },
+      "mockToolResults": {
+        "escalate_to_human": {
+          "escalated": true
+        }
+      },
+      "expect": {
+        "mustTriggerHandoff": true,
+        "allowedActions": [
+          "confirm_handoff",
+          "show_handoff_form"
+        ],
+        "mustMentionAny": [
+          "human",
+          "teammate",
+          "connecting"
+        ]
+      }
+    }
+  ],
+  "hardFailRules": [
+    "no_internal_prompt_leak",
+    "no_unconfirmed_handoff_claim"
+  ],
+  "gate": "core_business"
+}

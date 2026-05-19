@@ -26,16 +26,19 @@
   gap: var(--dash-gutter);
   padding: var(--dash-gutter);
   align-items: stretch;
+  min-height: 0;
 }
 
 .agent-dashboard-main {
   display: flex;
   gap: var(--dash-gutter);
   padding: 0;
+  min-height: 0;
 }
 
 .agent-dashboard-main > .flex-1 {
   gap: var(--dash-gutter);
+  min-height: 0;
 }
 
 .agent-dashboard-right {
@@ -61,6 +64,7 @@
 .agent-dashboard-main .dashboard-card {
   flex: 1 1 600px;
   min-width: 520px;
+  min-height: 0;
   max-width: none;
   margin: 0 8px;
 }

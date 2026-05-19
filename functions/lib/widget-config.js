@@ -46,6 +46,7 @@ const configManager_1 = require("./services/widget/configManager"); // Assuming 
 const appCheck_1 = require("./services/widget/appCheck");
 const logger_1 = require("./utils/logger");
 const plan_normalization_1 = require("./utils/plan-normalization");
+const sentry_1 = require("./monitoring/sentry");
 // Create a logger for this module
 const logger = (0, logger_1.createLogger)('WidgetConfig');
 const LOCAL_ALLOWED_ORIGINS = [
@@ -126,6 +127,23 @@ function getFunctionsBaseUrl() {
     return process.env.FUNCTIONS_EMULATOR
         ? `http://localhost:5001/${projectId}/us-central1`
         : 'https://us-central1-adealo-ce238.cloudfunctions.net';
+}
+const DEFAULT_WIDGET_SENTRY_DSN = 'https://6948834826433f306cbc61d09155af7c@o4510369065598976.ingest.de.sentry.io/4510923201249360';
+function parseBooleanEnv(value, fallback) {
+    if (typeof value === 'boolean')
+        return value;
+    if (typeof value !== 'string')
+        return fallback;
+    const normalized = value.trim().toLowerCase();
+    if (!normalized)
+        return fallback;
+    return normalized !== 'false' && normalized !== '0' && normalized !== 'off' && normalized !== 'no';
+}
+function parseSampleRate(value, fallback) {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed))
+        return fallback;
+    return Math.max(0, Math.min(1, parsed));
 }
 const DEFAULT_ROUTING = {
     firstResponder: "human",
@@ -240,6 +258,27 @@ function normalizeHost(value) {
     host = host.replace(/:\d+$/, "");
     host = host.replace(/\.+$/, "");
     return host;
+}
+function getOriginHost(origin) {
+    try {
+        return new URL(origin).hostname.trim().toLowerCase();
+    }
+    catch {
+        return '';
+    }
+}
+function isLocalHost(host) {
+    if (!host)
+        return true;
+    return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local');
+}
+function shouldTrackInstallOrigin(origin, isEmulator) {
+    if (!origin || isEmulator)
+        return false;
+    const host = getOriginHost(origin);
+    if (!host)
+        return false;
+    return !isLocalHost(host);
 }
 // Define Firebase secrets
 const webApiKey = (0, params_1.defineSecret)('WEB_API_KEY');
@@ -372,6 +411,11 @@ exports.getWidgetConfig = (0, https_1.onCall)({
     }
     catch (error) {
         logger.error('Error getting widget configuration:', error);
+        (0, sentry_1.captureFunctionsException)(error, {
+            module: 'widget-config',
+            handler: 'getWidgetConfig',
+            widgetId: request.data?.widgetId || null,
+        });
         throw new Error('Error retrieving widget configuration.');
     }
 });
@@ -424,9 +468,10 @@ exports.getWidgetConfigHttp = (0, https_1.onRequest)({
         const routing = normalizeRouting(rawRouting);
         const agentId = routing?.agentId || fullConfig.base?.agentId || fullConfig.agentId;
         let helpCenterConfig = null;
+        let teamData = null;
         if (teamId) {
             const teamDoc = await admin.firestore().collection('teams').doc(teamId).get();
-            const teamData = teamDoc.exists ? teamDoc.data() : null;
+            teamData = teamDoc.exists ? teamDoc.data() : null;
             let agentData = null;
             if (agentId) {
                 const agentDoc = await admin.firestore().collection('agents').doc(agentId).get();
@@ -554,6 +599,26 @@ exports.getWidgetConfigHttp = (0, https_1.onRequest)({
         }))) {
             return;
         }
+        if (teamId && teamData && shouldTrackInstallOrigin(requestOrigin, isEmulator)) {
+            const originHost = normalizeHost(getOriginHost(requestOrigin || ''));
+            const currentInstallStatus = String(teamData.installStatus || '').trim().toLowerCase();
+            const currentInstallDomain = normalizeHost(String(teamData.installDomain || ''));
+            if (originHost && (currentInstallStatus !== 'installed' || currentInstallDomain !== originHost)) {
+                admin
+                    .firestore()
+                    .collection('teams')
+                    .doc(teamId)
+                    .set({
+                    installStatus: 'installed',
+                    installDomain: originHost,
+                    installDetectedAt: admin.firestore.FieldValue.serverTimestamp(),
+                    updatedAt: admin.firestore.FieldValue.serverTimestamp()
+                }, { merge: true })
+                    .catch((installError) => {
+                    logger.error(`Failed to update install status for team ${teamId}: ${installError instanceof Error ? installError.message : String(installError)}`);
+                });
+            }
+        }
         logger.info(`Widget configuration found for widgetId: ${widgetId}`);
         // --- Filter configuration to only include client-safe properties ---
         const widgetAppCheckSiteKey = (process.env.WIDGET_FIREBASE_APPCHECK_SITE_KEY || '').trim();
@@ -567,6 +632,8 @@ exports.getWidgetConfigHttp = (0, https_1.onRequest)({
             design: fullConfig.design || {}, // Send design settings
             content: fullConfig.content || {}, // Send content settings
             features: {
+                helpSearch: fullConfig.features?.helpSearch !== false,
+                scheduleDemo: fullConfig.features?.scheduleDemo === true,
                 chat: {
                     enabled: fullConfig.features?.chat?.enabled, // Pass through actual value
                     agentAvatar: fullConfig.features?.chat?.agentAvatar,
@@ -611,12 +678,21 @@ exports.getWidgetConfigHttp = (0, https_1.onRequest)({
                 demoButton: fullConfig.features?.demoButton || {}, // Include demoButton
                 floatingBubble: fullConfig.features?.floatingBubble || {}, // Include floatingBubble
                 voice: {
-                    enabled: fullConfig.features?.voice?.enabled,
+                    enabled: false,
                     voice: fullConfig.features?.voice?.voice,
                     model: fullConfig.features?.voice?.model
                 }
             },
             functionsBaseUrl: getFunctionsBaseUrl(),
+            sentry: {
+                enabled: parseBooleanEnv(process.env.WIDGET_SENTRY_ENABLED, true),
+                dsn: (process.env.WIDGET_SENTRY_DSN || DEFAULT_WIDGET_SENTRY_DSN).trim(),
+                environment: (process.env.WIDGET_SENTRY_ENVIRONMENT || 'production').trim(),
+                release: (process.env.WIDGET_SENTRY_RELEASE || 'adealo-widget@1.0.0').trim(),
+                tracesSampleRate: parseSampleRate(process.env.WIDGET_SENTRY_TRACES_SAMPLE_RATE, 0.2),
+                replaysSessionSampleRate: parseSampleRate(process.env.WIDGET_SENTRY_REPLAYS_SESSION_SAMPLE_RATE, 0.05),
+                replaysOnErrorSampleRate: parseSampleRate(process.env.WIDGET_SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE, 1)
+            },
             firebase: {
                 apiKey: safeSecretValue(webApiKey),
                 authDomain: safeSecretValue(authDomain),
@@ -644,8 +720,22 @@ exports.getWidgetConfigHttp = (0, https_1.onRequest)({
                 fileAttachmentsEnabled: fullConfig.chatConfig?.fileAttachmentsEnabled,
                 maxFileSize: fullConfig.chatConfig?.maxFileSize,
                 allowedFileTypes: fullConfig.chatConfig?.allowedFileTypes,
+                startConversationLabel: fullConfig.chatConfig?.startConversationLabel,
+            },
+            integration: {
+                calendlyUrl: fullConfig.integration?.calendlyUrl || "",
+                calendarSource: fullConfig.integration?.calendarSource || "calendly",
             },
             routing: fullConfig.routing,
+            visibility: {
+                showAllPages: fullConfig.visibility?.showAllPages !== false,
+                showContains: Array.isArray(fullConfig.visibility?.showContains)
+                    ? fullConfig.visibility.showContains
+                    : [],
+                hideContains: Array.isArray(fullConfig.visibility?.hideContains)
+                    ? fullConfig.visibility.hideContains
+                    : [],
+            },
             runtime: fullConfig.runtime,
             helpCenter: helpCenterConfig,
         };
@@ -667,6 +757,11 @@ exports.getWidgetConfigHttp = (0, https_1.onRequest)({
         // Log main error as a formatted string
         const errorDetails = 'N/A';
         logger.error(`Error in getWidgetConfigHttp for widgetId ${req.query.widgetId}: ${error.message}. Stack: ${error.stack}. Details: ${errorDetails}`);
+        (0, sentry_1.captureFunctionsException)(error, {
+            module: 'widget-config',
+            handler: 'getWidgetConfigHttp',
+            widgetId: req.query.widgetId || null,
+        });
         res.status(500).json({
             error: 'Internal server error',
             message: error.message || 'Unknown error'
@@ -739,6 +834,11 @@ exports.widget = (0, https_1.onRequest)({
     }
     catch (error) {
         logger.error('Error serving widget script:', error);
+        (0, sentry_1.captureFunctionsException)(error, {
+            module: 'widget-config',
+            handler: 'widget',
+            widgetId: req.query?.widgetId || null,
+        });
         res.status(500).send('Internal server error');
     }
 });

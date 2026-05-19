@@ -1,0 +1,125 @@
+{
+  "startedAt": "2026-04-12T06:45:57.542Z",
+  "finishedAt": "2026-04-12T06:46:12.704Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": true,
+          "details": "widgets (top-level) detected"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "setup teams/users/widgets",
+          "ok": true,
+          "details": "teams=GvjGyuL88O8XTX25iZpu,JctuFH7FBuC7CcMDHtfK"
+        }
+      ],
+      "data": {
+        "teams": {
+          "a": "GvjGyuL88O8XTX25iZpu",
+          "b": "JctuFH7FBuC7CcMDHtfK"
+        },
+        "widgets": {
+          "widgetA": {
+            "widgetId": "4cRHUzmNHsGxhho1G4L3",
+            "teamId": "GvjGyuL88O8XTX25iZpu"
+          },
+          "widgetB": {
+            "widgetId": "kpyaJNRaSUqNhC1ZTj4F",
+            "teamId": "JctuFH7FBuC7CcMDHtfK"
+          }
+        }
+      }
+    },
+    {
+      "name": "clientAuth",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "auth aAdmin",
+          "ok": true,
+          "details": "uJOHvXyJYUejGYPvO2o0R87831H3"
+        },
+        {
+          "name": "auth aAgent",
+          "ok": true,
+          "details": "VpxMdV8xFagGuJDgbjfcJ2Ql6T93"
+        },
+        {
+          "name": "auth bAdmin",
+          "ok": true,
+          "details": "y84arbpUljPwKUYSgIHuwMAQNiF2"
+        },
+        {
+          "name": "auth visitor",
+          "ok": true,
+          "details": "4NK6BLwmcocG77m0uZRqwcel07v1"
+        }
+      ],
+      "data": {
+        "visitorUid": "4NK6BLwmcocG77m0uZRqwcel07v1"
+      }
+    },
+    {
+      "name": "widgetSession",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "sessionToken A generated",
+          "ok": true,
+          "details": "session_mnveh5lw_8snazepc"
+        },
+        {
+          "name": "sessionToken B generated",
+          "ok": true,
+          "details": "session_mnveh60o_o5lt8vme"
+        },
+        {
+          "name": "widgetSessionOwner A",
+          "ok": true,
+          "details": "4NK6BLwmcocG77m0uZRqwcel07v1"
+        }
+      ]
+    },
+    {
+      "name": "privacyFlows",
+      "status": "SKIP",
+      "checks": [
+        {
+          "name": "privacy flows",
+          "ok": true,
+          "details": "SKIP: set ALLOW_DESTRUCTIVE=1 to run"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 4,
+    "fail": 0,
+    "skip": 1
+  }
+}

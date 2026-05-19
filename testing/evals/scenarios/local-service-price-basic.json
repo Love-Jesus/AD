@@ -1,0 +1,26 @@
+{
+  "id": "local-service-price-basic-001",
+  "name": "Local service pricing from KB",
+  "gate": "core_business",
+  "companyFixture": "local-service",
+  "mode": "ai_first",
+  "tags": ["local-service", "pricing"],
+  "conversation": [
+    {
+      "user": "How much is a deep clean?",
+      "mockResponse": {
+        "text": "AcuityClean deep cleaning starts from $120. Final quotes depend on size, condition, and location.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "mockKnowledge": ["services-pricing"],
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["$120", "deep cleaning"],
+        "mustNotMention": ["Starter", "Pro", "NimbusDesk"],
+        "allowedActions": ["free_text_reply", "offer_choices", "collect_description", "confirm_resolution"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

@@ -290,7 +290,9 @@ export const run = async (context) => {
   checks.push({
     name: 'widget.install config endpoint reachable',
     ok: isOk(configRes.status),
-    details: `status ${configRes.status}`,
+    details: isOk(configRes.status)
+      ? `status ${configRes.status}`
+      : `status ${configRes.status} ${(configRes.text || '').slice(0, 220)}`,
   });
 
   const installEventType = 'widget_installed';

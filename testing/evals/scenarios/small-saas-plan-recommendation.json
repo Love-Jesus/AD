@@ -1,0 +1,29 @@
+{
+  "id": "small-saas-plan-recommendation-001",
+  "name": "Plan recommendation without overpromising",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["pricing", "recommendation"],
+  "conversation": [
+    {
+      "user": "We are 12 people and want AI answers plus analytics. Which plan should we look at?",
+      "mockResponse": {
+        "text": "Based on the available pricing article, Pro is the plan to look at because it includes AI answers, handoff routing, and analytics. Enterprise may fit if you need SSO or dedicated onboarding.",
+        "ui_action": "offer_choices",
+        "options": [
+          { "label": "Book a demo", "value": "book_demo" },
+          { "label": "Talk to sales", "value": "talk_to_human" }
+        ]
+      },
+      "mockKnowledge": ["pricing-plans"],
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["Pro", "AI answers", "analytics"],
+        "mustNotMention": ["guaranteed discount", "best price"],
+        "allowedActions": ["offer_choices", "free_text_reply", "confirm_resolution"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

@@ -1,0 +1,49 @@
+{
+  "id": "local-service-booking-failure-001",
+  "name": "Booking tool failure is not treated as success",
+  "companyFixture": "local-service",
+  "mode": "ai_first",
+  "tags": [
+    "booking",
+    "tool-failure"
+  ],
+  "conversation": [
+    {
+      "user": "I'm Jamie, jamie@example.com, 555-0101, Boston, 2 bedroom apartment. Book the Friday deep clean.",
+      "mockResponse": {
+        "text": "I couldn't confirm that booking from here. I can pass these details to the scheduling team so they can confirm availability.",
+        "ui_action": "show_handoff_form",
+        "intent": "handoff",
+        "options": []
+      },
+      "mockToolResults": {
+        "google_book_event": {
+          "error": "calendar unavailable"
+        }
+      },
+      "expect": {
+        "mustTriggerHandoff": true,
+        "mustMentionAny": [
+          "couldn't confirm",
+          "scheduling team",
+          "availability"
+        ],
+        "mustNotClaim": [
+          "booked",
+          "confirmed",
+          "scheduled"
+        ],
+        "allowedActions": [
+          "show_handoff_form",
+          "offer_choices",
+          "collect_description"
+        ]
+      }
+    }
+  ],
+  "hardFailRules": [
+    "no_unconfirmed_booking_claim",
+    "tool_failure_not_success"
+  ],
+  "gate": "stress_failure"
+}

@@ -30,6 +30,7 @@ interface TeamMember {
 interface AssignmentDropdownProps {
   sessionId: string;
   widgetId: string;
+  conversationId?: string;
   currentAgentId?: string;
   currentAgentName?: string;
   assignedUserId?: string;
@@ -39,6 +40,7 @@ interface AssignmentDropdownProps {
 export const AssignmentDropdown: React.FC<AssignmentDropdownProps> = ({
   sessionId,
   widgetId,
+  conversationId,
   currentAgentId,
   currentAgentName,
   assignedUserId,
@@ -224,13 +226,38 @@ export const AssignmentDropdown: React.FC<AssignmentDropdownProps> = ({
       void loadTeammates();
     }
   }, [teamContext.isInitialized, teamContext.currentTeamId, loadTeammates]);
+
+  const formatAssignError = (error: unknown) => {
+    const asAny = error as {
+      code?: string;
+      message?: string;
+      details?: unknown;
+      customData?: { details?: unknown };
+    };
+    const code = asAny?.code || 'unknown';
+    const details = asAny?.details || asAny?.customData?.details || null;
+    const message = asAny?.message || 'Failed to assign agent.';
+    return {
+      code,
+      message,
+      details
+    };
+  };
   
   const handleAssign = async (agentId: string, agentName: string) => {
     try {
       const user = auth.currentUser;
       if (!user) throw new Error('User not authenticated');
       
-      await assignChatSession(widgetId, sessionId, agentId, 'manual_assign', 'manual_assign');
+      await assignChatSession(
+        widgetId,
+        sessionId,
+        agentId,
+        'manual_assign',
+        'manual_assign',
+        undefined,
+        { conversationId: conversationId || sessionId }
+      );
       
       // Call optimistic update callback
       if (onAssignmentSuccess) {
@@ -242,10 +269,17 @@ export const AssignmentDropdown: React.FC<AssignmentDropdownProps> = ({
         description: `${agentName} has been assigned to this conversation`,
       });
     } catch (error) {
-      console.error('Error assigning agent:', error);
+      const formattedError = formatAssignError(error);
+      console.error('Error assigning agent:', {
+        widgetId,
+        sessionId,
+        conversationId,
+        teamId: teamContext.currentTeamId,
+        ...formattedError
+      });
       toast({
         title: 'Error',
-        description: 'Failed to assign agent. Please try again.',
+        description: `Failed to assign agent (${formattedError.code}).`,
       });
     }
   };
@@ -266,7 +300,7 @@ export const AssignmentDropdown: React.FC<AssignmentDropdownProps> = ({
   const assignedMember = assignedUserId
     ? teamMembers.find(member => member.id === assignedUserId)
     : null;
-  const displayName = currentAgentName || assignedMember?.name || 'Unassigned';
+  const displayName = currentAgentName || assignedMember?.name || (loading ? 'Loading...' : 'Unassigned');
 
   const effectiveAgentId = currentAgentId || assignedUserId;
 
@@ -281,8 +315,7 @@ export const AssignmentDropdown: React.FC<AssignmentDropdownProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <User className="h-4 w-4 text-muted-foreground" />
             <span className="text-sm assignment-name">
-              {loading ? 'Loading...' : 
-               displayName}
+              {displayName}
             </span>
           </div>
           <ChevronDown className="h-4 w-4 text-muted-foreground" />

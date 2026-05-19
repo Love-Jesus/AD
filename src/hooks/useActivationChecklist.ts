@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/firestore";
 
 import { db } from "@/lib/firebase";
+import { getAIEntitlement } from "@/services/entitlements";
 import { TeamLifecycleState, getTeamLifecycleState } from "@/services/lifecycle";
 import { getTeamMembers } from "@/services/teamMembers";
 
@@ -31,7 +32,7 @@ const CHECKLIST_DEFINITIONS: Array<
   {
     id: "channels",
     title: "Connect your customer channels",
-    description: "Set up Messenger and email in one place.",
+    description: "Set up Messenger and install it on your website.",
     targetSection: "channels-messenger",
   },
   {
@@ -108,6 +109,7 @@ export function useActivationChecklist(teamId: string | null): UseActivationChec
 
   const steps = useMemo<ActivationChecklistStep[]>(() => {
     const funnel = lifecycle?.funnel || {};
+    const aiEntitlement = getAIEntitlement(teamData || null);
     const hasKnowledgeContent =
       Number(teamData?.knowledge_health_total || 0) > 0 ||
       Number(teamData?.knowledge_health_hit_count || 0) > 0 ||
@@ -128,7 +130,14 @@ export function useActivationChecklist(teamId: string | null): UseActivationChec
       if (step.id === "channels") return { ...step, complete: channelsDone };
       if (step.id === "teammates") return { ...step, complete: teammatesDone };
       if (step.id === "agent") return { ...step, complete: agentDone };
-      return { ...step, complete: contentDone };
+      return {
+        ...step,
+        description: aiEntitlement.canUseAI
+          ? "Upload knowledge and publish Help Center articles."
+          : "Publish Help Center articles.",
+        targetSection: aiEntitlement.canUseAI ? "ai-knowledge" : "help-center",
+        complete: contentDone,
+      };
     });
   }, [hasHelpContent, lifecycle?.funnel, teamData, teammateCount]);
 

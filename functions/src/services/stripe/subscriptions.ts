@@ -65,7 +65,7 @@ export async function createSubscription(
       trial_end: trialEnd,
       expand: ['latest_invoice.payment_intent']
     });
-    const primaryItem = subscription.items?.data?.[0];
+    const primaryItem = subscription.items?.data?.[0] as any;
     const currentPeriodStart = primaryItem?.current_period_start ?? subscription.start_date ?? subscription.created;
     const currentPeriodEnd = primaryItem?.current_period_end ?? subscription.trial_end ?? subscription.created;
     

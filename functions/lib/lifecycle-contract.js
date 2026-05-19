@@ -62,15 +62,24 @@ const statusFromLegacy = (rawStatus) => {
 const ownerFromLegacy = (raw, status, modeAtCreation, allowAIAtCreation) => {
     const rawOwnerType = String(raw?.ownerType || '').trim().toLowerCase();
     const ownerId = typeof raw?.ownerId === 'string' && raw.ownerId.trim() ? raw.ownerId.trim() : null;
+    const legacyAgentOwnerId = String(raw?.agentId || raw?.assignedUserId || '').trim() || null;
+    const legacyAiOwnerId = String(raw?.aiOwnerId || (rawOwnerType === 'ai' ? raw?.agentId : '') || '').trim() || null;
     if (exports.OWNER_TYPE_VALUES.includes(rawOwnerType)) {
+        let normalizedOwnerId = ownerId;
+        if (!normalizedOwnerId && rawOwnerType === 'agent') {
+            normalizedOwnerId = legacyAgentOwnerId;
+        }
+        if (!normalizedOwnerId && rawOwnerType === 'ai') {
+            normalizedOwnerId = legacyAiOwnerId;
+        }
         return {
             ownerType: rawOwnerType,
-            ownerId: ownerId || (rawOwnerType === 'agent' ? String(raw?.agentId || raw?.assignedUserId || '').trim() || null : null),
+            ownerId: normalizedOwnerId,
             normalizedFromLegacy: false
         };
     }
     const normalizedStatus = String(raw?.status || '').trim().toLowerCase();
-    const agentId = String(raw?.agentId || raw?.assignedUserId || '').trim() || null;
+    const agentId = legacyAgentOwnerId;
     if (status === 'resolved') {
         return { ownerType: 'none', ownerId: null, normalizedFromLegacy: true };
     }
@@ -84,7 +93,7 @@ const ownerFromLegacy = (raw, status, modeAtCreation, allowAIAtCreation) => {
         return { ownerType: 'queue', ownerId: null, normalizedFromLegacy: true };
     }
     if (allowAIAtCreation && modeAtCreation !== 'human') {
-        return { ownerType: 'ai', ownerId: null, normalizedFromLegacy: true };
+        return { ownerType: 'ai', ownerId: legacyAiOwnerId, normalizedFromLegacy: true };
     }
     return { ownerType: 'queue', ownerId: null, normalizedFromLegacy: true };
 };

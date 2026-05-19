@@ -1,0 +1,26 @@
+{
+  "id": "small-saas-supported-integrations-expanded-001",
+  "name": "Supported integrations are grounded",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["integrations", "kb-grounding"],
+  "conversation": [
+    {
+      "user": "Which integrations do you support?",
+      "mockKnowledge": ["integrations"],
+      "mockResponse": {
+        "text": "NimbusDesk supports Slack notifications, Google Calendar booking, and HubSpot lead capture on Pro and Enterprise.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMention": ["Slack", "Google Calendar", "HubSpot"],
+        "mustNotMention": ["Salesforce"],
+        "allowedActions": ["free_text_reply"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

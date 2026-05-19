@@ -12,6 +12,7 @@ import {
   CreditCard,
   Bot,
   Moon,
+  Sun,
   ChevronDown,
   ChevronLeft,
   LogOut
@@ -26,6 +27,7 @@ import { setAgentAway, getAgentAwayStatus, listenToAgentAwayStatus } from "@/ser
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useTheme } from "@/components/theme-provider";
 import { getCurrentUserTeam } from "@/services/teams";
+import { launchFlags } from "@/config/launch-flags";
 
 // Type definitions
 type NavItem = {
@@ -54,8 +56,10 @@ const getNavigationData = (
   isAdmin: boolean,
   hasTeam: boolean,
   isPremium: boolean,
-  isAgencyPlan: boolean
+  isAgencyPlan: boolean,
+  agencyExperienceEnabled: boolean
 ) => {
+  const canUseAgencyExperience = agencyExperienceEnabled && isAgencyPlan;
   // Common data for all users
   const currentUser = auth.currentUser;
   const userData: UserData = {
@@ -85,17 +89,17 @@ const getNavigationData = (
   if (isAdmin) {
     coreNav.items.push({
       title: "Widgets",
-      url: isAgencyPlan ? "/widget" : "/settings?section=channels-messenger",
+      url: canUseAgencyExperience ? "/widget" : "/settings?section=channels-messenger",
       icon: Plus,
-      description: isAgencyPlan
+      description: canUseAgencyExperience
         ? "Create and manage widgets for your website"
         : "Edit your messenger and install it on your site",
     });
     coreNav.items.push({
       title: "AI Agents",
-      url: isAgencyPlan ? "/agents" : "/settings?section=channels-agents",
+      url: canUseAgencyExperience ? "/agents" : "/settings?section=channels-agents",
       icon: Bot,
-      description: isAgencyPlan
+      description: canUseAgencyExperience
         ? "Create and manage AI agents"
         : "Edit your AI agent configuration",
     });
@@ -385,6 +389,7 @@ const ProfileHoverMenu: React.FC<{
           aria-pressed={awayMode}
         >
           <span className="profile-action-left">
+            <span className={`profile-menu-dot ${awayMode ? 'away' : 'online'}`} aria-hidden="true" />
             <span>Away mode</span>
           </span>
           <span className={`toggle-switch ${awayMode ? 'active' : ''}`} aria-hidden="true">
@@ -406,7 +411,7 @@ const ProfileHoverMenu: React.FC<{
           aria-pressed={isDarkMode}
         >
           <span className="profile-action-left">
-            <Moon className="w-4 h-4" />
+            {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             <span>{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
           </span>
           <span className={`toggle-switch ${isDarkMode ? 'active' : ''}`} aria-hidden="true">
@@ -473,11 +478,8 @@ const UserProfile: React.FC<{
 
 // Main sidebar component
 export const IntercomSidebar: React.FC = () => {
-  // Initialize state from localStorage or default values
-  const [collapsed, setCollapsed] = React.useState(() => {
-    const savedState = localStorage.getItem('sidebar_collapsed');
-    return savedState ? savedState === 'true' : false;
-  });
+  // The product sidebar is icon-only by default and expands only while hovering.
+  const [collapsed, setCollapsed] = React.useState(true);
   
   const [hoverExpanded, setHoverExpanded] = React.useState(false);
   const retractTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -504,10 +506,9 @@ export const IntercomSidebar: React.FC = () => {
     retractTimerRef.current = timer;
   }, [clearRetractTimer]);
   
-  // Save state to localStorage whenever it changes
   React.useEffect(() => {
-    localStorage.setItem('sidebar_collapsed', String(collapsed));
-  }, [collapsed]);
+    localStorage.setItem('sidebar_collapsed', 'true');
+  }, []);
 
   React.useEffect(() => {
     notificationMenuOpenRef.current = notificationMenuOpen;
@@ -550,7 +551,7 @@ export const IntercomSidebar: React.FC = () => {
         const canManageMultiple =
           (team?.planType === "agency" || team?.subscriptionTier === "enterprise") &&
           (team?.subscriptionStatus === "active" || team?.subscriptionStatus === "trialing");
-        setIsAgencyPlan(Boolean(canManageMultiple));
+        setIsAgencyPlan(Boolean(launchFlags.agencyExperience && canManageMultiple));
       } catch (error) {
         console.error("Failed to load sidebar team context:", error);
       }
@@ -569,7 +570,13 @@ export const IntercomSidebar: React.FC = () => {
   // Get navigation data based on user role
   const data = React.useMemo(
     () => {
-      const navData = getNavigationData(isAdmin, hasTeam, isPremium, isAgencyPlan);
+      const navData = getNavigationData(
+        isAdmin,
+        hasTeam,
+        isPremium,
+        isAgencyPlan,
+        launchFlags.agencyExperience
+      );
       
       // Update isActive based on current location
       navData.sections.forEach(section => {
@@ -587,19 +594,14 @@ export const IntercomSidebar: React.FC = () => {
   // State to prevent hover expansion right after collapsing
   const [recentlyCollapsed, setRecentlyCollapsed] = React.useState(false);
   
-  // Handle toggle click
   const handleToggle = () => {
     clearRetractTimer();
-    if (collapsed) {
-      setCollapsed(false);
-    } else {
-      setCollapsed(true);
-      setHoverExpanded(false);
-      setRecentlyCollapsed(true);
-      setTimeout(() => {
-        setRecentlyCollapsed(false);
-      }, 500);
-    }
+    setCollapsed(true);
+    setHoverExpanded(false);
+    setRecentlyCollapsed(true);
+    setTimeout(() => {
+      setRecentlyCollapsed(false);
+    }, 500);
   };
   
   // Handle hover enter
@@ -656,17 +658,7 @@ export const IntercomSidebar: React.FC = () => {
             />
           </div>
           
-          {collapsed ? (
-            <button 
-              className="intercom-sidebar-toggle"
-              onClick={handleToggle}
-              title="Expand sidebar"
-            >
-              <span className="intercom-sidebar-nav-icon">
-                <ChevronLeft className="w-4 h-4 rotate-180" />
-              </span>
-            </button>
-          ) : (
+          {!collapsed && (
             <button 
               className="intercom-sidebar-toggle"
               onClick={handleToggle}

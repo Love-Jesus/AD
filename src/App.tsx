@@ -2,11 +2,14 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { auth } from './lib/firebase';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import './components/intercom-sidebar.css'; // Import Intercom-inspired sidebar styles
 import { IntercomSidebar } from '@/components/IntercomSidebar';
 import { ActivationTour } from '@/components/onboarding/ActivationTour';
 import { SidebarProvider } from '@/components/ui/sidebar';
+import { CookieConsentBanner } from '@/components/CookieConsentBanner';
+import { launchFlags } from '@/config/launch-flags';
+import { getUserProfile } from '@/services/users';
 
 const LoginPage = lazy(() => import('./pages/login'));
 const DashboardHomePage = lazy(() => import('./pages/DashboardHomePage'));
@@ -29,7 +32,6 @@ const WidgetBuilderPage = lazy(() =>
   import('./pages/WidgetBuilderPage').then((module) => ({ default: module.WidgetBuilderPage }))
 );
 const OAuthExchangePage = lazy(() => import('./pages/oauth/exchange'));
-const LandingPage = lazy(() => import('./landingpage'));
 const SignUpPage = lazy(() => import('./pages/SignUpPage'));
 
 function RouteLoader() {
@@ -38,6 +40,14 @@ function RouteLoader() {
       <div className="animate-spin h-12 w-12 border-4 border-blue-500 rounded-full border-t-transparent"></div>
     </div>
   );
+}
+
+function ExternalMarketingRedirect() {
+  useEffect(() => {
+    window.location.replace('https://adealo.com/');
+  }, []);
+
+  return <RouteLoader />;
 }
 
 function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
@@ -79,7 +89,23 @@ function App() {
     window.addEventListener('pushstate', updateEditorFlag);
     window.addEventListener('replacestate', updateEditorFlag);
 
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      if (!currentUser) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+
+      if (!window.location.pathname.startsWith('/signup')) {
+        const profile = await getUserProfile(currentUser.uid);
+        if (!profile) {
+          await signOut(auth);
+          setUser(null);
+          setLoading(false);
+          return;
+        }
+      }
+
       setUser(currentUser);
       setLoading(false);
     });
@@ -100,7 +126,7 @@ function App() {
     <Router>
       <Suspense fallback={<RouteLoader />}>
         <Routes>
-          <Route path="/" element={user ? <Navigate to="/chat" /> : <LandingPage />} />
+          <Route path="/" element={user ? <Navigate to="/chat" /> : <ExternalMarketingRedirect />} />
           <Route path="/login" element={!user ? <LoginPage /> : <Navigate to="/chat" />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/forgot-password" element={!user ? <ForgotPasswordPage /> : <Navigate to="/chat" />} />
@@ -122,45 +148,73 @@ function App() {
             : <Navigate to="/login" />}
           />
           <Route path="/widget" element={user ?
-            <AuthenticatedLayout>
-              <WidgetsPage />
-            </AuthenticatedLayout>
+            launchFlags.agencyExperience ? (
+              <AuthenticatedLayout>
+                <WidgetsPage />
+              </AuthenticatedLayout>
+            ) : (
+              <Navigate to="/settings?section=channels-messenger" replace />
+            )
             : <Navigate to="/login" />}
           />
           <Route path="/widget/:widgetId/coverage" element={user ?
-            <AuthenticatedLayout>
-              <WidgetCoveragePage />
-            </AuthenticatedLayout>
+            launchFlags.agencyExperience ? (
+              <AuthenticatedLayout>
+                <WidgetCoveragePage />
+              </AuthenticatedLayout>
+            ) : (
+              <Navigate to="/settings?section=channels-messenger" replace />
+            )
             : <Navigate to="/login" />}
           />
           <Route path="/agents" element={user ?
-            <AuthenticatedLayout>
-              <AgentsPage />
-            </AuthenticatedLayout>
+            launchFlags.agencyExperience ? (
+              <AuthenticatedLayout>
+                <AgentsPage />
+              </AuthenticatedLayout>
+            ) : (
+              <Navigate to="/settings?section=channels-agents" replace />
+            )
             : <Navigate to="/login" />}
           />
           <Route path="/create-agent" element={user ?
-            <AuthenticatedLayout>
-              <AgentBuilderPage />
-            </AuthenticatedLayout>
+            launchFlags.agencyExperience ? (
+              <AuthenticatedLayout>
+                <AgentBuilderPage />
+              </AuthenticatedLayout>
+            ) : (
+              <Navigate to="/settings?section=channels-agents" replace />
+            )
             : <Navigate to="/login" />}
           />
           <Route path="/create-agent/:agentId" element={user ?
-            <AuthenticatedLayout>
-              <AgentBuilderPage />
-            </AuthenticatedLayout>
+            launchFlags.agencyExperience ? (
+              <AuthenticatedLayout>
+                <AgentBuilderPage />
+              </AuthenticatedLayout>
+            ) : (
+              <Navigate to="/settings?section=channels-agents" replace />
+            )
             : <Navigate to="/login" />}
           />
           <Route path="/create-widget" element={user ?
-            <AuthenticatedLayout>
-              <WidgetBuilderPage />
-            </AuthenticatedLayout>
+            launchFlags.agencyExperience ? (
+              <AuthenticatedLayout>
+                <WidgetBuilderPage />
+              </AuthenticatedLayout>
+            ) : (
+              <Navigate to="/settings?section=channels-messenger" replace />
+            )
             : <Navigate to="/login" />}
           />
           <Route path="/create-widget/:widgetId" element={user ?
-            <AuthenticatedLayout>
-              <WidgetBuilderPage />
-            </AuthenticatedLayout>
+            launchFlags.agencyExperience ? (
+              <AuthenticatedLayout>
+                <WidgetBuilderPage />
+              </AuthenticatedLayout>
+            ) : (
+              <Navigate to="/settings?section=channels-messenger" replace />
+            )
             : <Navigate to="/login" />}
           />
           <Route path="/leads" element={<Navigate to="/chat" replace />} />
@@ -190,13 +244,7 @@ function App() {
             </AuthenticatedLayout>
             : <Navigate to="/login" />}
           />
-          <Route path="/inbox/:teamId" element={user ?
-            <AuthenticatedLayout>
-              <AgentDashboardPage />
-            </AuthenticatedLayout>
-            : <Navigate to="/login" />}
-          />
-          <Route path="/inbox/:teamId/conversation/:sessionId" element={user ?
+          <Route path="/inbox/:teamId/*" element={user ?
             <AuthenticatedLayout>
               <AgentDashboardPage />
             </AuthenticatedLayout>
@@ -209,9 +257,13 @@ function App() {
             : <Navigate to="/login" />}
           />
           <Route path="/team" element={user ?
-            <AuthenticatedLayout>
-              <TeamPage />
-            </AuthenticatedLayout>
+            launchFlags.agencyExperience ? (
+              <AuthenticatedLayout>
+                <TeamPage />
+              </AuthenticatedLayout>
+            ) : (
+              <Navigate to="/settings?section=team-members" replace />
+            )
             : <Navigate to="/login" />}
           />
           <Route path="/__ops" element={user ?
@@ -222,7 +274,9 @@ function App() {
           />
           <Route path="/invitation/:token" element={<InvitationPage />} />
           <Route path="/oauth/exchange" element={<OAuthExchangePage />} />
+          <Route path="*" element={user ? <Navigate to="/chat" replace /> : <ExternalMarketingRedirect />} />
         </Routes>
+        <CookieConsentBanner />
       </Suspense>
     </Router>
   );

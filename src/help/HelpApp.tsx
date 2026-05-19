@@ -843,8 +843,8 @@ const SearchBar: React.FC<{ variant?: 'compact' | 'prominent'; enableGlobalShort
 const Sidebar: React.FC<{ onNavigate?: () => void; mobile?: boolean }> = ({ onNavigate, mobile }) => {
   const { categories, loading, error, basePath } = useHelp();
   const location = useLocation();
-  const [themeMode, setThemeMode] = useState<ThemeMode>('system');
-  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(getSystemTheme());
+  const [themeMode, setThemeMode] = useState<ThemeMode>('light');
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const brandConfig = useMemo(() => {
     const source = (window as any).__HELP_CENTER_BRAND__ || {};
     return {
@@ -855,10 +855,10 @@ const Sidebar: React.FC<{ onNavigate?: () => void; mobile?: boolean }> = ({ onNa
 
   useEffect(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode | null;
-    const initialMode: ThemeMode = saved === 'light' || saved === 'dark' ? saved : 'system';
+    const initialMode: ThemeMode = saved === 'light' || saved === 'dark' ? saved : 'light';
     setThemeMode(initialMode);
     applyThemeMode(initialMode);
-    setResolvedTheme(initialMode === 'system' ? getSystemTheme() : initialMode);
+    setResolvedTheme(initialMode);
   }, []);
 
   useEffect(() => {

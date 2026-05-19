@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, CheckCheck, MessageCircle, UserCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { auth } from '@/lib/firebase';
 import {
@@ -55,6 +55,18 @@ const getNotificationTitle = (notification: AppNotification) => {
 const getNotificationBody = (notification: AppNotification) => {
   if (notification.body) return notification.body;
   return notification.sessionId ? `Session ${notification.sessionId}` : '';
+};
+
+const getNotificationIcon = (notification: AppNotification) => {
+  switch (notification.type) {
+    case 'assignment':
+      return UserCheck;
+    case 'new_chat':
+    case 'reopen':
+    case 'mention':
+    default:
+      return MessageCircle;
+  }
 };
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ collapsed, hoverExpanded, onMenuOpenChange }) => {
@@ -182,15 +194,25 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ collapsed, h
             )}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="right" align="start" className="w-96">
-          <div className="flex items-center justify-between px-3 py-2">
-            <div className="text-sm font-semibold">Notifications</div>
+        <DropdownMenuContent
+          side="right"
+          align="start"
+          className="w-[390px] overflow-hidden rounded-2xl border-border/70 bg-background/95 p-0 shadow-[0_24px_70px_-38px_rgba(2,6,23,0.7)] backdrop-blur-xl"
+        >
+          <div className="flex items-center justify-between px-4 py-3">
+            <div>
+              <div className="text-sm font-semibold tracking-[-0.01em] text-foreground">Notifications</div>
+              <div className="text-xs text-muted-foreground">
+                {unreadNotifications.length > 0 ? `${unreadNotifications.length} unread` : 'All caught up'}
+              </div>
+            </div>
             {unreadNotifications.length > 0 && (
               <button
-                className="text-xs text-blue-500 hover:text-blue-400"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/30 px-2.5 py-1 text-xs font-medium text-foreground shadow-none hover:bg-muted"
                 onClick={handleMarkAllRead}
                 type="button"
               >
+                <CheckCheck className="h-3.5 w-3.5" />
                 Mark all as read
               </button>
             )}
@@ -198,37 +220,54 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ collapsed, h
           <DropdownMenuSeparator />
           <div className="max-h-96 overflow-y-auto">
             {notifications.length === 0 ? (
-              <div className="px-4 py-6 text-sm text-muted-foreground">
-                You’re all caught up.
+              <div className="px-4 py-8 text-center">
+                <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <Bell className="h-4 w-4" />
+                </div>
+                <div className="text-sm font-medium text-foreground">No new notifications</div>
+                <div className="mt-1 text-xs text-muted-foreground">Important inbox activity will appear here.</div>
               </div>
             ) : (
               notifications.map((notification) => {
                 const title = getNotificationTitle(notification);
                 const body = getNotificationBody(notification);
                 const isUnread = !notification.readAt;
+                const Icon = getNotificationIcon(notification);
 
                 return (
                   <button
                     key={notification.id}
-                    className={`w-full text-left px-4 py-3 border-b border-border hover:bg-muted/40 ${
-                      isUnread ? 'bg-muted/20' : ''
+                    className={`group w-full border-b border-border/60 px-4 py-3 text-left transition hover:bg-muted/40 ${
+                      isUnread ? 'bg-primary/[0.045]' : ''
                     }`}
                     onClick={() => handleNotificationClick(notification)}
                     type="button"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="text-sm font-medium text-foreground">
-                        {title}
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                          isUnread ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">
+                            {title}
+                          </div>
+                          <div className="shrink-0 text-xs text-muted-foreground">
+                            {formatTime(notification.createdAt)}
+                          </div>
+                        </div>
+                        {body && (
+                          <div className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
+                            {body}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-xs text-muted-foreground whitespace-nowrap">
-                        {formatTime(notification.createdAt)}
-                      </div>
+                      {isUnread && <span className="mt-3 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />}
                     </div>
-                    {body && (
-                      <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                        {body}
-                      </div>
-                    )}
                   </button>
                 );
               })

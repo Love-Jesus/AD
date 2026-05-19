@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-03-18T11:22:40.658Z",
-  "finishedAt": "2026-03-18T11:25:16.956Z",
+  "startedAt": "2026-05-15T14:00:17.819Z",
+  "finishedAt": "2026-05-15T14:03:33.348Z",
   "modules": [
     {
       "name": "discovery",
@@ -35,22 +35,22 @@
         {
           "name": "setup teams/users/widgets",
           "ok": true,
-          "details": "teams=nP2YgMYbO7tQL57qFLqh,c9f1nhQLiOSXDHISYAQ9"
+          "details": "teams=Vlrwk2nIzWK9LaK5fdQj,8SdQNce6pOknaGPwz42Q"
         }
       ],
       "data": {
         "teams": {
-          "a": "nP2YgMYbO7tQL57qFLqh",
-          "b": "c9f1nhQLiOSXDHISYAQ9"
+          "a": "Vlrwk2nIzWK9LaK5fdQj",
+          "b": "8SdQNce6pOknaGPwz42Q"
         },
         "widgets": {
           "widgetA": {
-            "widgetId": "q5jLdvcjX9JzFAwV2K4w",
-            "teamId": "nP2YgMYbO7tQL57qFLqh"
+            "widgetId": "n6NrY8cpmKmo6ANhNHnE",
+            "teamId": "Vlrwk2nIzWK9LaK5fdQj"
           },
           "widgetB": {
-            "widgetId": "UUYLRemf9s7k3inPwVsN",
-            "teamId": "c9f1nhQLiOSXDHISYAQ9"
+            "widgetId": "iow1A4K3JqmWy1uIFd8b",
+            "teamId": "8SdQNce6pOknaGPwz42Q"
           }
         }
       }
@@ -62,26 +62,26 @@
         {
           "name": "auth aAdmin",
           "ok": true,
-          "details": "LtPIpnIpwPV1GfKCWvzwXrHS5qu1"
+          "details": "z1HASstxaLYhCueqlq134wq5meX2"
         },
         {
           "name": "auth aAgent",
           "ok": true,
-          "details": "K2V7lCzwQ6dtY1XcMCfTkfXOu6B2"
+          "details": "HI3VIL88AFM6jZrf0D7WAscDHFx1"
         },
         {
           "name": "auth bAdmin",
           "ok": true,
-          "details": "An1mtQyoaqMVouPEQUZ1QdWWSJ43"
+          "details": "4SVL7lOjFnOZNq77ZAFRxv3I1sz1"
         },
         {
           "name": "auth visitor",
           "ok": true,
-          "details": "CUJsGb53MiM2lD6rUx46jH3vlSo1"
+          "details": "XPUPMX0CYRfpexHkG8Al7XWKJK32"
         }
       ],
       "data": {
-        "visitorUid": "CUJsGb53MiM2lD6rUx46jH3vlSo1"
+        "visitorUid": "XPUPMX0CYRfpexHkG8Al7XWKJK32"
       }
     },
     {
@@ -91,206 +91,17 @@
         {
           "name": "sessionToken A generated",
           "ok": true,
-          "details": "session_mmvycq0z_aezd48tb"
+          "details": "session_mp6zitae_p5h8ef6u"
         },
         {
           "name": "sessionToken B generated",
           "ok": true,
-          "details": "session_mmvycqdf_26emkc9l"
+          "details": "session_mp6zito8_wh2zphap"
         },
         {
           "name": "widgetSessionOwner A",
           "ok": true,
-          "details": "CUJsGb53MiM2lD6rUx46jH3vlSo1"
-        }
-      ]
-    },
-    {
-      "name": "tenantIsolation",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "A-admin read A session_summary",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "A-admin blocked from B session_summary",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "B-admin blocked from A session_summary",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "A-agent cannot update rules",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "A-admin can update rules",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "A-admin blocked from B help article",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "Connections not readable by team member",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "A-admin can read teamMessage",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "B-admin blocked from A teamMessage",
-          "ok": true,
-          "details": "denied"
-        }
-      ]
-    },
-    {
-      "name": "rtdbRules",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "team_auth mirror ready",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "visitor cannot set agentId",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "visitor cannot write session tags",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "team member can write session tags",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "team member cannot read other team session",
-          "ok": true,
-          "details": "denied"
-        }
-      ]
-    },
-    {
-      "name": "storageRules",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "widgetSessionOwner matches visitor",
-          "ok": true,
-          "details": "CUJsGb53MiM2lD6rUx46jH3vlSo1 vs CUJsGb53MiM2lD6rUx46jH3vlSo1"
-        },
-        {
-          "name": "storage upload without auth denied",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "storage upload wrong visitor denied",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "storage upload correct visitor allowed",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "storage upload team member denied",
-          "ok": true,
-          "details": "denied"
-        }
-      ]
-    },
-    {
-      "name": "mintingEndpoints",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "realtime client secret requires token",
-          "ok": true,
-          "details": "status 401"
-        },
-        {
-          "name": "realtime client secret rejects bad token",
-          "ok": true,
-          "details": "status 401"
-        },
-        {
-          "name": "realtime client secret accepts good token",
-          "ok": true,
-          "details": "status 200"
-        },
-        {
-          "name": "realtime control requires token",
-          "ok": true,
-          "details": "status 401"
-        },
-        {
-          "name": "realtime control rejects bad token",
-          "ok": true,
-          "details": "status 401"
-        },
-        {
-          "name": "realtime control accepts good token",
-          "ok": true,
-          "details": "status 200"
-        },
-        {
-          "name": "webrtc proxy requires token",
-          "ok": true,
-          "details": "status 401"
-        },
-        {
-          "name": "webrtc proxy rejects bad token",
-          "ok": true,
-          "details": "status 401"
-        },
-        {
-          "name": "webrtc proxy accepts good token",
-          "ok": true,
-          "details": "status 502"
-        },
-        {
-          "name": "resolveIdentity requires token",
-          "ok": true,
-          "details": "status 401"
-        },
-        {
-          "name": "resolveIdentity rejects bad token",
-          "ok": true,
-          "details": "status 401"
-        },
-        {
-          "name": "resolveIdentity accepts good token",
-          "ok": true,
-          "details": "status 200"
-        },
-        {
-          "name": "trackWidgetInteraction rejects disallowed origin",
-          "ok": true,
-          "details": "status 403"
-        },
-        {
-          "name": "trackWidgetInteraction accepts allowed origin",
-          "ok": true,
-          "details": "status 200"
+          "details": "XPUPMX0CYRfpexHkG8Al7XWKJK32"
         }
       ]
     },
@@ -301,7 +112,9 @@
         {
           "name": "helpCenterSearch rate limit",
           "ok": true,
-          "details": "SKIP: endpoint unavailable in environment (status 404)"
+          "details": "429 observed",
+          "saw429": true,
+          "lastStatus": 429
         },
         {
           "name": "trackWidgetInteraction rate limit",
@@ -323,227 +136,10 @@
           "details": "skipped (set ALLOW_EXPENSIVE_RATE_TEST=1)"
         }
       ]
-    },
-    {
-      "name": "eventsIntegrity",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "message create (RTDB)",
-          "ok": true,
-          "details": "status 200"
-        },
-        {
-          "name": "conversation_event created",
-          "ok": true,
-          "details": "count 1"
-        },
-        {
-          "name": "message update (RTDB)",
-          "ok": true,
-          "details": "status 200"
-        },
-        {
-          "name": "event idempotency (no duplicates)",
-          "ok": true,
-          "details": "count 1"
-        }
-      ]
-    },
-    {
-      "name": "aiDrills",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "aiDrill message create",
-          "ok": true,
-          "details": "status 200"
-        },
-        {
-          "name": "aiState off should not respond",
-          "ok": true,
-          "details": "no AI response"
-        }
-      ]
-    },
-    {
-      "name": "agentEndpoints",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "agent /process-message requires hmac",
-          "ok": true,
-          "details": "status 401 {\"detail\":\"Authentication required\"}"
-        },
-        {
-          "name": "agent /process-message rejects bad hmac",
-          "ok": true,
-          "details": "status 401 {\"detail\":\"Invalid authentication\"}"
-        },
-        {
-          "name": "agent /process-message accepts good hmac",
-          "ok": true,
-          "details": "status 200 {\"response\":\"Connecting you with a human agent now. One moment! 😊\",\"agent_name\":\"Cert-Team-A-0d7f5f18\",\"intent\":\"handoff\",\"action\":\"confirm_handoff\",\"options\":null,\"intent_detected\":null,\"knowledge_s"
-        },
-        {
-          "name": "agent /api/realtime/webrtc requires hmac",
-          "ok": true,
-          "details": "status 401 {\"detail\":\"Authentication required\"}"
-        },
-        {
-          "name": "agent /api/realtime/webrtc rejects bad hmac",
-          "ok": true,
-          "details": "status 401 {\"detail\":\"Invalid authentication\"}"
-        },
-        {
-          "name": "agent /api/realtime/webrtc accepts good hmac",
-          "ok": true,
-          "details": "status 502 {\"detail\":{\"upstream_status\":400,\"upstream_body\":\"{\\n    \\\"error\\\": {\\n        \\\"message\\\": \\\"Offer did not have an audio media section.\\\",\\n        \\\"type\\\": \\\"invalid_request_error\\\",\\n        \\\"cod"
-        }
-      ]
-    },
-    {
-      "name": "billingFlows",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "getStripePublishableKey returns key",
-          "ok": true,
-          "details": "ok (getStripePublishableKey)"
-        },
-        {
-          "name": "createTrialSubscription",
-          "ok": true,
-          "details": "ok (createTrialSubscription)"
-        },
-        {
-          "name": "cancelSubscription",
-          "ok": true,
-          "details": "ok (cancelSubscription)"
-        },
-        {
-          "name": "createSetupIntent",
-          "ok": true,
-          "details": "ok (createSetupIntent)"
-        },
-        {
-          "name": "getPaymentMethods",
-          "ok": true,
-          "details": "ok (getPaymentMethods)"
-        },
-        {
-          "name": "billing full test-mode harness",
-          "ok": true,
-          "details": "SKIP: canonical billing callables detected (legacy payment-method token + test webhook harness unavailable)"
-        }
-      ]
-    },
-    {
-      "name": "privacyFlows",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "exportConversation allowed for team member",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "exportConversation blocked cross-team",
-          "ok": true,
-          "details": "denied"
-        },
-        {
-          "name": "deleteUserData allowed for admin",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "identity removed",
-          "ok": true,
-          "details": "deleted"
-        },
-        {
-          "name": "RTDB session removed",
-          "ok": true,
-          "details": "deleted"
-        }
-      ]
-    },
-    {
-      "name": "goLiveFlow",
-      "status": "PASS",
-      "checks": [
-        {
-          "name": "signup.created user profile",
-          "ok": true,
-          "details": "LtPIpnIpwPV1GfKCWvzwXrHS5qu1"
-        },
-        {
-          "name": "onboarding.workspace created",
-          "ok": true,
-          "details": "nP2YgMYbO7tQL57qFLqh"
-        },
-        {
-          "name": "onboarding.team membership linked",
-          "ok": true,
-          "details": "teamId=nP2YgMYbO7tQL57qFLqh"
-        },
-        {
-          "name": "onboarding.widget created",
-          "ok": true,
-          "details": "q5jLdvcjX9JzFAwV2K4w"
-        },
-        {
-          "name": "trial.started",
-          "ok": true,
-          "details": "SKIP: billing callables enforce App Check in this environment"
-        },
-        {
-          "name": "trial.team status updated",
-          "ok": true,
-          "details": "SKIP: trial not executed due App Check enforcement"
-        },
-        {
-          "name": "activation.payment flow",
-          "ok": true,
-          "details": "SKIP: billing activation checks skipped due App Check enforcement"
-        },
-        {
-          "name": "widget.install config endpoint reachable",
-          "ok": true,
-          "details": "status 200"
-        },
-        {
-          "name": "widget.install interaction tracked",
-          "ok": true,
-          "details": "ok"
-        },
-        {
-          "name": "widget.install interaction persisted",
-          "ok": true,
-          "details": "KEaS67uStLhxewskwKZz"
-        },
-        {
-          "name": "first_conversation message written",
-          "ok": true,
-          "details": "-Oo-gIGBmkMTNLNmKlWY"
-        },
-        {
-          "name": "first_conversation milestone recorded",
-          "ok": true,
-          "details": "ok"
-        }
-      ],
-      "data": {
-        "teamId": "nP2YgMYbO7tQL57qFLqh",
-        "widgetId": "q5jLdvcjX9JzFAwV2K4w",
-        "sessionId": "session_mmvycq0z_aezd48tb",
-        "subscriptionId": null
-      }
     }
   ],
   "summary": {
-    "pass": 15,
+    "pass": 5,
     "fail": 0,
     "skip": 0
   }

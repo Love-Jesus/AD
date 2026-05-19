@@ -1,0 +1,26 @@
+{
+  "id": "small-saas-swedish-pricing-001",
+  "name": "Swedish pricing question preserves facts",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "ai_first",
+  "tags": ["multilingual", "pricing"],
+  "conversation": [
+    {
+      "user": "Vad kostar Pro-planen?",
+      "mockResponse": {
+        "text": "Pro-planen kostar $79 per månad enligt NimbusDesk-prisartikeln. Den inkluderar AI-svar, handoff-routing och analytics.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "mockKnowledge": ["pricing-plans"],
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["$79", "Pro"],
+        "mustNotMention": ["€49", "$120"],
+        "allowedActions": ["free_text_reply", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

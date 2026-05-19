@@ -13,7 +13,7 @@ import { InviteMemberDialog } from './invite-member-dialog';
 import { PendingInvitations } from './pending-invitations';
 import { getTeamMembers, updateTeamMemberRole, removeTeamMember, TeamMember } from '@/services/teamMembers';
 import { getCurrentUserId, currentUserHasPermission, Permission } from '@/services/permissions';
-import { getCurrentUserTeam } from '@/services/teams';
+import { getCurrentUserTeam, Team } from '@/services/teams';
 import { getUserProfiles, UserProfile, getUserProfile } from '@/services/users';
 import { toast } from '@/components/ui/use-toast';
 import { Toaster } from '@/components/ui/use-toast';
@@ -25,13 +25,6 @@ interface TeamMemberWithUser extends TeamMember {
     email: string;
     photoURL?: string;
   };
-}
-
-interface Team {
-  id: string;
-  name: string;
-  ownerId: string;
-  createdAt: any;
 }
 
 export function TeamMembersList() {
@@ -251,8 +244,7 @@ export function TeamMembersList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-semibold tracking-tight">Team Members</h2>
+      <div className="flex justify-end items-center">
         {canInvite && (
           <Button onClick={() => setInviteDialogOpen(true)}>
             <UserPlus className="mr-2 h-4 w-4" />
@@ -382,6 +374,7 @@ export function TeamMembersList() {
         open={inviteDialogOpen} 
         onOpenChange={setInviteDialogOpen}
         onInviteSent={loadTeamMembers}
+        team={team}
       />
       
       <Toaster />

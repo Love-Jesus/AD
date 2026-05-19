@@ -5,6 +5,8 @@
     "build:watch": "tsc --watch",
     "test:lifecycle": "node scripts/lifecycle-release-gate.cjs",
     "test:lifecycle:emulator": "firebase --config ../firebase.json emulators:exec --project adealo-ce238 --only firestore,database \"node scripts/lifecycle-emulator-integration.cjs\"",
+    "test:assistant:policy": "node scripts/assistant-policy-emulator-integration.cjs",
+    "test:assistant:policy:emulator": "firebase --config ../firebase.json emulators:exec --project adealo-ce238 --only firestore,database \"node scripts/assistant-policy-emulator-integration.cjs\"",
     "gate:lifecycle": "npm run build && npm run test:lifecycle",
     "qa:emails": "npm run build && node scripts/email-template-qa.cjs",
     "ops:email:dns-verify": "node scripts/email-dns-verify.cjs",
@@ -14,15 +16,16 @@
     "start": "npm run shell",
     "deploy": "firebase deploy --only functions",
     "logs": "firebase functions:log",
-    "lint": "echo 'Linting skipped'"
+    "lint": "tsc --noEmit --pretty false"
   },
   "engines": {
     "node": "24"
   },
   "main": "lib/index.js",
   "dependencies": {
-    "@pinecone-database/pinecone": "^2.2.2",
     "@hubspot/api-client": "^12.1.0",
+    "@pinecone-database/pinecone": "^2.2.2",
+    "@sentry/node": "^10.39.0",
     "@types/cors": "^2.8.17",
     "@types/csv-parse": "^1.2.2",
     "@types/json2csv": "^5.0.7",

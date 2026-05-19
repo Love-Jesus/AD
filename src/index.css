@@ -18,6 +18,16 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+  color: var(--foreground);
+}
+
+:root:not(.dark) ::selection {
+  background: color-mix(in srgb, var(--primary) 18%, #dbeafe);
+  color: #0f172a;
+}
+
 /* Keep cards clean while allowing theme borders */
 .card {
   box-shadow: none !important;
@@ -863,7 +873,7 @@ html.dark body {
 }
 
 .settings-shell.studio-slate .builder-preview-column {
-  border-left: 1px solid var(--studio-divider);
+  border-left: 0;
   padding-left: 1.75rem;
   padding-right: 1.75rem;
 }
@@ -920,9 +930,78 @@ html.dark body {
   box-shadow: none;
 }
 
+.settings-shell.studio-slate .builder-choice-card {
+  background: color-mix(in srgb, var(--studio-panel) 92%, transparent);
+  border-color: var(--studio-divider);
+}
+
+.settings-shell.studio-slate .builder-response-mode-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-shell.studio-slate .builder-response-mode-option {
+  position: relative;
+  min-height: 74px;
+  padding: 14px 14px 14px 16px;
+}
+
+.settings-shell.studio-slate .builder-response-mode-option::before {
+  content: "";
+  position: absolute;
+  inset-block: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.settings-shell.studio-slate .builder-response-mode-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  color: transparent;
+  background: color-mix(in srgb, var(--studio-subtle) 78%, var(--studio-panel));
+  border: 1px solid color-mix(in srgb, var(--studio-border) 92%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.settings-shell.studio-slate .builder-choice-card:hover {
+  background: color-mix(in srgb, var(--studio-subtle) 55%, transparent);
+  border-color: var(--studio-border-strong);
+}
+
+.settings-shell.studio-slate .builder-choice-card[data-active="true"] {
+  background: color-mix(in srgb, var(--studio-text) 7%, var(--studio-panel));
+  border-color: color-mix(in srgb, var(--studio-text) 38%, var(--studio-border));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--studio-text) 16%, transparent);
+}
+
+.settings-shell.studio-slate .builder-response-mode-option[data-active="true"]::before {
+  background: var(--studio-text);
+}
+
+.settings-shell.studio-slate .builder-response-mode-option[data-active="true"] .builder-response-mode-check {
+  color: color-mix(in srgb, var(--studio-text) 78%, transparent);
+  background: color-mix(in srgb, var(--studio-subtle) 88%, var(--studio-panel));
+  border-color: color-mix(in srgb, var(--studio-text) 28%, var(--studio-border));
+}
+
+.settings-shell.studio-slate .builder-response-mode-option[data-active="true"] .text-muted-foreground {
+  color: color-mix(in srgb, var(--studio-text-secondary) 90%, var(--primary) 10%) !important;
+}
+
 .settings-shell.studio-slate .builder-inline-note {
   background: color-mix(in srgb, var(--studio-subtle) 82%, transparent);
   border: 1px solid var(--studio-divider);
+}
+
+.settings-shell.studio-slate .builder-install-step {
+  background: color-mix(in srgb, var(--studio-panel) 94%, transparent);
+  border-color: var(--studio-divider);
 }
 
 .settings-shell.studio-slate .builder-dashed-note {
@@ -949,22 +1028,22 @@ html.dark body {
 
 .settings-shell.studio-slate .builder-preview-frame {
   border: 0;
-  background: color-mix(in srgb, var(--studio-panel) 94%, var(--studio-canvas) 6%);
+  background: transparent;
   box-shadow: none;
 }
 
 .settings-shell.studio-slate .builder-main-tab {
-  border: none !important;
+  border: 1px solid transparent !important;
   color: var(--studio-text-muted) !important;
   background: transparent !important;
   box-shadow: none !important;
 }
 
 .settings-shell.studio-slate .builder-main-tab[data-active="true"] {
-  background: transparent !important;
-  border-color: transparent !important;
+  background: color-mix(in srgb, var(--studio-text) 8%, var(--studio-panel)) !important;
+  border-color: var(--studio-divider) !important;
   color: var(--studio-text) !important;
-  box-shadow: none !important;
+  box-shadow: inset 0 -2px 0 var(--primary) !important;
 }
 
 .settings-shell.studio-slate .builder-main-tab[data-active="false"]:hover {
@@ -973,6 +1052,7 @@ html.dark body {
 }
 
 .settings-shell.studio-slate .builder-embedded-tab {
+  border: 1px solid transparent !important;
   color: var(--studio-text-muted) !important;
 }
 
@@ -982,15 +1062,16 @@ html.dark body {
 }
 
 .settings-shell.studio-slate .builder-embedded-tab[data-active="true"] {
-  background: color-mix(in srgb, var(--studio-subtle) 76%, transparent);
+  background: color-mix(in srgb, var(--studio-text) 8%, var(--studio-panel));
   border-color: var(--studio-divider) !important;
   color: var(--studio-text) !important;
+  box-shadow: inset 0 -2px 0 var(--primary);
 }
 
 .settings-shell.studio-slate .builder-theme-switch {
   position: relative;
   display: inline-grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   align-items: center;
   gap: 0;
   border-radius: 999px;
@@ -1004,7 +1085,7 @@ html.dark body {
   position: absolute;
   top: 4px;
   left: 4px;
-  width: calc(50% - 4px);
+  width: calc(33.333% - 4px);
   height: calc(100% - 8px);
   border-radius: 999px;
   background: color-mix(in srgb, var(--studio-subtle) 72%, transparent);
@@ -1017,6 +1098,10 @@ html.dark body {
 
 .settings-shell.studio-slate .builder-theme-switch[data-theme="dark"] .builder-theme-thumb {
   transform: translateX(100%);
+}
+
+.settings-shell.studio-slate .builder-theme-switch[data-theme="auto"] .builder-theme-thumb {
+  transform: translateX(200%);
 }
 
 .settings-shell.studio-slate .builder-theme-option {
@@ -1050,21 +1135,54 @@ html.dark body {
 .settings-shell.studio-slate .builder-install-tabs button[data-state="active"] {
   background: transparent !important;
   border-color: transparent !important;
-  border-bottom: 2px solid var(--studio-accent) !important;
+  border-bottom: 2px solid var(--studio-text) !important;
   color: var(--studio-text) !important;
   box-shadow: none !important;
 }
 
+.settings-shell.studio-slate .builder-style-tabs button {
+  position: relative;
+  min-width: 96px;
+  justify-content: center;
+  border-radius: 10px 10px 0 0 !important;
+}
+
+.settings-shell.studio-slate .builder-style-tabs button[data-state="active"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-bottom-color: transparent !important;
+  color: var(--studio-text) !important;
+  font-weight: 650;
+  box-shadow: none !important;
+}
+
+.settings-shell.studio-slate .builder-style-tabs button[data-state="active"]::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--studio-text);
+}
+
+.settings-shell.studio-slate .builder-install-tabs button {
+  position: relative;
+  min-width: 0;
+  border-radius: 10px 10px 0 0 !important;
+}
+
 .settings-shell.studio-slate .builder-style-tabs button[data-state="inactive"],
 .settings-shell.studio-slate .builder-install-tabs button[data-state="inactive"] {
-  color: color-mix(in srgb, var(--studio-text-muted) 88%, var(--studio-text-secondary)) !important;
+  color: color-mix(in srgb, var(--studio-text-muted) 72%, transparent) !important;
   border-color: transparent !important;
 }
 
 .settings-shell.studio-slate .builder-style-tabs button[data-state="inactive"]:hover,
 .settings-shell.studio-slate .builder-install-tabs button[data-state="inactive"]:hover {
   background: transparent !important;
-  color: var(--studio-text-secondary) !important;
+  color: color-mix(in srgb, var(--studio-text-secondary) 82%, transparent) !important;
 }
 
 .settings-shell.studio-slate [data-slot="input"],

@@ -78,6 +78,7 @@ import { getConnectionStatus, getRoutingEligibilityStatus, getVisibilityStatus }
 import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { toast } from "@/components/ui/use-toast";
+import { launchFlags } from "@/config/launch-flags";
 
 type PrimaryAction = {
   label: string;
@@ -283,10 +284,7 @@ function WorkspaceGeneralSettings({ team, onTeamUpdated }: WorkspaceGeneralSetti
   };
 
   return (
-    <SectionCard
-      title="Workspace details"
-      description="Set your workspace name and logo."
-    >
+    <SectionCard>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-3">
           <Label htmlFor="workspace-name">Workspace name</Label>
@@ -363,11 +361,20 @@ function AuditLogSettings({ teamId }: SecuritySettingsProps) {
 type SettingsHomeProps = {
   onNavigate: (sectionId: string) => void;
   isAdmin: boolean;
-  hasAIUsage: boolean;
   teamId: string | null;
+  showInboxes: boolean;
+  showAutomation: boolean;
+  showIntegrations: boolean;
 };
 
-function SettingsHome({ onNavigate, isAdmin, hasAIUsage, teamId }: SettingsHomeProps) {
+function SettingsHome({
+  onNavigate,
+  isAdmin,
+  teamId,
+  showInboxes,
+  showAutomation,
+  showIntegrations
+}: SettingsHomeProps) {
   const categoryHighlights = [
     {
       id: "general",
@@ -376,34 +383,28 @@ function SettingsHome({ onNavigate, isAdmin, hasAIUsage, teamId }: SettingsHomeP
       icon: Building
     },
     {
+      id: "channels-messenger",
+      label: "Messenger",
+      description: "Website widget setup, style, routing, and install.",
+      icon: MessagesSquare
+    },
+    {
+      id: "channels-agents",
+      label: "AI agent",
+      description: "Company context, knowledge, booking, and handoff.",
+      icon: Bot
+    },
+    {
       id: "team-members",
       label: "Team",
       description: "Teammates, roles, and access.",
       icon: Users
     },
     {
-      id: "channels-inbox-setup",
-      label: "Inboxes",
-      description: "Set up and manage Team and Personal inboxes.",
-      icon: Inbox
-    },
-    {
-      id: "workflows",
-      label: "Automation",
-      description: "Rules, routing, and proactive workflows.",
-      icon: Sparkles
-    },
-    {
       id: "help-center",
       label: "Knowledge",
       description: "Help Center and AI knowledge.",
       icon: BookOpen
-    },
-    {
-      id: "integrations",
-      label: "Integrations",
-      description: "Connected apps and API access.",
-      icon: Zap
     },
     {
       id: "audit-log",
@@ -416,7 +417,37 @@ function SettingsHome({ onNavigate, isAdmin, hasAIUsage, teamId }: SettingsHomeP
       label: "Personal",
       description: "Profile and personal preferences.",
       icon: User
-    }
+    },
+    ...(showInboxes
+      ? [
+          {
+            id: "channels-inbox-setup",
+            label: "Inboxes",
+            description: "Set up and manage Team and Personal inboxes.",
+            icon: Inbox
+          }
+        ]
+      : []),
+    ...(showAutomation
+      ? [
+          {
+            id: "workflows",
+            label: "Automation",
+            description: "Rules, routing, and proactive workflows.",
+            icon: Sparkles
+          }
+        ]
+      : []),
+    ...(showIntegrations
+      ? [
+          {
+            id: "integrations",
+            label: "Integrations",
+            description: "Connected apps and API access.",
+            icon: Zap
+          }
+        ]
+      : [])
   ].filter((category) => isAdmin || category.id === "profile");
 
   return (
@@ -1309,7 +1340,9 @@ function MessengerChannelSettings({
   const [isProvisioningPrimary, setIsProvisioningPrimary] = useState(false);
   const [pendingDeleteMessenger, setPendingDeleteMessenger] = useState<Widget | null>(null);
   const [isDeletingMessenger, setIsDeletingMessenger] = useState(false);
-  const isAgencyPlan = team?.planType === "agency" || team?.subscriptionTier === "enterprise";
+  const isAgencyPlan =
+    launchFlags.agencyExperience &&
+    (team?.planType === "agency" || team?.subscriptionTier === "enterprise");
   const canManageMultipleMessengers =
     isAgencyPlan && (team?.subscriptionStatus === "active" || team?.subscriptionStatus === "trialing");
 
@@ -1574,7 +1607,9 @@ function AgentChannelSettings({
   const [error, setError] = useState<string | null>(null);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [createMode, setCreateMode] = useState(false);
-  const isAgencyPlan = team?.planType === "agency" || team?.subscriptionTier === "enterprise";
+  const isAgencyPlan =
+    launchFlags.agencyExperience &&
+    (team?.planType === "agency" || team?.subscriptionTier === "enterprise");
   const canManageMultipleAgents =
     isAgencyPlan && (team?.subscriptionStatus === "active" || team?.subscriptionStatus === "trialing");
 
@@ -1869,27 +1904,7 @@ function AgentChannelSettings({
             )}
 
             {(createMode || selectedAgent || !hasAgents) && (
-              <div className="rounded-xl border border-border/60 bg-transparent p-4 minimal-controls">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">
-                      {createMode ? "Create agent" : "Agent configuration"}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {createMode
-                        ? "Set identity, assignment, and behavior."
-                        : selectedAgent
-                          ? `Editing ${selectedAgent.agent_name || selectedAgent.name || "selected agent"}`
-                          : "Create your first agent."}
-                    </p>
-                  </div>
-                  {!createMode && selectedAgent && (
-                    <Badge variant="outline" className="border-border bg-muted/25 text-muted-foreground">
-                      {selectedAgent.isDefault ? "Default agent" : "Custom agent"}
-                    </Badge>
-                  )}
-                </div>
-
+              <div className="rounded-xl border border-border/60 bg-card p-4 minimal-controls">
                 {isAdmin ? (
                   <AgentBuilderPage
                     embedded
@@ -1940,7 +1955,9 @@ export default function SettingsPage() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const searchPanelRef = useRef<HTMLDivElement | null>(null);
 
-  const showIntegrations = true;
+  const showSupportEmailChannel = launchFlags.supportEmailChannel;
+  const showIntegrations = launchFlags.integrations;
+  const showAutomation = launchFlags.workflows && launchFlags.advancedAutomations;
 
   const updateSearchParams = useCallback((nextSection?: string) => {
     const params = new URLSearchParams(
@@ -2040,8 +2057,10 @@ export default function SettingsPage() {
             <SettingsHome
               onNavigate={handleSectionChange}
               isAdmin={isAdmin}
-              hasAIUsage={hasAIUsage}
               teamId={teamData?.id ?? null}
+              showInboxes={showSupportEmailChannel}
+              showAutomation={showAutomation}
+              showIntegrations={showIntegrations}
             />
           ),
           keywords: ["home", "overview", "start", "setup", "dashboard", "quick actions"],
@@ -2092,71 +2111,77 @@ export default function SettingsPage() {
             component: TeamMembersList,
             keywords: ["members", "teammates", "agents", "staff", "invitations", "roles"],
           },
-          {
-            id: "team-sla-policy",
-            title: "SLA policy",
-            description: "Set workspace default response targets and warnings.",
-            icon: Clock,
-            component: () => <WorkflowsSettings mode="sla-only" />,
-            keywords: ["sla", "response target", "warning", "breach", "routing policy"],
-          },
+          ...(showAutomation
+            ? [
+                {
+                  id: "team-sla-policy",
+                  title: "SLA policy",
+                  description: "Set workspace default response targets and warnings.",
+                  icon: Clock,
+                  component: () => <WorkflowsSettings mode="sla-only" />,
+                  keywords: ["sla", "response target", "warning", "breach", "routing policy"],
+                } satisfies SettingsSection
+              ]
+            : []),
         ],
       });
 
-      categories.push({
-        id: "inboxes",
-        title: "Inboxes",
-        icon: Inbox,
-        sections: [
-          {
-            id: "channels-inbox-setup",
-            title: "Setup",
-            description: "Primary guided flow: set up Team Inbox, connect Outlook, choose from address, and apply visibility.",
-            icon: Mail,
-            component: () => (
-              <InboxSetupFlow
-                team={teamData}
-                onTeamUpdated={handleTeamUpdated}
-                onOpenSection={handleSectionChange}
-              />
-            ),
-            keywords: ["inbox setup", "outlook", "team inbox", "from address", "routing"],
-          },
-          {
-            id: "channels-inboxes",
-            title: "Inboxes",
-            description: "All configured inboxes with quick access to inbox-scoped email and routing.",
-            icon: Inbox,
-            component: () => (
-              <InboxesChannelSettings
-                team={teamData}
-              />
-            ),
-            keywords: ["inboxes", "team inbox", "personal inbox", "from address", "routing"],
-          },
-          {
-            id: "channels-email",
-            title: "Email",
-            description: "Email settings for each inbox: from address, signature, out-of-office, and checks.",
-            icon: Mail,
-            component: EmailSettings,
-            keywords: ["email", "from address", "signature", "alias", "deliverability", "spf", "dkim", "dmarc"],
-          },
-          {
-            id: "channels-team-inboxes",
-            title: "Team Inboxes",
-            description: "Team Inbox routing and mailbox mapping for shared inboxes.",
-            icon: Inbox,
-            component: () => (
-              <TeamInboxesChannelSettings
-                team={teamData}
-                onTeamUpdated={handleTeamUpdated}
-              />
-            ),
-            keywords: ["team inbox", "inboxes", "customer success", "sales inbox", "support inbox"],
-          },
-        ],
-      });
+      if (showSupportEmailChannel) {
+        categories.push({
+          id: "inboxes",
+          title: "Inboxes",
+          icon: Inbox,
+          sections: [
+            {
+              id: "channels-inbox-setup",
+              title: "Setup",
+              description: "Primary guided flow: set up Team Inbox, connect Outlook, choose from address, and apply visibility.",
+              icon: Mail,
+              component: () => (
+                <InboxSetupFlow
+                  team={teamData}
+                  onTeamUpdated={handleTeamUpdated}
+                  onOpenSection={handleSectionChange}
+                />
+              ),
+              keywords: ["inbox setup", "outlook", "team inbox", "from address", "routing"],
+            },
+            {
+              id: "channels-inboxes",
+              title: "Inboxes",
+              description: "All configured inboxes with quick access to inbox-scoped email and routing.",
+              icon: Inbox,
+              component: () => (
+                <InboxesChannelSettings
+                  team={teamData}
+                />
+              ),
+              keywords: ["inboxes", "team inbox", "personal inbox", "from address", "routing"],
+            },
+            {
+              id: "channels-email",
+              title: "Email",
+              description: "Email settings for each inbox: from address, signature, out-of-office, and checks.",
+              icon: Mail,
+              component: EmailSettings,
+              keywords: ["email", "from address", "signature", "alias", "deliverability", "spf", "dkim", "dmarc"],
+            },
+            {
+              id: "channels-team-inboxes",
+              title: "Team Inboxes",
+              description: "Team Inbox routing and mailbox mapping for shared inboxes.",
+              icon: Inbox,
+              component: () => (
+                <TeamInboxesChannelSettings
+                  team={teamData}
+                  onTeamUpdated={handleTeamUpdated}
+                />
+              ),
+              keywords: ["team inbox", "inboxes", "customer success", "sales inbox", "support inbox"],
+            },
+          ],
+        });
+      }
 
       categories.push({
         id: "channels",
@@ -2195,34 +2220,36 @@ export default function SettingsPage() {
         ],
       });
 
-      const automationSections: SettingsSection[] = [
-        {
-          id: "workflows",
-          title: "Workflows",
-          description: "Templates and rules for proactive messaging, routing, and tagging.",
-          icon: Workflow,
-          component: () => <WorkflowsSettings mode="rules-only" />,
-          keywords: ["automation", "rules", "workflows", "routing", "triggers", "proactive", "templates"],
-        },
-      ];
+      if (showAutomation) {
+        const automationSections: SettingsSection[] = [
+          {
+            id: "workflows",
+            title: "Workflows",
+            description: "Templates and rules for proactive messaging, routing, and tagging.",
+            icon: Workflow,
+            component: () => <WorkflowsSettings mode="rules-only" />,
+            keywords: ["automation", "rules", "workflows", "routing", "triggers", "proactive", "templates"],
+          },
+        ];
 
-      if (hasAIUsage) {
-        automationSections.push({
-          id: "ai-limits",
-          title: "AI limits & fallback",
-          description: "Daily caps and safe handoff behavior for AI.",
-          icon: Activity,
-          component: () => <AIUsageLimits teamId={teamData?.id ?? null} />,
-          keywords: ["ai", "limits", "budget", "usage", "tokens", "fallback"],
+        if (hasAIUsage) {
+          automationSections.push({
+            id: "ai-limits",
+            title: "AI limits & fallback",
+            description: "Daily caps and safe handoff behavior for AI.",
+            icon: Activity,
+            component: () => <AIUsageLimits teamId={teamData?.id ?? null} />,
+            keywords: ["ai", "limits", "budget", "usage", "tokens", "fallback"],
+          });
+        }
+
+        categories.push({
+          id: "automation",
+          title: "Automation",
+          icon: Sparkles,
+          sections: automationSections,
         });
       }
-
-      categories.push({
-        id: "automation",
-        title: "Automation",
-        icon: Sparkles,
-        sections: automationSections,
-      });
 
       const knowledgeSections: SettingsSection[] = [
         {
@@ -2230,7 +2257,12 @@ export default function SettingsPage() {
           title: "Help Center",
           description: "Public articles, domains, and localization.",
           icon: BookOpen,
-          component: () => <HelpCenterSettings teamId={teamData?.id ?? null} />,
+          component: () => (
+            <HelpCenterSettings
+              teamId={teamData?.id ?? null}
+              enableCustomDomains={launchFlags.helpCenterCustomDomains}
+            />
+          ),
           keywords: ["help center", "knowledge base", "articles", "domains", "languages"],
         },
       ];
@@ -2323,7 +2355,17 @@ export default function SettingsPage() {
     });
 
     return categories;
-  }, [handleRegisterMessengerHeaderSave, handleSectionChange, handleTeamUpdated, hasAIUsage, isAdmin, showIntegrations, teamData]);
+  }, [
+    handleRegisterMessengerHeaderSave,
+    handleSectionChange,
+    handleTeamUpdated,
+    hasAIUsage,
+    isAdmin,
+    showAutomation,
+    showIntegrations,
+    showSupportEmailChannel,
+    teamData
+  ]);
 
   const allSections = useMemo(
     () => settingsCategories.flatMap((category) => category.sections),

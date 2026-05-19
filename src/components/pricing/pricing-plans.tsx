@@ -183,14 +183,14 @@ export function PricingPlans({
           <div className="p-6 flex flex-col flex-grow">
             <h3 className="text-xl font-bold">Business</h3>
             <p className="text-gray-500 dark:text-gray-400 mt-2 text-sm">
-              Advanced automation and higher limits for scaling teams.
+              Higher limits and onboarding support for scaling teams.
             </p>
             <div className="mt-4 mb-6">
               <div className="flex items-baseline">
                 <span className="text-3xl font-bold">Custom</span>
               </div>
               <div className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-                Dedicated onboarding, priority AI compute, and annual contracts.
+                Dedicated onboarding, priority support, and annual contracts.
               </div>
             </div>
             <div className="space-y-4 mb-6 flex-grow">
@@ -200,8 +200,8 @@ export function PricingPlans({
                 </h4>
                 <div className="grid grid-cols-1 gap-2">
                   {[
-                    'Higher AI & voice limits',
-                    'Advanced copilot features',
+                    'Higher AI usage limits',
+                    'Priority support channels',
                     'Priority AI compute',
                     'Dedicated onboarding'
                   ].map((feature) => (

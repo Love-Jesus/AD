@@ -42,6 +42,7 @@ const firestore_1 = require("firebase-functions/v2/firestore");
 const https_1 = require("firebase-functions/v2/https");
 const admin = __importStar(require("firebase-admin"));
 const app_check_1 = require("firebase-admin/app-check");
+const firestore_2 = require("firebase-admin/firestore");
 const db = admin.firestore();
 const auth = admin.auth();
 /**
@@ -815,14 +816,14 @@ exports.getDashboardMetrics = (0, https_1.onRequest)(async (request, response) =
         // Store metrics in Firestore for caching
         await db.collection('dashboardMetrics').doc(teamId).set({
             ...metrics,
-            lastUpdated: admin.firestore.FieldValue.serverTimestamp(),
+            lastUpdated: firestore_2.FieldValue.serverTimestamp(),
             period: timePeriod
         });
         await cacheRef.set({
             teamId,
             timePeriod,
             data: metrics,
-            lastUpdated: admin.firestore.FieldValue.serverTimestamp()
+            lastUpdated: firestore_2.FieldValue.serverTimestamp()
         }, { merge: true });
         response.json({
             success: true,
@@ -855,7 +856,7 @@ exports.updateMetricsOnConversationChange = (0, firestore_1.onDocumentWritten)('
             return;
         console.log(`Marking metrics dirty for team ${teamId} due to conversation change`);
         await db.collection('dashboardMetrics').doc(teamId).set({
-            dirtyAt: admin.firestore.FieldValue.serverTimestamp(),
+            dirtyAt: firestore_2.FieldValue.serverTimestamp(),
             dirtyReason: 'conversation_change'
         }, { merge: true });
     }
@@ -873,7 +874,7 @@ exports.updateMetricsOnLeadChange = (0, firestore_1.onDocumentCreated)('leads/{l
             return;
         console.log(`Marking metrics dirty for team ${lead.teamId} due to new lead`);
         await db.collection('dashboardMetrics').doc(lead.teamId).set({
-            dirtyAt: admin.firestore.FieldValue.serverTimestamp(),
+            dirtyAt: firestore_2.FieldValue.serverTimestamp(),
             dirtyReason: 'lead_change'
         }, { merge: true });
     }
@@ -960,7 +961,7 @@ exports.refreshDashboardMetrics = (0, https_1.onRequest)({
                 const metrics = await calculateDashboardMetrics(teamId, '7d'); // Use shorter period
                 await db.collection('dashboardMetrics').doc(teamId).set({
                     ...metrics,
-                    lastUpdated: admin.firestore.FieldValue.serverTimestamp()
+                    lastUpdated: firestore_2.FieldValue.serverTimestamp()
                 });
                 console.log(`Metrics refreshed for team ${teamId}`);
             }

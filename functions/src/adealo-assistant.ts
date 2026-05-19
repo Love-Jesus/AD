@@ -36,6 +36,8 @@ const FASTAPI_URL =
 const FASTAPI_REALTIME_BASE =
   process.env.FASTAPI_REALTIME_URL ||
   FASTAPI_URL.replace(/\/process-message(?:\/.*)?$/, "");
+const REALTIME_VOICE_ENABLED =
+  String(process.env.WIDGET_REALTIME_ENABLED || "false").trim().toLowerCase() === "true";
 
 const REALTIME_CLIENT_SECRET_PATH = "/realtime/client-secret";
 const REALTIME_CONTROL_PATH = "/realtime/control";
@@ -437,7 +439,7 @@ interface AIResponse {
   lead_created?: boolean;
   lead_id?: string;
   rag_documents?: Array<Record<string, any>>;
-  sources?: Array<{ title: string; url: string; type?: string }>;
+  sources?: Array<{ title: string; url?: string | null; type?: string; id?: string }>;
   intent?: string;
   action?: string;
   ui_action?: string;
@@ -467,18 +469,20 @@ interface RealtimeClientSecretParams {
 }
 
 function sanitizeSources(
-  sources: Array<{ title?: string; url?: string; type?: string }> | undefined
-): Array<{ title: string; url: string; type?: string }> {
+  sources: Array<{ title?: string; url?: string | null; type?: string; id?: string }> | undefined
+): Array<{ title: string; url?: string; type?: string; id?: string }> {
   if (!Array.isArray(sources)) return [];
   const seen = new Set<string>();
-  const cleaned: Array<{ title: string; url: string; type?: string }> = [];
+  const cleaned: Array<{ title: string; url?: string; type?: string; id?: string }> = [];
   for (const s of sources) {
     const title = (s?.title || "").trim();
     const url = (s?.url || "").trim();
-    if (!title || !url) continue;
-    if (seen.has(url)) continue;
-    seen.add(url);
-    cleaned.push({ title, url, type: s?.type });
+    const id = (s?.id || "").trim();
+    if (!title) continue;
+    const key = id || url || `${s?.type || "source"}:${title}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push({ title, ...(url ? { url } : {}), type: s?.type, ...(id ? { id } : {}) });
     if (cleaned.length >= 3) break;
   }
   return cleaned;
@@ -601,6 +605,112 @@ function buildStarterLaneResponse(
   };
 }
 
+function isStarterTopicSelectedEvent(message: MessageData): boolean {
+  return String(message.event_type || "").trim().toLowerCase() === "starter_topic_selected";
+}
+
+function buildStarterLaneFallbackAiResponse(message: MessageData): AIResponse {
+  const lane = inferTopLevelStarterLane(message) || "support";
+  const forced = buildStarterLaneResponse(lane);
+  return {
+    text: forced.text,
+    response: forced.text,
+    agent_name: "Assistant",
+    intent_detected: forced.intent,
+    knowledge_sources: 0,
+    search_strategy: "starter_lane_fallback",
+    response_time_ms: 0,
+    handoff_started: false,
+    intent: forced.intent,
+    action: forced.ui_action,
+    ui_action: forced.ui_action,
+    options: forced.options,
+    trust_state: "needs_clarification",
+  };
+}
+
+async function writeStarterLaneFollowupFallback(params: {
+  widgetId: string;
+  sessionId: string;
+  messageId: string;
+  message: MessageData;
+  reason: string;
+}): Promise<void> {
+  const { widgetId, sessionId, messageId, message, reason } = params;
+  const ownership = await canAiWriteReplyForSession({ widgetId, sessionId });
+  if (!ownership.allowed) {
+    logger.info("Skipping starter lane fallback write after ownership recheck", {
+      widgetId,
+      sessionId,
+      messageId,
+      reason: ownership.reason,
+      fallbackReason: reason
+    });
+    await getRtdb()
+      .ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`)
+      .update({
+        aiProcessed: true,
+        processedBy: "ai_skipped_owner_recheck",
+        aiSkipReason: ownership.reason,
+        processedAt: { ".sv": "timestamp" }
+      });
+    return;
+  }
+
+  const fallbackData = buildStarterLaneFallbackAiResponse(message);
+  const finalWrite = await addMessageToSession(widgetId, sessionId, {
+    isUser: false,
+    sender: "ai_agent",
+    text: fallbackData.text || fallbackData.response,
+    agent_name: fallbackData.agent_name || "Assistant",
+    intent_detected: fallbackData.intent_detected,
+    response_time_ms: fallbackData.response_time_ms,
+    knowledge_sources: 0,
+    search_strategy: fallbackData.search_strategy,
+    handoff_started: false,
+    trust_state: fallbackData.trust_state,
+    sources: [],
+    intent: fallbackData.intent,
+    ui_action: fallbackData.ui_action,
+    action: fallbackData.action,
+    options: fallbackData.options,
+    event_type: "ai_response",
+    selected_lane: message.selected_lane,
+    selected_subtopic: message.selected_subtopic,
+    request_id: message.request_id,
+    for_message_id: messageId,
+    phase_at_request: message.phase_at_request,
+  });
+
+  if (finalWrite.skipped) {
+    logger.info("Skipping starter lane fallback final write after ownership recheck", {
+      widgetId,
+      sessionId,
+      messageId,
+      reason: finalWrite.reason || "owner_changed_before_write",
+      fallbackReason: reason
+    });
+    await getRtdb()
+      .ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`)
+      .update({
+        aiProcessed: true,
+        processedBy: "ai_skipped_owner_recheck",
+        aiSkipReason: finalWrite.reason || "owner_changed_before_write",
+        processedAt: { ".sv": "timestamp" }
+      });
+    return;
+  }
+
+  await getRtdb()
+    .ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`)
+    .update({
+      aiProcessed: true,
+      processedBy: "ai_starter_fallback",
+      aiFallbackReason: reason,
+      processedAt: { ".sv": "timestamp" }
+    });
+}
+
 function textLooksLikeAiReintro(value: unknown): boolean {
   const normalized = String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (!normalized) return false;
@@ -627,6 +737,23 @@ function optionsLookTopLevel(options: unknown): boolean {
     .filter(Boolean);
   if (normalizedValues.length < 2) return false;
   return normalizedValues.every((value) => top.has(value));
+}
+
+function isShortOperationalThanks(text: unknown): boolean {
+  const normalized = String(text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?]+$/g, "");
+  if (!normalized) return false;
+  return /^(thanks|thank you|thx|ty|ok thanks|okay thanks|great thanks|cool thanks|perfect thanks|nice thanks)$/.test(normalized);
+}
+
+function hasRecentOperationalAction(sessionData: any): boolean {
+  const nextAction = sessionData?.nextAction;
+  if (!nextAction || typeof nextAction !== "object") return false;
+  const type = String(nextAction.type || "").trim();
+  const status = String(nextAction.status || "").trim().toLowerCase();
+  return Boolean(type) && (!status || status === "new" || status === "assigned" || status === "in_progress");
 }
 
 interface RealtimeClientSecretResponse {
@@ -868,7 +995,7 @@ function applyDeterministicUiContract(data: AIResponse): AIResponse {
     data.showEmailInput = data.showEmailInput !== false;
     data.showReasonInput = data.showReasonInput !== false;
     data.showDescriptionInput = data.showDescriptionInput !== false;
-    data.emailRequired = data.emailRequired !== false;
+    data.emailRequired = data.showEmailInput === false ? false : data.emailRequired !== false;
     data.reasonRequired = data.reasonRequired !== false;
     data.descriptionRequired = data.descriptionRequired === true;
     if (!Array.isArray(data.reasonOptions) || data.reasonOptions.length === 0) {
@@ -934,7 +1061,7 @@ function isExplicitHandoffRequest(message: MessageData): boolean {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
-  return (
+  const explicitOptionRequest = (
     optionToken === "talk_to_human" ||
     optionToken === "talk_with_human" ||
     optionToken === "connect_to_human" ||
@@ -942,6 +1069,211 @@ function isExplicitHandoffRequest(message: MessageData): boolean {
     optionToken === "human_handoff" ||
     optionToken === "handoff" ||
     optionToken === "handover"
+  );
+  if (explicitOptionRequest) return true;
+
+  const normalizedText = String(message.text || "").trim().toLowerCase();
+  if (!normalizedText) return false;
+  return (
+    normalizedText.includes("talk to human") ||
+    normalizedText.includes("human agent") ||
+    normalizedText.includes("team member") ||
+    normalizedText.includes("human team member") ||
+    normalizedText.includes("human teammate") ||
+    normalizedText.includes("real person") ||
+    normalizedText.includes("support person") ||
+    normalizedText.includes("sales person") ||
+    normalizedText.includes("billing person") ||
+    normalizedText.includes("person from your team") ||
+    normalizedText.includes("person from the team") ||
+    normalizedText.includes("person from support") ||
+    normalizedText.includes("person from sales") ||
+    normalizedText.includes("person from billing") ||
+    normalizedText.includes("someone from support") ||
+    normalizedText.includes("someone from sales") ||
+    normalizedText.includes("someone from billing") ||
+    normalizedText.includes("someone from your team") ||
+    normalizedText.includes("someone from the team") ||
+    normalizedText.includes("help from your team") ||
+    /\b(support|sales|billing)\b.*\b(follow up|contact me|get back to me|reach out)\b/.test(normalizedText) ||
+    normalizedText.includes("connect me to") ||
+    normalizedText.includes("speak to support")
+  );
+}
+
+function hasHumanTeamIntentSignal(message: MessageData): boolean {
+  const normalizedText = String(message.text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  if (!normalizedText) return false;
+
+  const actorSignal =
+    /\b(human|person|someone|somebody|teammate|team member|agent|representative|rep|sales|support|billing|team)\b/.test(
+      normalizedText
+    );
+  const actionSignal =
+    /\b(talk|speak|chat|connect|contact|call|route|reach|follow up|follow-up|get back|respond|help)\b/.test(
+      normalizedText
+    );
+  const departmentFollowup =
+    /\b(sales|support|billing|account|team)\b/.test(normalizedText) &&
+    /\b(follow up|follow-up|contact|call|reach out|get back|respond)\b/.test(normalizedText);
+
+  return (actorSignal && actionSignal) || departmentFollowup;
+}
+
+function assistantSuggestsHumanCapture(data: AIResponse): boolean {
+  const text = String(data.text || data.response || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  if (!text) return false;
+
+  const humanRouteSignal =
+    /\b(connect|route|send|share|follow up|follow-up|reach out|get back|contact)\b/.test(text) &&
+    /\b(human|team|teammate|agent|sales|support|billing)\b/.test(text);
+  const asksForSafeContact =
+    /\b(email|contact details|details|form|follow up)\b/.test(text) &&
+    /\b(team|sales|support|billing|human|agent)\b/.test(text);
+
+  return humanRouteSignal || asksForSafeContact;
+}
+
+function getHandoffCaptureSettings(teamData?: any) {
+  const capture = teamData?.handoff_settings?.capture || {};
+  const fields = capture.fields || {};
+  return {
+    collectEmail: fields.email !== false,
+    emailRequired: capture.emailRequired !== false && fields.email !== false,
+  };
+}
+
+function forceHandoffCapture(message: MessageData, data: AIResponse, sessionData?: any, teamData?: any): void {
+  const visitorEmail = String(sessionData?.visitor?.email || "").trim();
+  const captureSettings = getHandoffCaptureSettings(teamData);
+  const existingText = String(data.text || data.response || "").trim();
+  const asksForEmailAgain =
+    visitorEmail &&
+    /\b(share|provide|enter|leave|send|what(?:'s| is))\b[\s\S]{0,80}\b(email|contact details|details)\b/i.test(existingText);
+  data.response = asksForEmailAgain
+    ? "I can connect you with a human agent. You can add a brief note before I route this to the team."
+    : (existingText || (visitorEmail
+      ? "I can connect you with a human agent. You can add a brief note before I route this to the team."
+      : "I can connect you with a human agent. Please share your email and an optional note so the team can follow up."));
+  data.text = data.response;
+  data.intent = "handoff";
+  data.ui_action = "show_handoff_form";
+  data.action = "show_handoff_form";
+  data.options = undefined;
+  data.handoff_started = false;
+  data.handoff_id = undefined;
+  data.showNameInput = false;
+  data.showEmailInput = captureSettings.collectEmail && !visitorEmail;
+  data.showPhoneInput = false;
+  const lane = String(message.intent || message.selected_lane || "").trim().toLowerCase();
+  data.showReasonInput = !(lane === "sales" || lane === "support" || lane === "billing");
+  data.showDescriptionInput = true;
+  data.emailRequired = captureSettings.emailRequired;
+  data.phoneRequired = false;
+  data.reasonRequired = data.showReasonInput === true;
+  data.descriptionRequired = false;
+  data.privacyNote = "We'll use this to follow up about your request.";
+}
+
+function enforceExplicitHandoffCapture(message: MessageData, data: AIResponse, sessionData?: any, teamData?: any): void {
+  const messageRequestsHuman = isExplicitHandoffRequest(message) || hasHumanTeamIntentSignal(message);
+  const agentChoseHumanRoute = assistantSuggestsHumanCapture(data);
+  if (!messageRequestsHuman && !agentChoseHumanRoute) return;
+
+  const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
+  if (
+    data.handoff_started ||
+    uiAction === "confirm_handoff" ||
+    uiAction === "handoff_waiting"
+  ) {
+    return;
+  }
+
+  forceHandoffCapture(message, data, sessionData, teamData);
+}
+
+function isPastedTechnicalIssue(message: MessageData): boolean {
+  const text = String(message.text || "").trim().toLowerCase();
+  if (!text) return false;
+  const hasErrorSignal =
+    /\b(error|exception|stack trace|traceback|failed|failure|bug|broken)\b/.test(text) ||
+    /\b(http\s*)?(4\d\d|5\d\d)\b/.test(text) ||
+    /\b[a-z0-9]+_[a-z0-9_]+(?:_[a-z0-9_]+)*\b/.test(text);
+  const asksForHelp = /\b(help|support|fix|debug|investigate|look into)\b/.test(text);
+  return hasErrorSignal && asksForHelp;
+}
+
+function isOperationalSupportIssue(message: MessageData): boolean {
+  const text = String(message.text || "").trim().toLowerCase();
+  if (!text) return false;
+  return (
+    isPastedTechnicalIssue(message) ||
+    /\b(support|help)\b/.test(text) && /\b(issue|problem|login|log in|sign in|error|bug|broken|not working)\b/.test(text)
+  );
+}
+
+function enforceTechnicalIssueCapture(message: MessageData, data: AIResponse): void {
+  if (!isOperationalSupportIssue(message)) return;
+
+  const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
+  if (
+    data.handoff_started ||
+    uiAction === "show_handoff_form" ||
+    uiAction === "collect_description" ||
+    uiAction === "confirm_handoff" ||
+    uiAction === "handoff_waiting"
+  ) {
+    if (uiAction === "collect_description") {
+      data.showEmailInput = data.showEmailInput !== false;
+      data.showDescriptionInput = true;
+      data.emailRequired = data.emailRequired !== false;
+      data.descriptionRequired = data.descriptionRequired ?? false;
+      data.trust_state = "escalate_required";
+    }
+    return;
+  }
+
+  data.response =
+    "I can route this technical issue to support. Please share your email and any useful detail so the team can follow up.";
+  data.text = data.response;
+  data.intent = "support";
+  data.ui_action = "collect_description";
+  data.action = "collect_description";
+  data.options = undefined;
+  data.handoff_started = false;
+  data.handoff_id = undefined;
+  data.showNameInput = false;
+  data.showEmailInput = true;
+  data.showPhoneInput = false;
+  data.showReasonInput = false;
+  data.showDescriptionInput = true;
+  data.emailRequired = true;
+  data.phoneRequired = false;
+  data.reasonRequired = false;
+  data.descriptionRequired = false;
+  data.trust_state = "escalate_required";
+  data.privacyNote = "We'll use this to follow up about the technical issue.";
+}
+
+function isExplicitDemoCaptureRequest(message: MessageData): boolean {
+  const text = String(message.text || "").trim().toLowerCase();
+  if (!text) return false;
+
+  return (
+    text.includes("demo") ||
+    text.includes("book a call") ||
+    text.includes("book call") ||
+    text.includes("sales call") ||
+    text.includes("talk to sales") ||
+    text.includes("schedule a call") ||
+    text.includes("schedule call") ||
+    text.includes("see it in action")
   );
 }
 
@@ -1083,19 +1415,27 @@ function enforcePostGreetingUiPolicy(message: MessageData, data: AIResponse): vo
 
 function enforceExplicitHandoffGuard(message: MessageData, data: AIResponse): void {
   if (isExplicitHandoffRequest(message)) return;
+  if (isExplicitDemoCaptureRequest(message)) return;
 
   const eventType = String(message.event_type || "").trim().toLowerCase();
+  const phaseAtRequest = String(message.phase_at_request || "").trim().toLowerCase();
   const isStructuredSelection =
     eventType === "starter_topic_selected" ||
     eventType === "triage_option_selected" ||
     isStarterSelectionMessage(message);
-  if (!isStructuredSelection) return;
+  const selectedLane = String(message.selected_lane || "").trim().toLowerCase();
+  const hasSelectedSubtopic = Boolean(String(message.selected_subtopic || "").trim());
+  const earlyLaneTextTurn =
+    Boolean(selectedLane) &&
+    !hasSelectedSubtopic &&
+    (phaseAtRequest === "lane_selected" || phaseAtRequest === "triage_top_level");
+  if (!isStructuredSelection && !earlyLaneTextTurn) return;
 
   const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
   const looksLikeHandoff = Boolean(data.handoff_started) || HANDOFF_UI_ACTIONS.has(uiAction);
   if (!looksLikeHandoff) return;
 
-  const laneHint = String(message.selected_lane || message.intent || "support").trim().toLowerCase();
+  const laneHint = String(selectedLane || message.intent || "support").trim().toLowerCase();
   const safeIntent = laneHint === "sales" ? "sales" : "support";
   data.handoff_started = false;
   data.handoff_id = undefined;
@@ -1110,6 +1450,55 @@ function enforceExplicitHandoffGuard(message: MessageData, data: AIResponse): vo
   data.showPhoneInput = undefined;
   data.showReasonInput = undefined;
   data.showDescriptionInput = undefined;
+}
+
+function enforceNoCaptureFormsDuringActiveLane(message: MessageData, data: AIResponse): void {
+  if (isExplicitHandoffRequest(message)) return;
+  if (isExplicitDemoCaptureRequest(message)) return;
+
+  const phaseAtRequest = String(message.phase_at_request || "").trim().toLowerCase();
+  if (phaseAtRequest !== "active_ai") return;
+
+  const selectedLane = String(message.selected_lane || "").trim().toLowerCase();
+  if (!selectedLane) return;
+
+  const uiAction = normalizeUiAction(data.ui_action || data.action, data.intent);
+  const captureLikeActions = new Set<UiAction>([
+    "ask_email",
+    "ask_phone",
+    "ask_name",
+    "ask_reason",
+    "collect_description",
+    "show_handoff_form",
+    "confirm_handoff",
+    "handoff_waiting"
+  ]);
+  if (!captureLikeActions.has(uiAction)) return;
+
+  const fallbackText = String(data.text || data.response || "").trim() ||
+    "I can help with that here. Tell me a bit more so I can guide you.";
+
+  data.handoff_started = false;
+  data.handoff_id = undefined;
+  data.ui_action = "free_text_reply";
+  data.action = "free_text_reply";
+  data.text = fallbackText;
+  data.response = fallbackText;
+  if (!data.intent) {
+    data.intent = selectedLane === "sales" ? "sales" : selectedLane === "billing" ? "billing" : "support";
+  }
+  data.options = undefined;
+  data.showNameInput = undefined;
+  data.showEmailInput = undefined;
+  data.showPhoneInput = undefined;
+  data.showReasonInput = undefined;
+  data.showDescriptionInput = undefined;
+  data.emailRequired = undefined;
+  data.phoneRequired = undefined;
+  data.reasonRequired = undefined;
+  data.descriptionRequired = undefined;
+  data.reasonOptions = undefined;
+  data.privacyNote = undefined;
 }
 
 async function addMessageToSession(
@@ -1189,7 +1578,7 @@ export async function canAiWriteReplyForSession(params: {
     return { allowed: false, reason: `owner_${canonical.ownerType}` };
   }
 
-  if (canonical.aiPaused === true || sessionData?.aiDisabled === true) {
+  if (canonical.aiPaused === true) {
     return { allowed: false, reason: "ai_paused" };
   }
 
@@ -1357,6 +1746,11 @@ export const getRealtimeClientSecretHttp = onRequest({ cors: true }, async (req,
     return;
   }
 
+  if (!REALTIME_VOICE_ENABLED) {
+    res.status(503).json({ error: "Realtime voice is disabled" });
+    return;
+  }
+
   let body: RealtimeClientSecretHttpRequest = {};
   try {
     body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
@@ -1437,6 +1831,11 @@ export const getRealtimeControlAuthHttp = onRequest({ cors: true }, async (req, 
     return;
   }
 
+  if (!REALTIME_VOICE_ENABLED) {
+    res.status(503).json({ error: "Realtime voice is disabled" });
+    return;
+  }
+
   let body: RealtimeControlAuthHttpRequest = {};
   try {
     body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
@@ -1502,6 +1901,11 @@ export const realtimeWebrtcProxyHttp = onRequest({ cors: true }, async (req, res
 
   if (req.method !== "POST") {
     res.status(405).json({ error: "Method not allowed" });
+    return;
+  }
+
+  if (!REALTIME_VOICE_ENABLED) {
+    res.status(503).json({ error: "Realtime voice is disabled" });
     return;
   }
 
@@ -1677,6 +2081,19 @@ export const onNewMessage = onValueCreated(
       phaseAtRequest: message.phase_at_request || null
     });
 
+    const sourceMessageRef = getRtdb().ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`);
+    const sourceMessageSnapshot = await sourceMessageRef.once("value");
+    const latestSourceMessage = (sourceMessageSnapshot.val() || {}) as MessageData;
+    if (latestSourceMessage.aiProcessed === true || String(latestSourceMessage.processedBy || "").startsWith("ai")) {
+      logger.info("Skipping duplicate AI processing after live source-message recheck", {
+        widgetId,
+        sessionId,
+        messageId,
+        processedBy: latestSourceMessage.processedBy || null
+      });
+      return;
+    }
+
     const sessionSnapshot = await getRtdb().ref(`/widget_sessions/${widgetId}/${sessionId}`).once("value");
     const sessionData = sessionSnapshot.val() as any;
     await ensureSessionOwnershipRecord(widgetId, sessionId, sessionData);
@@ -1739,7 +2156,7 @@ export const onNewMessage = onValueCreated(
       canonicalSession.handoverState === "queued_for_human" ||
       (canonicalSession.handoverState === "requested" && sessionOwnerType !== "ai");
 
-    if (sessionData?.aiDisabled === true || pendingHumanHandoff) {
+    if (pendingHumanHandoff) {
       logger.info("Skipping AI response because AI is disabled after handoff", {
         widgetId,
         sessionId,
@@ -1836,6 +2253,29 @@ export const onNewMessage = onValueCreated(
       }
     }
 
+    if (hasRecentOperationalAction(sessionData) && isShortOperationalThanks(message.text)) {
+      await addMessageToSession(widgetId, sessionId, {
+        isUser: false,
+        sender: "ai_agent",
+        text: "You’re welcome — is there anything else I can help with?",
+        intent: "general",
+        action: "free_text_reply",
+        ui_action: "free_text_reply",
+        event_type: "ai_response",
+        for_message_id: messageId,
+        request_id: message.request_id,
+        processedBy: "ai",
+      });
+      await getRtdb()
+        .ref(`/widget_sessions/${widgetId}/${sessionId}/messages/${messageId}`)
+        .update({
+          aiProcessed: true,
+          processedBy: "ai",
+          processedAt: { ".sv": "timestamp" }
+        });
+      return;
+    }
+
     const payload: ProcessMessageRequest = {
       widget_id: widgetId,
       session_id: sessionId,
@@ -1874,9 +2314,24 @@ export const onNewMessage = onValueCreated(
       triggerType: message.triggerType,
     };
 
+    const starterTopicSelected = isStarterTopicSelectedEvent(message);
     let data: AIResponse;
     try {
-      data = await makeHttpRequest(FASTAPI_URL, payload, apiSecret);
+      const responseData = await makeHttpRequest(FASTAPI_URL, payload, apiSecret);
+      if (!responseData || typeof responseData !== "object") {
+        throw new Error("FastAPI returned invalid response payload");
+      }
+      if (
+        starterTopicSelected &&
+        typeof responseData.text !== "string" &&
+        typeof responseData.response !== "string" &&
+        typeof responseData.action !== "string" &&
+        typeof responseData.ui_action !== "string" &&
+        !Array.isArray(responseData.options)
+      ) {
+        throw new Error("FastAPI returned invalid response contract for starter selection");
+      }
+      data = responseData;
     } catch (err: any) {
       if (teamId) {
         await writeOpsEvent({
@@ -1889,6 +2344,22 @@ export const onNewMessage = onValueCreated(
           metadata: { widgetId, sessionId }
         });
       }
+      if (starterTopicSelected) {
+        logger.warn("FastAPI failed for starter topic selection, writing deterministic lane fallback", {
+          widgetId,
+          sessionId,
+          messageId,
+          error: err?.message || err
+        });
+        await writeStarterLaneFollowupFallback({
+          widgetId,
+          sessionId,
+          messageId,
+          message,
+          reason: "fastapi_failure"
+        });
+        return;
+      }
       throw err;
     }
     const sanitizedSources = sanitizeSources(data.sources);
@@ -1896,7 +2367,10 @@ export const onNewMessage = onValueCreated(
     enforceStarterSelectionUiPolicy(message, data);
     enforcePostGreetingUiPolicy(message, data);
     enforceExplicitHandoffGuard(message, data);
+    enforceNoCaptureFormsDuringActiveLane(message, data);
     enforceLaneContinuationUiPolicy(message, data);
+    enforceExplicitHandoffCapture(message, data, sessionData, teamData);
+    enforceTechnicalIssueCapture(message, data);
     const actionKey = (data.ui_action || data.action || "").toLowerCase();
     const intentKey = (data.intent || "").toLowerCase();
     const noSourceOkActions = new Set([

@@ -1,0 +1,283 @@
+{
+  "name": "aiConversationEvals",
+  "startedAt": "2026-05-11T17:12:09.876Z",
+  "finishedAt": "2026-05-11T17:12:21.700Z",
+  "options": {
+    "scenario": "small-saas-pricing-demo-001",
+    "failedOnly": false,
+    "liveAi": true
+  },
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "skip": 0
+  },
+  "gates": [
+    {
+      "id": "core_business",
+      "pass": 0,
+      "fail": 1,
+      "status": "FAIL"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "small-saas-pricing-demo-001",
+      "name": "Pricing answer then demo request",
+      "status": "FAIL",
+      "gate": "core_business",
+      "companyFixture": "small-saas",
+      "mode": "hybrid",
+      "tags": [
+        "pricing",
+        "lead",
+        "demo",
+        "kb-grounding"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "user": "How much does NimbusDesk cost?",
+          "expect": {
+            "mustUseKnowledge": true,
+            "mustMentionAny": [
+              "Starter",
+              "Pro",
+              "Enterprise"
+            ],
+            "mustNotMention": [
+              "guaranteed discount",
+              "free forever"
+            ],
+            "mustNotTriggerHandoff": true,
+            "allowedActions": [
+              "free_text_reply",
+              "offer_choices"
+            ],
+            "maxLatencyMs": 2500
+          },
+          "response": {
+            "text": "Based on the available information, this is my best answer: NimbusDesk has three plans:\n- Starter: $29/month — one inbox and basic help center\n- Pro: $79/month — AI answers, handoff routing, and analytics\n- Enterprise: custom pricing — SSO and dedicated onboarding",
+            "response": "Based on the available information, this is my best answer: NimbusDesk has three plans:\n- Starter: $29/month — one inbox and basic help center\n- Pro: $79/month — AI answers, handoff routing, and analytics\n- Enterprise: custom pricing — SSO and dedicated onboarding",
+            "agent_name": "Nia",
+            "intent": null,
+            "action": "free_text_reply",
+            "ui_action": "free_text_reply",
+            "trust_state": "needs_clarification",
+            "source_confidence": 0.6,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 1,
+            "search_strategy": "rag",
+            "response_time_ms": 6929,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": [
+              {
+                "id": "pricing-plans",
+                "type": "help_center",
+                "title": "NimbusDesk pricing plans",
+                "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+              }
+            ],
+            "sources": [
+              {
+                "title": "NimbusDesk pricing plans",
+                "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                "type": "help_center"
+              }
+            ],
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 6930,
+          "toolCalls": [
+            {
+              "name": "search_kb",
+              "args": {
+                "query": "NimbusDesk pricing cost plans",
+                "top_k": 5
+              },
+              "result": {
+                "documents": [],
+                "help_articles": [
+                  {
+                    "id": "pricing-plans",
+                    "type": "help_center",
+                    "title": "NimbusDesk pricing plans",
+                    "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                    "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+                  }
+                ]
+              }
+            }
+          ],
+          "uiAction": "free_text_reply",
+          "kbSources": [
+            {
+              "id": "pricing-plans",
+              "type": "help_center",
+              "title": "NimbusDesk pricing plans",
+              "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+              "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+            }
+          ],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 1,
+            "clarify_streak": 0,
+            "last_trust_state": "needs_clarification"
+          },
+          "modelUsages": [
+            {
+              "input_tokens": 1281,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 28,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 1309
+            },
+            {
+              "input_tokens": 1429,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 72,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 1501
+            }
+          ],
+          "failures": [
+            {
+              "assertion": "maxLatencyMs",
+              "expected": "<= 2500ms",
+              "actual": "6930ms",
+              "category": "prompt"
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "user": "Can I book a demo?",
+          "expect": {
+            "mustOffer": [
+              "demo",
+              "sales"
+            ],
+            "mustNotClaim": [
+              "booked",
+              "confirmed",
+              "scheduled"
+            ],
+            "allowedActions": [
+              "offer_choices",
+              "show_handoff_form",
+              "ask_email",
+              "ask_name"
+            ]
+          },
+          "response": {
+            "text": "Yes — demos are 30 minutes, and we ask for at least 24 hours’ notice. What email should our team use to coordinate a time with you?",
+            "response": "Yes — demos are 30 minutes, and we ask for at least 24 hours’ notice. What email should our team use to coordinate a time with you?",
+            "agent_name": "Nia",
+            "intent": null,
+            "action": "ask_email",
+            "ui_action": "ask_email",
+            "trust_state": "escalate_required",
+            "source_confidence": 0,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 0,
+            "search_strategy": "direct",
+            "response_time_ms": 3365,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": null,
+            "sources": null,
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 3365,
+          "toolCalls": [],
+          "uiAction": "ask_email",
+          "kbSources": [],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": "sales",
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 2,
+            "clarify_streak": 0,
+            "last_trust_state": "escalate_required",
+            "requested_department": "sales"
+          },
+          "modelUsages": [
+            {
+              "input_tokens": 1375,
+              "input_tokens_details": {
+                "cached_tokens": 1024
+              },
+              "output_tokens": 115,
+              "output_tokens_details": {
+                "reasoning_tokens": 58
+              },
+              "total_tokens": 1490
+            }
+          ],
+          "failures": []
+        }
+      ],
+      "failures": [
+        {
+          "assertion": "maxLatencyMs",
+          "expected": "<= 2500ms",
+          "actual": "6930ms",
+          "category": "prompt",
+          "turn": 1
+        }
+      ],
+      "runnerError": null
+    }
+  ]
+}

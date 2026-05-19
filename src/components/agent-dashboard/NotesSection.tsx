@@ -14,6 +14,7 @@ interface Note {
   text: string;
   createdBy: string;
   createdByName: string;
+  createdByPhotoURL?: string | null;
   createdAt: number;
   mentions?: string[];
 }
@@ -25,44 +26,6 @@ interface NotesSectionProps {
 
 // Maximum characters to show before truncating
 const MAX_CHARS = 150;
-
-// Format relative time
-const formatRelativeTime = (timestamp: number): string => {
-  const now = Date.now();
-  const diff = now - timestamp;
-  
-  // Less than a minute
-  if (diff < 60 * 1000) {
-    return 'Just now';
-  }
-  
-  // Less than an hour
-  if (diff < 60 * 60 * 1000) {
-    const minutes = Math.floor(diff / (60 * 1000));
-    return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
-  }
-  
-  // Less than a day
-  if (diff < 24 * 60 * 60 * 1000) {
-    const hours = Math.floor(diff / (60 * 60 * 1000));
-    return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
-  }
-  
-  // Less than a week
-  if (diff < 7 * 24 * 60 * 60 * 1000) {
-    const days = Math.floor(diff / (24 * 60 * 60 * 1000));
-    return `${days} ${days === 1 ? 'day' : 'days'} ago`;
-  }
-  
-  // Format as date
-  return new Date(timestamp).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    hour12: true
-  });
-};
 
 export const NotesSection: React.FC<NotesSectionProps> = ({ sessionId, teamId }) => {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -171,12 +134,14 @@ export const NotesSection: React.FC<NotesSectionProps> = ({ sessionId, teamId })
         text: string;
         createdBy: string;
         createdByName: string;
+        createdByPhotoURL?: string | null;
         createdAt: number;
         mentions?: string[];
       } = {
         text: newNote,
         createdBy: user.uid,
         createdByName: user.displayName || 'Unknown User',
+        createdByPhotoURL: user.photoURL || null,
         createdAt: Date.now()
       };
       
@@ -260,7 +225,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({ sessionId, teamId })
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.2 }}
               ref={notesContainerRef}
-              className="flex-1 overflow-y-auto mb-4 space-y-3 max-h-[300px]"
+              className="notes-list flex-1 overflow-y-auto mb-4 space-y-3 max-h-[300px]"
               style={{ scrollBehavior: 'smooth' }}
             >
               {notes.map(note => {
@@ -273,17 +238,18 @@ export const NotesSection: React.FC<NotesSectionProps> = ({ sessionId, teamId })
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.2 }}
-                    className="rounded-lg p-3 transition-all duration-200 group shadow-sm hover:shadow"
+                    className="note-card group"
                   >
-                    <div className="flex justify-between items-start">
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center">
-                          <User className="h-3 w-3 text-primary" />
+                    <div className="note-card-header">
+                      <div className="note-author">
+                        <div className="note-avatar">
+                          {note.createdByPhotoURL ? (
+                            <img src={note.createdByPhotoURL} alt="" />
+                          ) : (
+                            <User className="h-3 w-3 text-primary" />
+                          )}
                         </div>
-                        <span className="text-xs font-medium">{note.createdByName}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {formatRelativeTime(note.createdAt)}
-                        </span>
+                        <span className="note-author-name">{note.createdByName}</span>
                       </div>
                       
                       {canDeleteNote(note) && (
@@ -307,7 +273,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({ sessionId, teamId })
                       )}
                     </div>
                     
-                    <div className="text-sm whitespace-pre-wrap font-light leading-relaxed text-foreground/90">
+                    <div className="note-text">
                       {getTruncatedText(note.text, isExpanded)}
                     </div>
                     
@@ -339,7 +305,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({ sessionId, teamId })
             value={newNote}
             onChange={(e) => setNewNote(e.target.value)}
             placeholder="Add a note..."
-            className="min-h-[80px] resize-none w-full border-muted-foreground/20 focus:border-primary/30 transition-colors"
+            className="note-input mt-3 min-h-[84px] resize-none w-full rounded-2xl border-muted-foreground/20 shadow-none transition-colors focus:border-muted-foreground/30 focus-visible:ring-0 focus-visible:ring-offset-0"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();

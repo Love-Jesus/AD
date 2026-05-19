@@ -7,6 +7,7 @@ interface SearchBarProps {
   onSearch?: (query: string) => void;
   className?: string;
   initialValue?: string;
+  hideClearButton?: boolean;
 }
 
 export interface SearchBarRef {
@@ -19,6 +20,7 @@ export const SearchBar = forwardRef<SearchBarRef, SearchBarProps>(({
   onSearch,
   className = "",
   initialValue = "",
+  hideClearButton = false,
 }, ref) => {
   const [query, setQuery] = useState(initialValue);
   const [isFocused, setIsFocused] = useState(false);
@@ -65,7 +67,7 @@ export const SearchBar = forwardRef<SearchBarRef, SearchBarProps>(({
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
       />
-      {query && (
+      {query && !hideClearButton && (
         <button className="clear-button" onClick={handleClear}>
           <X size={16} />
         </button>

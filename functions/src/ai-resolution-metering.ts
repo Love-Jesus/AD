@@ -1,6 +1,7 @@
 import { onValueCreated } from 'firebase-functions/v2/database';
 import { logger } from 'firebase-functions/v2';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getDatabase } from 'firebase-admin/database';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -8,6 +9,8 @@ import { createHash } from 'crypto';
 import { getStripe } from './services/stripe/stripe';
 import { getEmailContext, resendApiKey, sendTransactionalEmail } from './emails';
 import { hasAiIncludedPlan, normalizePlanType } from './utils/plan-normalization';
+
+const stripeSecretKey = defineSecret('STRIPE_SECRET_KEY');
 
 try {
   initializeApp();
@@ -427,6 +430,8 @@ const isAiOnlyResolutionTransition = (audit: any): boolean => {
   if (before.ownerType !== 'ai') return false;
   if (before.handoverState && before.handoverState !== 'none') return false;
   if (before.humanFollowUpRequired === true) return false;
+  const resolutionReason = String(audit.reason || after.resolvedReason || '').trim().toLowerCase();
+  if (resolutionReason === 'auto_abandoned_ai_idle' || resolutionReason === 'abandoned') return false;
   if (audit.actorType === 'agent' || audit.actorType === 'dashboard') return false;
 
   return true;
@@ -809,7 +814,8 @@ const processUsageEvent = async (eventDoc: FirebaseFirestore.QueryDocumentSnapsh
 export const processAiResolutionUsageReporting = onSchedule(
   {
     schedule: 'every 5 minutes',
-    region: 'us-central1'
+    region: 'us-central1',
+    secrets: [stripeSecretKey]
   },
   async () => {
     const snap = await db

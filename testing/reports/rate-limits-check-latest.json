@@ -1,0 +1,146 @@
+{
+  "startedAt": "2026-04-12T06:46:43.695Z",
+  "finishedAt": "2026-04-12T06:48:30.205Z",
+  "modules": [
+    {
+      "name": "discovery",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "widgets collection",
+          "ok": true,
+          "details": "widgets (top-level) detected"
+        }
+      ],
+      "data": {
+        "paths": {
+          "widgets": "widgets",
+          "teams": "teams",
+          "teamMembers": "teamMembers",
+          "conversations": "teams/{teamId}/conversations",
+          "rules": "teams/{teamId}/rules",
+          "helpArticles": "teams/{teamId}/help_articles",
+          "helpCategories": "teams/{teamId}/help_categories",
+          "opsEvents": "teams/{teamId}/ops_events",
+          "auditEvents": "teams/{teamId}/audit_events",
+          "connections": "connections",
+          "teamMessages": "teamMessages"
+        }
+      }
+    },
+    {
+      "name": "setup",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "setup teams/users/widgets",
+          "ok": true,
+          "details": "teams=qjFVc3hYXSPtS1853The,GkPdnxr3YA3rEBSgAeq3"
+        }
+      ],
+      "data": {
+        "teams": {
+          "a": "qjFVc3hYXSPtS1853The",
+          "b": "GkPdnxr3YA3rEBSgAeq3"
+        },
+        "widgets": {
+          "widgetA": {
+            "widgetId": "hGUAxEWrOpmxsgY5CyKA",
+            "teamId": "qjFVc3hYXSPtS1853The"
+          },
+          "widgetB": {
+            "widgetId": "eFxqt0WfseBQj9f6hpdp",
+            "teamId": "GkPdnxr3YA3rEBSgAeq3"
+          }
+        }
+      }
+    },
+    {
+      "name": "clientAuth",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "auth aAdmin",
+          "ok": true,
+          "details": "TNci4UXoDGOwTUmYkgo3pXMBP8G3"
+        },
+        {
+          "name": "auth aAgent",
+          "ok": true,
+          "details": "mXwTHjWBcCfvBFpaHZnuMhYVvBz2"
+        },
+        {
+          "name": "auth bAdmin",
+          "ok": true,
+          "details": "9GvUUbMh74XCtVIoC6RJjaj1WDm1"
+        },
+        {
+          "name": "auth visitor",
+          "ok": true,
+          "details": "I7CsI8FQBZMFgpiw1ijqkrWS3jy2"
+        }
+      ],
+      "data": {
+        "visitorUid": "I7CsI8FQBZMFgpiw1ijqkrWS3jy2"
+      }
+    },
+    {
+      "name": "widgetSession",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "sessionToken A generated",
+          "ok": true,
+          "details": "session_mnvei5et_al0gc2kd"
+        },
+        {
+          "name": "sessionToken B generated",
+          "ok": true,
+          "details": "session_mnvei5te_20v04tus"
+        },
+        {
+          "name": "widgetSessionOwner A",
+          "ok": true,
+          "details": "I7CsI8FQBZMFgpiw1ijqkrWS3jy2"
+        }
+      ]
+    },
+    {
+      "name": "rateLimits",
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "helpCenterSearch rate limit",
+          "ok": true,
+          "details": "429 observed",
+          "saw429": true,
+          "lastStatus": 429
+        },
+        {
+          "name": "trackWidgetInteraction rate limit",
+          "ok": true,
+          "details": "429 observed",
+          "saw429": true,
+          "lastStatus": 429
+        },
+        {
+          "name": "getRealtimeControlAuth rate limit",
+          "ok": true,
+          "details": "429 observed",
+          "saw429": true,
+          "lastStatus": 429
+        },
+        {
+          "name": "getRealtimeClientSecret rate limit",
+          "ok": true,
+          "details": "skipped (set ALLOW_EXPENSIVE_RATE_TEST=1)"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  }
+}

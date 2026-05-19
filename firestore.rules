@@ -740,7 +740,9 @@ service cloud.firestore {
         isAdmin()
       );
 
-      allow create: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.teamId != null &&
+        isTeamMember(request.resource.data.teamId);
 
       allow update: if isAuthenticated() && (
         (resource.data.teamId != null && isTeamMember(resource.data.teamId)) ||

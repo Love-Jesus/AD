@@ -128,25 +128,16 @@ exports.createSubscription = (0, https_1.onCall)({
         throw new https_1.HttpsError('invalid-argument', 'The function must be called with priceId.');
     }
     try {
-        const db = admin.firestore();
         // Resolve team context and enforce billing admin permissions
         const userId = request.auth.uid;
-        const { teamId, teamData } = await (0, billing_auth_1.getBillingContext)(userId);
+        const billingCustomer = await (0, billing_auth_1.getBillingCustomerContext)(userId);
+        const { db, teamId, teamData, userData } = billingCustomer;
         const existingStatus = teamData.subscriptionStatus;
         if (teamData.subscriptionId &&
             ['trialing', 'active', 'past_due', 'unpaid', 'incomplete'].includes(existingStatus)) {
             throw new https_1.HttpsError('failed-precondition', 'This workspace already has an active subscription.');
         }
-        // Get the user from Firestore
-        const userDoc = await db
-            .collection('users')
-            .doc(userId)
-            .get();
-        if (!userDoc.exists) {
-            throw new https_1.HttpsError('not-found', 'User not found.');
-        }
-        const userData = userDoc.data();
-        let customerId = userData?.stripeCustomerId;
+        let customerId = billingCustomer.customerId;
         const planInfo = resolvePlanInfoFromPrice(priceId);
         if (!planInfo) {
             throw new https_1.HttpsError('invalid-argument', 'Unknown Stripe price ID.');
@@ -189,17 +180,12 @@ exports.createSubscription = (0, https_1.onCall)({
         if (!customerId) {
             const customer = await stripe.customers.create(customerData);
             customerId = customer.id;
-            // Update the user document with the Stripe customer ID
-            await db
-                .collection('users')
-                .doc(userId)
-                .update({
-                stripeCustomerId: customerId
-            });
+            await (0, billing_auth_1.persistBillingCustomerId)(billingCustomer, customerId);
         }
         else {
             // Update existing customer with new information
             await stripe.customers.update(customerId, customerData);
+            await (0, billing_auth_1.persistBillingCustomerId)(billingCustomer, customerId);
         }
         // Handle payment method if provided (for immediate payment)
         if (paymentMethodId) {
@@ -509,33 +495,22 @@ exports.createPaymentIntent = (0, https_1.onCall)({ enforceAppCheck: true, secre
         throw new https_1.HttpsError('invalid-argument', 'The function must be called with an amount.');
     }
     try {
-        const { teamId } = await (0, billing_auth_1.getBillingContext)(request.auth.uid);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new https_1.HttpsError('not-found', 'User not found.');
-        }
-        const userData = userDoc.data();
-        let customerId = userData?.stripeCustomerId;
+        const billingCustomer = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
+        let customerId = billingCustomer.customerId;
         // If the user doesn't have a Stripe customer ID, create one
         if (!customerId) {
             const customer = await stripe.customers.create({
                 email: request.auth.token?.email || undefined,
                 metadata: {
-                    firebaseUID: request.auth.uid
+                    firebaseUID: request.auth.uid,
+                    teamId: billingCustomer.teamId
                 }
             });
             customerId = customer.id;
-            // Update the user document with the Stripe customer ID
-            await admin.firestore()
-                .collection('users')
-                .doc(request.auth.uid)
-                .update({
-                stripeCustomerId: customerId
-            });
+            await (0, billing_auth_1.persistBillingCustomerId)(billingCustomer, customerId);
+        }
+        else {
+            await (0, billing_auth_1.persistBillingCustomerId)(billingCustomer, customerId);
         }
         // Create the payment intent
         const paymentIntent = await stripe.paymentIntents.create({
@@ -568,19 +543,9 @@ exports.cancelSubscription = (0, https_1.onCall)({ enforceAppCheck: true, secret
         throw new https_1.HttpsError('invalid-argument', 'The function must be called with a subscriptionId.');
     }
     try {
-        const { teamId } = await (0, billing_auth_1.getBillingContext)(request.auth.uid);
+        const { teamId, customerId } = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
         // Get the subscription from Stripe
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new https_1.HttpsError('not-found', 'User not found.');
-        }
-        const userData = userDoc.data();
-        const customerId = userData?.stripeCustomerId;
         // Check if the subscription belongs to the user
         if (subscription.customer !== customerId) {
             throw new https_1.HttpsError('permission-denied', 'The subscription does not belong to the authenticated user.');
@@ -625,23 +590,13 @@ exports.updateSubscription = (0, https_1.onCall)({ enforceAppCheck: true, secret
         throw new https_1.HttpsError('invalid-argument', 'The function must be called with subscriptionId and newPriceId.');
     }
     try {
-        const { teamId } = await (0, billing_auth_1.getBillingContext)(request.auth.uid);
+        const { teamId, customerId } = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
         // Get the subscription from Stripe
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
         const planInfo = resolvePlanInfoFromPrice(newPriceId);
         if (!planInfo) {
             throw new https_1.HttpsError('invalid-argument', 'Unknown Stripe price ID.');
         }
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new https_1.HttpsError('not-found', 'User not found.');
-        }
-        const userData = userDoc.data();
-        const customerId = userData?.stripeCustomerId;
         // Check if the subscription belongs to the user
         if (subscription.customer !== customerId) {
             throw new https_1.HttpsError('permission-denied', 'The subscription does not belong to the authenticated user.');
@@ -737,17 +692,7 @@ exports.getPaymentMethods = (0, https_1.onCall)({ enforceAppCheck: true, secrets
         throw new https_1.HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
     try {
-        await (0, billing_auth_1.getBillingContext)(request.auth.uid);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new https_1.HttpsError('not-found', 'User not found.');
-        }
-        const userData = userDoc.data();
-        const customerId = userData?.stripeCustomerId;
+        const { customerId } = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
         if (!customerId) {
             return [];
         }

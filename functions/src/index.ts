@@ -1,4 +1,7 @@
 import { setGlobalOptions } from 'firebase-functions/v2';
+import { initFunctionsSentry } from './monitoring/sentry';
+
+initFunctionsSentry();
 
 // --------------------
 // Global Firebase Functions v2 Options
@@ -130,7 +133,8 @@ export { onAgentStatusChange, handleFallback, onChatSessionEnd } from './queue-m
 export {
   consumeTransitionRequests,
   recoverStaleTransitionRequests,
-  reconcileLifecycleCapacity
+  reconcileLifecycleCapacity,
+  autoCloseIdleAiConversations
 } from './lifecycle-transitions';
 
 // --------------------

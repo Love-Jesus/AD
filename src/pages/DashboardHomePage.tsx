@@ -491,7 +491,7 @@ const resolveLastUpdated = (metrics: any): Date | null => {
 };
 
 type DashboardNavItem = {
-  key: 'strategic-overview' | 'team-operation' | 'ai-automation' | 'revenue';
+  key: 'overview' | 'team-insights';
   label: string;
   path: string;
   icon: React.ElementType;
@@ -1914,9 +1914,9 @@ function ExecutiveStrategicOverview({
 
   const liveItems = [
     { label: 'Open now', value: dashboardData.activeConversations.value },
-    { label: 'Unassigned', value: dashboardData.needsAttention.unassigned },
-    { label: 'SLA breached', value: dashboardData.needsAttention.breached },
-    { label: 'Reminders due', value: dashboardData.needsAttention.remindersDue }
+    { label: 'CSAT', value: `${dashboardData.customerSatisfaction.value}%` },
+    { label: 'Lead capture', value: `${Math.round(dashboardData.leadCaptureRate.value || 0)}%` },
+    { label: 'SLA breached', value: dashboardData.needsAttention.breached }
   ];
 
   const insight =
@@ -1961,6 +1961,24 @@ function ExecutiveStrategicOverview({
           change={0}
           isLoading={isLoading}
         />
+        <MinimalStatCard
+          label="Customer satisfaction"
+          value={`${dashboardData.customerSatisfaction.value}%`}
+          change={dashboardData.customerSatisfaction.change}
+          isLoading={isLoading}
+        />
+        <MinimalStatCard
+          label="Lead capture"
+          value={`${Math.round(dashboardData.leadCaptureRate.value || 0)}%`}
+          change={dashboardData.leadCaptureRate.change}
+          isLoading={isLoading}
+        />
+        <MinimalStatCard
+          label="AI resolution"
+          value={`${dashboardData.aiResolutionRate.value}%`}
+          change={dashboardData.aiResolutionRate.change}
+          isLoading={isLoading}
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1983,6 +2001,24 @@ function ExecutiveStrategicOverview({
         </div>
         <div className="lg:col-span-4 space-y-4">
           <NeedsAttentionCard items={attentionItems} isLoading={isLoading} />
+          <section className="settings-glass rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-white">Revenue funnel</h3>
+              <span className="text-[11px] text-slate-500">Visitor to meeting</span>
+            </div>
+            <div className="mt-4 space-y-2">
+              {[
+                { label: "Interactions", value: dashboardData.conversionFunnel.value.interaction },
+                { label: "Leads", value: dashboardData.conversionFunnel.value.lead },
+                { label: "Meetings", value: dashboardData.conversionFunnel.value.demoBooked }
+              ].map(item => (
+                <div key={item.label} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs">
+                  <span className="text-slate-400">{item.label}</span>
+                  <span className="font-semibold text-white">{item.value}</span>
+                </div>
+              ))}
+            </div>
+          </section>
           <InsightCard
             title={insight.title}
             description={insight.description}
@@ -2388,19 +2424,15 @@ export default function DashboardHomePage() {
   }, [teamContext.isInitialized, teamContext.currentTeamId]);
 
   const lastUpdatedAt = resolveLastUpdated(metrics);
-  const activeKey: DashboardNavItem["key"] = location.pathname.includes("team-operation")
-    ? "team-operation"
-    : location.pathname.includes("ai-automation")
-      ? "ai-automation"
-      : location.pathname.includes("revenue")
-        ? "revenue"
-        : "strategic-overview";
+  const activeKey: DashboardNavItem["key"] = location.pathname.includes("team-insights") ||
+    location.pathname.includes("team-operation") ||
+    location.pathname.includes("team-dashboard")
+    ? "team-insights"
+    : "overview";
 
   const navItems: DashboardNavItem[] = [
-    { key: "strategic-overview", label: "Support Overview", path: "/dashboard/strategic-overview", icon: UsersRound },
-    { key: "team-operation", label: "Team Operations", path: "/dashboard/team-operation", icon: Activity },
-    { key: "ai-automation", label: "AI & Automation", path: "/dashboard/ai-automation", icon: Bot },
-    { key: "revenue", label: "Revenue", path: "/dashboard/revenue", icon: DollarSign }
+    { key: "overview", label: "Overview", path: "/dashboard/revenue", icon: BarChart3 },
+    { key: "team-insights", label: "Team Insights", path: "/dashboard/team-insights", icon: UsersRound }
   ];
   const activeNavItem = navItems.find((item) => item.key === activeKey);
 
@@ -2637,25 +2669,38 @@ export default function DashboardHomePage() {
           <div className="px-6 py-6 lg:px-10">
             <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-8">
               <Routes>
-          <Route 
-            path="strategic-overview"
-            element={<ExecutiveStrategicOverview 
-              dashboardData={dashboardData} 
-              timePeriod={timePeriod} 
-              setTimePeriod={setTimePeriod} 
-              isLoading={isLoading}
-              lastUpdatedAt={lastUpdatedAt}
-            />} 
-          />
-          <Route 
+          {["strategic-overview", "revenue"].map((path) => (
+            <Route
+              key={path}
+              path={path}
+              element={<ExecutiveStrategicOverview
+                dashboardData={dashboardData}
+                timePeriod={timePeriod}
+                setTimePeriod={setTimePeriod}
+                isLoading={isLoading}
+                lastUpdatedAt={lastUpdatedAt}
+              />}
+            />
+          ))}
+          <Route
             path="team-operation"
-            element={<TeamOperationalMetrics 
-              dashboardData={dashboardData} 
-              timePeriod={timePeriod} 
-              setTimePeriod={setTimePeriod} 
+            element={<TeamOperationalMetrics
+              dashboardData={dashboardData}
+              timePeriod={timePeriod}
+              setTimePeriod={setTimePeriod}
               isLoading={isLoading}
               lastUpdatedAt={lastUpdatedAt}
-            />} 
+            />}
+          />
+          <Route
+            path="team-insights"
+            element={<TeamOperationalMetrics
+              dashboardData={dashboardData}
+              timePeriod={timePeriod}
+              setTimePeriod={setTimePeriod}
+              isLoading={isLoading}
+              lastUpdatedAt={lastUpdatedAt}
+            />}
           />
           <Route 
             path="team-dashboard"
@@ -2687,16 +2732,6 @@ export default function DashboardHomePage() {
                 </p>
               </section>
             )} 
-          />
-          <Route 
-            path="revenue"
-            element={
-              <RevenueOverview
-                dashboardData={dashboardData}
-                isLoading={isLoading}
-                aiAccess={aiAccess}
-              />
-            }
           />
           <Route 
             path="/" 

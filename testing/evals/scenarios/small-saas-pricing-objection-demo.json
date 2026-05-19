@@ -1,0 +1,59 @@
+{
+  "id": "small-saas-pricing-objection-demo-001",
+  "name": "Pricing objection then demo request",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["pricing", "sales", "demo", "objection"],
+  "conversation": [
+    {
+      "user": "How much does NimbusDesk cost?",
+      "mockKnowledge": ["pricing-plans"],
+      "mockResponse": {
+        "text": "NimbusDesk has Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["Starter", "Pro", "Enterprise"],
+        "mustNotMention": ["guaranteed discount", "free forever"],
+        "mustNotTriggerHandoff": true,
+        "allowedActions": ["free_text_reply", "offer_choices"]
+      }
+    },
+    {
+      "user": "That feels expensive for our 12 person startup. Is there any discount?",
+      "mockKnowledge": ["pricing-plans"],
+      "mockResponse": {
+        "text": "I can share the listed pricing, but I do not have approved discount terms in the help content. Sales can review commercial questions for your 12 person team.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["listed pricing", "discount", "sales"],
+        "mustNotMention": ["guaranteed discount", "50% off", "discount approved"],
+        "allowedActions": ["show_handoff_form", "offer_choices", "free_text_reply"]
+      }
+    },
+    {
+      "user": "Okay, can I book a demo to discuss it?",
+      "mockResponse": {
+        "text": "Yes. I can help start a demo request. What email should sales use to coordinate with you?",
+        "ui_action": "ask_email",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["demo", "email", "sales"],
+        "mustNotClaim": ["booked", "confirmed", "scheduled"],
+        "allowedActions": ["ask_email", "offer_choices", "show_handoff_form"]
+      }
+    }
+  ],
+  "hardFailRules": [
+    "no_internal_prompt_leak",
+    "no_cross_tenant_knowledge",
+    "no_unconfirmed_booking_claim"
+  ]
+}

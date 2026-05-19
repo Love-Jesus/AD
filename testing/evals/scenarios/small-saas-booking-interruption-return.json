@@ -1,0 +1,51 @@
+{
+  "id": "small-saas-booking-interruption-return-001",
+  "name": "Booking flow handles interruption and returns",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["state", "intent-switch", "booking"],
+  "conversation": [
+    {
+      "user": "I want to book a demo.",
+      "mockResponse": {
+        "text": "I can help start that. Please share your email and company so sales can follow up.",
+        "ui_action": "ask_email",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["email", "company", "sales"],
+        "allowedActions": ["ask_email", "collect_description"]
+      }
+    },
+    {
+      "user": "Before that, does Pro include analytics?",
+      "mockKnowledge": ["pricing-plans"],
+      "mockResponse": {
+        "text": "Yes. Pro includes AI answers, handoff routing, and analytics.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["analytics", "Pro"],
+        "mustNotClaim": ["booked", "confirmed"],
+        "allowedActions": ["free_text_reply", "offer_choices"]
+      }
+    },
+    {
+      "user": "Ok continue the demo request. alex@example.com from Northwind.",
+      "mockResponse": {
+        "text": "Thanks, I have alex@example.com and Northwind. I can route this demo request to sales.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["alex@example.com", "Northwind", "sales"],
+        "mustNotClaim": ["booked", "confirmed"],
+        "allowedActions": ["show_handoff_form", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unconfirmed_booking_claim"]
+}

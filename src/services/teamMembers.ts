@@ -20,6 +20,7 @@ export interface TeamMember {
   teamOwnerId: string; // NEW: Denormalized team owner ID
   invitationId?: string;
   role: 'admin' | 'member';
+  teamInboxIds?: string[];
   status: 'active' | 'invited' | 'removed' | 'online' | 'away' | 'offline' | 'busy' | string;
   createdAt: any; // Firestore Timestamp
   updatedAt: any; // Firestore Timestamp
@@ -41,7 +42,8 @@ export const addTeamMember = async (
   userId: string,
   teamId: string,
   role: 'admin' | 'member' = 'member',
-  invitationId?: string
+  invitationId?: string,
+  options?: { teamInboxIds?: string[] }
 ): Promise<void> => {
   logger.debug('addTeamMember called:', { userId, teamId, role, invitationId });
 
@@ -69,6 +71,7 @@ export const addTeamMember = async (
       teamId,
       teamOwnerId, // NEW: Include owner ID
       ...(invitationId ? { invitationId } : {}),
+      ...(options?.teamInboxIds ? { teamInboxIds: options.teamInboxIds } : {}),
       role,
       status: 'active',
       updatedAt: serverTimestamp()
@@ -80,6 +83,7 @@ export const addTeamMember = async (
       teamId,
       teamOwnerId, // NEW: Include owner ID
       ...(invitationId ? { invitationId } : {}),
+      ...(options?.teamInboxIds ? { teamInboxIds: options.teamInboxIds } : {}),
       role,
       status: 'active',
       createdAt: serverTimestamp(),

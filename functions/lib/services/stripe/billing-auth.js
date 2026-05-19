@@ -34,11 +34,19 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getBillingContext = getBillingContext;
+exports.getBillingCustomerContext = getBillingCustomerContext;
+exports.persistBillingCustomerId = persistBillingCustomerId;
 const admin = __importStar(require("firebase-admin"));
 const isActiveMemberStatus = (status) => {
     if (!status)
         return true;
     return status !== 'removed' && status !== 'invited';
+};
+const normalizeCustomerId = (value) => {
+    if (typeof value !== 'string')
+        return null;
+    const trimmed = value.trim();
+    return trimmed || null;
 };
 async function getBillingContext(userId) {
     const db = admin.firestore();
@@ -73,5 +81,38 @@ async function getBillingContext(userId) {
         throw new Error('Only workspace admins can manage billing.');
     }
     return { teamId, teamData, teamMemberData };
+}
+async function getBillingCustomerContext(userId) {
+    const billing = await getBillingContext(userId);
+    const db = admin.firestore();
+    const teamRef = db.collection('teams').doc(billing.teamId);
+    const userRef = db.collection('users').doc(userId);
+    const userDoc = await userRef.get();
+    if (!userDoc.exists) {
+        throw new Error('User not found.');
+    }
+    const userData = userDoc.data() || {};
+    const teamCustomerId = normalizeCustomerId(billing.teamData.stripeCustomerId);
+    const userCustomerId = normalizeCustomerId(userData.stripeCustomerId);
+    return {
+        ...billing,
+        db,
+        teamRef,
+        userRef,
+        userData,
+        customerId: teamCustomerId || userCustomerId
+    };
+}
+async function persistBillingCustomerId(context, customerId) {
+    await Promise.all([
+        context.teamRef.set({
+            stripeCustomerId: customerId,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }),
+        context.userRef.set({
+            stripeCustomerId: customerId,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true })
+    ]);
 }
 //# sourceMappingURL=billing-auth.js.map

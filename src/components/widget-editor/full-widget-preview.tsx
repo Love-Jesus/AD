@@ -244,6 +244,8 @@ export function FullWidgetPreview({
   const homeHeadingSecondary = homeHeadings.secondary;
   const inputPlaceholder =
     widget.chatConfig?.inputPlaceholder || "Type your message...";
+  const startConversationLabel =
+    widget.chatConfig?.startConversationLabel?.trim() || "Start conversation";
   const showHelp = widget.features?.helpSearch !== false;
   const showDemo = widget.features?.scheduleDemo === true;
   const statusText = getPreviewStatus(widget);
@@ -358,7 +360,7 @@ export function FullWidgetPreview({
 
   const helpArticles = [
     { title: "Set up your widget in 2 minutes", excerpt: "Install, verify domain, and publish." },
-    { title: "Route conversations to AI or humans", excerpt: "Choose human-first, AI-first, or hybrid." },
+    { title: "Route conversations to AI or humans", excerpt: "Choose Human-Only, AI-first, or hybrid." },
     { title: "Book demo flow best practices", excerpt: "Trigger demo CTA only on high-intent pages." }
   ];
   const previewThreads = [
@@ -650,7 +652,7 @@ export function FullWidgetPreview({
                 className="preview-v2-primary preview-v2-messages-cta"
                 onClick={() => setActivePreviewMode("conversation")}
               >
-                Start conversation
+                {startConversationLabel}
               </button>
             </div>
           )}

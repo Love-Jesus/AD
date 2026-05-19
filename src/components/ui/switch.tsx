@@ -9,10 +9,11 @@ const Switch = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
     className={cn(
-      "inline-flex h-[24px] w-[46px] flex-shrink-0 items-center rounded-full border border-white/15 p-0 transition-colors",
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40 focus-visible:ring-offset-2",
+      "inline-flex h-[24px] w-[46px] flex-shrink-0 items-center rounded-full border p-0 transition-colors",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/30 focus-visible:ring-offset-2",
       "disabled:cursor-not-allowed disabled:opacity-50",
-      "bg-white/10 data-[state=checked]:bg-cyan-400/70",
+      "border-slate-300 bg-slate-100 data-[state=checked]:border-neutral-950 data-[state=checked]:bg-neutral-950",
+      "dark:border-white/20 dark:bg-white/10 dark:data-[state=checked]:border-white/80 dark:data-[state=checked]:bg-white",
       className
     )}
     style={{
@@ -25,9 +26,10 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        "pointer-events-none block h-[20px] w-[20px] rounded-full shadow-lg",
+        "pointer-events-none block h-[20px] w-[20px] rounded-full shadow-sm ring-1 ring-black/5",
         "transform transition-transform duration-200",
-        "data-[state=checked]:bg-white data-[state=unchecked]:bg-slate-200 data-[state=checked]:translate-x-[22px] data-[state=unchecked]:translate-x-0"
+        "data-[state=checked]:bg-neutral-300 data-[state=unchecked]:bg-white data-[state=checked]:translate-x-[22px] data-[state=unchecked]:translate-x-0",
+        "dark:data-[state=checked]:bg-neutral-700 dark:data-[state=unchecked]:bg-slate-200"
       )}
       style={{
         position: 'absolute',

@@ -29,7 +29,8 @@ export const createInvitation = async (
   teamId: string,
   role: 'admin' | 'member',
   createdBy: string,
-  teamOwnerId: string  // ADD THIS PARAMETER
+  teamOwnerId: string,
+  options?: { teamInboxIds?: string[] }
 ): Promise<string> => {
   // Check if an invitation already exists for this email and team
   const existingInvitation = await getInvitationByEmailAndTeam(email, teamId);
@@ -61,6 +62,7 @@ export const createInvitation = async (
     token,
     status: 'pending',
     role,
+    ...(options?.teamInboxIds ? { teamInboxIds: options.teamInboxIds } : {}),
     createdBy,
     createdAt: serverTimestamp(),
     expiresAt,

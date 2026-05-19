@@ -17,10 +17,14 @@ if (!admin.apps.length) {
   admin.initializeApp();
 }
 
+const API_SECRET = defineSecret('API_SECRET');
+const AGENT_BASE_URL = defineSecret('AGENT_BASE_URL');
+const OPENAI_API_KEY = defineSecret('OPENAI_API_KEY');
+
 let openaiClient: OpenAI | null = null;
 function getOpenAI(): OpenAI {
   if (!openaiClient) {
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = OPENAI_API_KEY.value() || process.env.OPENAI_API_KEY;
     if (!apiKey) throw new Error('OPENAI_API_KEY environment variable is required');
     openaiClient = new OpenAI({ apiKey });
   }
@@ -38,9 +42,6 @@ const getRtdb = () => {
   return rtdbInstance;
 };
 const CACHE_TTL = 5 * 60 * 1000;
-
-const API_SECRET = defineSecret('API_SECRET');
-const AGENT_BASE_URL = defineSecret('AGENT_BASE_URL');
 
 async function ensureTeamAIEnabled(teamId: string): Promise<void> {
   const teamDoc = await admin.firestore().collection('teams').doc(teamId).get();
@@ -102,7 +103,8 @@ async function assertTeamMember(uid: string, teamId: string): Promise<void> {
   if (!data?.teamId || data.teamId !== teamId) {
     throw new Error('Not a team member');
   }
-  if (data?.status && data.status !== 'active') {
+  const inactiveStatuses = new Set(['removed', 'invited']);
+  if (data?.status && inactiveStatuses.has(String(data.status).toLowerCase())) {
     throw new Error('Not an active team member');
   }
 }
@@ -500,7 +502,7 @@ const CommandParserSchema = {
 // --- Cloud Functions ---
 
 export const generateCopilotResponse = onCall(
-  { enforceAppCheck: true, region: 'us-central1', memory: '512MiB', timeoutSeconds: 60, maxInstances: 10, secrets: [API_SECRET, AGENT_BASE_URL] },
+  { enforceAppCheck: true, region: 'us-central1', memory: '512MiB', timeoutSeconds: 60, maxInstances: 10, secrets: [API_SECRET, AGENT_BASE_URL, OPENAI_API_KEY] },
   async (request) => {
     try {
       if (!request.auth) {
@@ -688,7 +690,7 @@ export const generateCopilotResponse = onCall(
 );
 
 export const parseCopilotCommand = onCall(
-  { enforceAppCheck: true, region: 'us-central1', memory: '256MiB', timeoutSeconds: 30, maxInstances: 10 },
+  { enforceAppCheck: true, region: 'us-central1', memory: '256MiB', timeoutSeconds: 30, maxInstances: 10, secrets: [OPENAI_API_KEY] },
   async (request) => {
     try {
       if (!request.auth) {

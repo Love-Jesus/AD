@@ -298,6 +298,7 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
     content,
     onUpdate: ({ editor }) => {
       const html = editor.getHTML();
+      prevContentRef.current = html;
       onChange(html);
       
       // Check if content is truly empty (just empty paragraphs)
@@ -314,6 +315,16 @@ export const TipTapEditor: React.FC<TipTapEditorProps> = ({
       },
     },
   }, [teammates]); // Add teammates as a dependency to re-initialize editor when teammates change
+
+  useEffect(() => {
+    if (!editor) return;
+    const normalizedContent = content || "";
+    if (normalizedContent !== prevContentRef.current && normalizedContent !== editor.getHTML()) {
+      editor.commands.setContent(normalizedContent, false);
+      prevContentRef.current = normalizedContent;
+      onContentEmpty?.(!normalizedContent || normalizedContent === "<p></p>");
+    }
+  }, [content, editor, onContentEmpty]);
 
   // Handle key down events with proper dependency updates
   useEffect(() => {

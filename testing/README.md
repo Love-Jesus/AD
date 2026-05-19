@@ -53,6 +53,40 @@ To run only the launch-critical flow checks (signup -> onboarding -> trial -> pa
 npm run run:go-live
 ```
 
+## AI conversation evals
+To run the offline MVP AI eval harness:
+```bash
+npm run run:ai-evals
+```
+
+Useful focused runs:
+```bash
+node run.mjs --only aiConversationEvals --scenario small-saas-pricing-demo-001 --verbose
+node run.mjs --only aiConversationEvals --failed --verbose
+```
+
+By default, the harness loads company fixtures and scenario JSON from `evals/`, runs each conversation through the real agent `process_message` path with deterministic mocked OpenAI/KB/tool dependencies, and writes:
+
+- `reports/ai-conversation-evals/latest.json`
+- `reports/ai-conversation-evals/latest.md`
+- timestamped history reports under `reports/ai-conversation-evals/history/`
+
+This module is offline-only and does not require Firebase staging env vars.
+
+To spend OpenAI API tokens and let the real model generate replies through the agent path, set `OPENAI_API_KEY` and add `--live-ai`:
+```bash
+OPENAI_API_KEY=... node run.mjs --only aiConversationEvals --scenario small-saas-pricing-demo-001 --live-ai --verbose
+```
+
+Live AI mode still uses fixture KB/tool data by default, so it tests model behavior against controlled company knowledge without creating real bookings, handoffs, or CRM records.
+
+Phase 1 live fixture batch:
+```bash
+OPENAI_API_KEY=... node run.mjs --only aiConversationEvals --live-ai --kb-source=fixture --batch=critical15 --max-live-cost 10 --max-turns 8 --verbose
+```
+
+Phase 1 live reports include run IDs, git commit, model/provider metadata, token usage, estimated cost, live-agent-path proof, transcripts, KB sources, tool calls, UI actions, failures, severity, and fix category. Phase 1 intentionally does not include AI judge, staging KB, Playwright, or full grounding validation.
+
 ## Billing edge-case module
 ```bash
 npm run run:billing

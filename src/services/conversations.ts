@@ -44,7 +44,7 @@ const DEFAULT_SLA_TARGET_SECONDS = 5 * 60;
 export const mapConversationToSession = (conversation: any, docId: string): AgentSession => {
   const teamId = conversation?.teamId || '';
   const conversationId = conversation?.conversationId || docId;
-  const sessionId = conversation?.sessionId || conversation?.lastSessionId || conversationId;
+  const sessionId = conversation?.lastSessionId || conversation?.sessionId || conversationId;
   const widgetId =
     conversation?.widgetId ||
     conversation?.lastWidgetId ||

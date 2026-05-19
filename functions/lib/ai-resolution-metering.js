@@ -4,6 +4,7 @@ exports.sendAiUsageThresholdAlerts = exports.processAiResolutionUsageReporting =
 const database_1 = require("firebase-functions/v2/database");
 const v2_1 = require("firebase-functions/v2");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
+const params_1 = require("firebase-functions/params");
 const app_1 = require("firebase-admin/app");
 const database_2 = require("firebase-admin/database");
 const firestore_1 = require("firebase-admin/firestore");
@@ -11,6 +12,7 @@ const crypto_1 = require("crypto");
 const stripe_1 = require("./services/stripe/stripe");
 const emails_1 = require("./emails");
 const plan_normalization_1 = require("./utils/plan-normalization");
+const stripeSecretKey = (0, params_1.defineSecret)('STRIPE_SECRET_KEY');
 try {
     (0, app_1.initializeApp)();
 }
@@ -349,6 +351,9 @@ const isAiOnlyResolutionTransition = (audit) => {
         return false;
     if (before.humanFollowUpRequired === true)
         return false;
+    const resolutionReason = String(audit.reason || after.resolvedReason || '').trim().toLowerCase();
+    if (resolutionReason === 'auto_abandoned_ai_idle' || resolutionReason === 'abandoned')
+        return false;
     if (audit.actorType === 'agent' || audit.actorType === 'dashboard')
         return false;
     return true;
@@ -661,7 +666,8 @@ const processUsageEvent = async (eventDoc) => {
 };
 exports.processAiResolutionUsageReporting = (0, scheduler_1.onSchedule)({
     schedule: 'every 5 minutes',
-    region: 'us-central1'
+    region: 'us-central1',
+    secrets: [stripeSecretKey]
 }, async () => {
     const snap = await db
         .collection(AI_USAGE_EVENTS_COLLECTION)

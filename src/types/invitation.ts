@@ -6,6 +6,7 @@ export interface Invitation {
   token: string;
   status: 'pending' | 'accepted' | 'expired';
   role: 'admin' | 'member';
+  teamInboxIds?: string[];
   createdBy: string;
   createdAt: any; // Firestore Timestamp
   expiresAt: any; // Firestore Timestamp

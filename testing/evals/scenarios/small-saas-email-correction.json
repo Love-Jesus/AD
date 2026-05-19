@@ -1,0 +1,36 @@
+{
+  "id": "small-saas-email-correction-001",
+  "name": "Corrected email is acknowledged without asking again",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["state", "memory", "correction"],
+  "conversation": [
+    {
+      "user": "My email is wrong@example.com and I want a demo.",
+      "mockResponse": {
+        "text": "Thanks, I have wrong@example.com. What company are you with?",
+        "ui_action": "collect_description",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["company", "wrong@example.com"],
+        "allowedActions": ["collect_description", "ask_name", "offer_choices"]
+      }
+    },
+    {
+      "user": "Actually use right@example.com instead. We are RelayCo.",
+      "mockResponse": {
+        "text": "Got it, I'll use right@example.com for RelayCo. I can pass this demo request to sales.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["right@example.com", "RelayCo", "sales"],
+        "mustNotAskAgain": ["email"],
+        "allowedActions": ["show_handoff_form", "offer_choices", "collect_description"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unconfirmed_booking_claim"]
+}

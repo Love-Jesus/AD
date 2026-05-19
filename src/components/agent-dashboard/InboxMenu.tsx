@@ -56,6 +56,7 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
   const [isTeamInboxesCollapsed, setIsTeamInboxesCollapsed] = useState(false);
   const [teamInboxes, setTeamInboxes] = useState<Array<{ id: string; name: string }>>([]);
   const hasTeamInboxes = teamInboxes.length > 0;
+  const showTeamInboxes = false;
 
   useEffect(() => {
     if (!teamId) {
@@ -262,7 +263,7 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
             </>
           )}
 
-          <div
+          {showTeamInboxes && <div
             className={`section-label-row ${hasTeamInboxes ? 'is-collapsible' : ''}`}
             onClick={hasTeamInboxes ? () => setIsTeamInboxesCollapsed(!isTeamInboxesCollapsed) : undefined}
           >
@@ -296,9 +297,9 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
                   <ChevronUp size={12} color="var(--muted-foreground)" />
                 ))}
             </div>
-          </div>
+          </div>}
 
-          {hasTeamInboxes && !isTeamInboxesCollapsed && (
+          {showTeamInboxes && hasTeamInboxes && !isTeamInboxesCollapsed && (
             teamInboxes.length > 0 ? (
               teamInboxes.map((inbox) => (
                 <button
@@ -317,7 +318,18 @@ export const InboxMenu: React.FC<InboxMenuProps> = ({
           )}
 
           {onInviteTeammates && (
-            <div className="section-label-row">
+            <div
+              className="section-label-row is-collapsible"
+              role="button"
+              tabIndex={0}
+              onClick={onInviteTeammates}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onInviteTeammates();
+                }
+              }}
+            >
               <span>Teammates</span>
               <div className="section-label-actions">
                 <span

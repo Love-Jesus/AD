@@ -366,6 +366,30 @@ function runOwnershipAndNoopCases() {
   });
   assert.equal(explicitBypass.resultType, 'applied');
   assert.equal(explicitBypass.state.ownerType, 'agent');
+
+  const aiResumeHarness = createHarness({
+    modeAtCreation: 'ai_first',
+    allowAIAtCreation: true,
+    status: 'waiting_on_team',
+    ownerType: 'queue',
+    ownerId: null,
+    handoverState: 'queued_for_human',
+    humanFollowUpRequired: false,
+    aiPaused: true,
+    teamId: 'team_1',
+    aiOwnerId: 'ai_agent_default',
+    aiOwnerName: 'Adealo AI',
+  });
+
+  const aiResume = aiResumeHarness.apply({
+    action: 'ai_resume',
+    actorType: 'system',
+    actorId: 'system',
+    idempotencyKey: 'ai_resume_with_owner',
+  });
+  assert.equal(aiResume.resultType, 'applied');
+  assert.equal(aiResume.state.ownerType, 'ai');
+  assert.equal(aiResume.state.ownerId, 'ai_agent_default');
 }
 
 function run() {

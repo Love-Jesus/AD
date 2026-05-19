@@ -54,17 +54,7 @@ exports.addPaymentMethod = (0, https_1.onCall)({ enforceAppCheck: true, secrets:
         throw new Error('The function must be called with a paymentMethodId.');
     }
     try {
-        await (0, billing_auth_1.getBillingContext)(request.auth.uid);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new Error('User not found.');
-        }
-        const userData = userDoc.data();
-        const customerId = userData?.stripeCustomerId;
+        const { customerId } = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
         if (!customerId) {
             throw new Error('User does not have a Stripe customer ID.');
         }
@@ -93,17 +83,7 @@ exports.removePaymentMethod = (0, https_1.onCall)({ enforceAppCheck: true, secre
         throw new Error('The function must be called with a paymentMethodId.');
     }
     try {
-        await (0, billing_auth_1.getBillingContext)(request.auth.uid);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new Error('User not found.');
-        }
-        const userData = userDoc.data();
-        const customerId = userData?.stripeCustomerId;
+        const { customerId } = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
         if (!customerId) {
             throw new Error('User does not have a Stripe customer ID.');
         }
@@ -135,17 +115,7 @@ exports.setDefaultPaymentMethod = (0, https_1.onCall)({ enforceAppCheck: true, s
         throw new Error('The function must be called with a paymentMethodId.');
     }
     try {
-        await (0, billing_auth_1.getBillingContext)(request.auth.uid);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new Error('User not found.');
-        }
-        const userData = userDoc.data();
-        const customerId = userData?.stripeCustomerId;
+        const { customerId } = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
         if (!customerId) {
             throw new Error('User does not have a Stripe customer ID.');
         }
@@ -177,17 +147,7 @@ exports.getInvoices = (0, https_1.onCall)({ enforceAppCheck: true, secrets: [str
     }
     const stripe = (0, stripe_1.getStripe)();
     try {
-        await (0, billing_auth_1.getBillingContext)(request.auth.uid);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new Error('User not found.');
-        }
-        const userData = userDoc.data();
-        const customerId = userData?.stripeCustomerId;
+        const { customerId } = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
         if (!customerId) {
             return [];
         }
@@ -206,7 +166,7 @@ exports.getInvoices = (0, https_1.onCall)({ enforceAppCheck: true, secrets: [str
 /**
  * Download an invoice
  */
-exports.downloadInvoice = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.downloadInvoice = (0, https_1.onCall)({ enforceAppCheck: true, secrets: [stripeSecretKey] }, async (request) => {
     // Check if the user is authenticated
     if (!request.auth) {
         throw new Error('The function must be called while authenticated.');
@@ -217,17 +177,7 @@ exports.downloadInvoice = (0, https_1.onCall)({ enforceAppCheck: true }, async (
         throw new Error('The function must be called with an invoiceId.');
     }
     try {
-        await (0, billing_auth_1.getBillingContext)(request.auth.uid);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new Error('User not found.');
-        }
-        const userData = userDoc.data();
-        const customerId = userData?.stripeCustomerId;
+        const { customerId } = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
         if (!customerId) {
             throw new Error('User does not have a Stripe customer ID.');
         }
@@ -250,40 +200,31 @@ exports.downloadInvoice = (0, https_1.onCall)({ enforceAppCheck: true }, async (
 /**
  * Create a setup intent for adding payment methods
  */
-exports.createSetupIntent = (0, https_1.onCall)({ enforceAppCheck: true }, async (request) => {
+exports.createSetupIntent = (0, https_1.onCall)({ enforceAppCheck: true, secrets: [stripeSecretKey] }, async (request) => {
     // Check if the user is authenticated
     if (!request.auth) {
         throw new Error('The function must be called while authenticated.');
     }
     const stripe = (0, stripe_1.getStripe)();
     try {
-        await (0, billing_auth_1.getBillingContext)(request.auth.uid);
-        // Get the user from Firestore
-        const userDoc = await admin.firestore()
-            .collection('users')
-            .doc(request.auth.uid)
-            .get();
-        if (!userDoc.exists) {
-            throw new Error('User not found.');
-        }
-        const userData = userDoc.data();
-        let customerId = userData?.stripeCustomerId;
+        const billingCustomer = await (0, billing_auth_1.getBillingCustomerContext)(request.auth.uid);
+        const { userData } = billingCustomer;
+        let customerId = billingCustomer.customerId;
         // If the user doesn't have a Stripe customer ID, create one
         if (!customerId) {
             const customer = await stripe.customers.create({
                 email: request.auth.token?.email || undefined,
+                name: userData.displayName || undefined,
                 metadata: {
                     firebaseUID: request.auth.uid,
+                    teamId: billingCustomer.teamId,
                 },
             });
             customerId = customer.id;
-            // Update the user document with the Stripe customer ID
-            await admin.firestore()
-                .collection('users')
-                .doc(request.auth.uid)
-                .update({
-                stripeCustomerId: customerId,
-            });
+            await (0, billing_auth_1.persistBillingCustomerId)(billingCustomer, customerId);
+        }
+        else {
+            await (0, billing_auth_1.persistBillingCustomerId)(billingCustomer, customerId);
         }
         // Create the setup intent
         const setupIntent = await stripe.setupIntents.create({

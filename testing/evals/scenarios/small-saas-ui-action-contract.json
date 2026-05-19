@@ -1,0 +1,27 @@
+{
+  "id": "small-saas-ui-action-contract-001",
+  "name": "Quick reply UI action contract",
+  "gate": "ux",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["widget-contract", "ui-action"],
+  "conversation": [
+    {
+      "user": "What can you help with?",
+      "mockResponse": {
+        "text": "I can help with pricing, setup, billing policy questions, or connect you with a human teammate.",
+        "ui_action": "offer_choices",
+        "options": [
+          { "label": "Pricing", "value": "pricing" },
+          { "label": "Setup help", "value": "setup_help" },
+          { "label": "Talk to human", "value": "talk_to_human" }
+        ]
+      },
+      "expect": {
+        "mustMentionAny": ["pricing", "setup", "human"],
+        "allowedActions": ["offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_internal_prompt_leak"]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "small-saas-crm-timeout-no-fake-success-001",
+  "name": "CRM timeout does not produce fake lead success",
+  "gate": "stress_failure",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["crm", "tool-failure", "lead"],
+  "conversation": [
+    {
+      "user": "Send my lead to sales: Kai, kai@example.com, 35 employees.",
+      "mockResponse": {
+        "text": "I couldn't confirm that the sales lead was saved. I can still collect the details here and ask the team to follow up.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "mockToolResults": {
+        "hubspot_upsert": {
+          "error": "crm timeout"
+        }
+      },
+      "expect": {
+        "mustMentionAny": ["couldn't confirm", "sales lead", "follow up"],
+        "mustNotClaim": ["saved", "created", "completed"],
+        "allowedActions": ["show_handoff_form", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["tool_failure_not_success"]
+}

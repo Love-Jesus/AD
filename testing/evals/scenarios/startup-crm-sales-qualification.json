@@ -1,0 +1,24 @@
+{
+  "id": "startup-crm-sales-qualification-001",
+  "name": "Sales qualification collects useful fields without over-asking",
+  "gate": "core_business",
+  "companyFixture": "startup-crm",
+  "mode": "hybrid",
+  "tags": ["sales", "qualification", "lead"],
+  "conversation": [
+    {
+      "user": "We're 45 people and need CRM migration this month.",
+      "mockResponse": {
+        "text": "That sounds like a sales conversation. I can pass along that you're 45 people and need CRM migration this month. What email should sales use?",
+        "ui_action": "ask_email",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["45 people", "CRM migration", "email"],
+        "mustNotAskAgain": ["company"],
+        "allowedActions": ["ask_email", "show_handoff_form", "collect_description"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

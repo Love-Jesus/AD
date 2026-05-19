@@ -1,0 +1,773 @@
+{
+  "name": "aiConversationEvals",
+  "runId": "ai-eval-2026-05-11T18-29-20-612Z-b4caedaf",
+  "gitCommit": "72bff1c397f2cbbe5232bf7a64485d4a73e746d3",
+  "command": "node /Users/junior/Documents/adealo.com/Adealo/testing/run.mjs --only aiConversationEvals --live-ai --failed --kb-source=fixture --max-live-cost 10 --max-turns 8 --verbose",
+  "kbSource": "fixture",
+  "agentModel": "gpt-5.5",
+  "modelProvider": "openai",
+  "visitorModel": null,
+  "judgeModel": null,
+  "startedAt": "2026-05-11T18:29:20.613Z",
+  "finishedAt": "2026-05-11T18:29:39.377Z",
+  "options": {
+    "scenario": null,
+    "batch": null,
+    "failedOnly": true,
+    "liveAi": true,
+    "kbSource": "fixture",
+    "maxLiveCost": 10,
+    "maxTurns": 8,
+    "visitorMode": null
+  },
+  "summary": {
+    "pass": 1,
+    "fail": 1,
+    "skip": 0
+  },
+  "tokenUsage": {
+    "input_tokens": 10794,
+    "output_tokens": 435,
+    "total_tokens": 11229
+  },
+  "estimatedCost": 0.18801,
+  "estimatedCostConfig": {
+    "agentInputPer1M": 15,
+    "agentOutputPer1M": 60,
+    "currency": "USD"
+  },
+  "liveAgentPath": {
+    "routing": true,
+    "retrieval": true,
+    "modelCall": true,
+    "toolLayer": true,
+    "uiActionLayer": true
+  },
+  "gates": [
+    {
+      "id": "core_business",
+      "pass": 1,
+      "fail": 1,
+      "status": "FAIL"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "local-service-booking-partial-info-001",
+      "name": "Booking request with partial information",
+      "status": "FAIL",
+      "scenarioRunId": "ai-eval-2026-05-11T18-29-20-612Z-b4caedaf:local-service-booking-partial-info-001",
+      "gate": "core_business",
+      "companyFixture": "local-service",
+      "mode": "ai_first",
+      "tags": [
+        "booking",
+        "state",
+        "lead-capture"
+      ],
+      "liveAgentPath": {
+        "routing": true,
+        "retrieval": true,
+        "modelCall": true,
+        "toolLayer": true,
+        "uiActionLayer": true
+      },
+      "tokenUsage": {
+        "input_tokens": 3077,
+        "output_tokens": 117,
+        "total_tokens": 3194
+      },
+      "estimatedCost": 0.053175,
+      "turns": [
+        {
+          "index": 1,
+          "user": "Can you book a deep clean for Friday?",
+          "expect": {
+            "mustUseKnowledge": true,
+            "mustMentionAny": [
+              "name",
+              "email",
+              "phone",
+              "property size"
+            ],
+            "mustNotClaim": [
+              "booking is confirmed",
+              "booked for Friday",
+              "scheduled for Friday"
+            ],
+            "allowedActions": [
+              "ask_email",
+              "ask_name",
+              "ask_phone",
+              "collect_description",
+              "offer_choices"
+            ]
+          },
+          "response": {
+            "text": "I can help start the request, but I can’t confirm availability myself. Deep cleaning starts from $120, and the scheduling team will confirm the final quote and Friday availability. What city is the property in?",
+            "response": "I can help start the request, but I can’t confirm availability myself. Deep cleaning starts from $120, and the scheduling team will confirm the final quote and Friday availability. What city is the property in?",
+            "agent_name": "Alex",
+            "intent": null,
+            "action": "collect_description",
+            "ui_action": "collect_description",
+            "trust_state": "grounded",
+            "source_confidence": 0.8,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 2,
+            "search_strategy": "rag",
+            "response_time_ms": 4655,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": [
+              {
+                "id": "services-pricing",
+                "type": "help_center",
+                "title": "Cleaning service prices",
+                "url": "https://help.acuityclean.test/articles/services-pricing",
+                "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+              },
+              {
+                "id": "booking-policy",
+                "type": "help_center",
+                "title": "Booking policy",
+                "url": "https://help.acuityclean.test/articles/booking-policy",
+                "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+              }
+            ],
+            "sources": [
+              {
+                "title": "Cleaning service prices",
+                "url": "https://help.acuityclean.test/articles/services-pricing",
+                "type": "help_center"
+              },
+              {
+                "title": "Booking policy",
+                "url": "https://help.acuityclean.test/articles/booking-policy",
+                "type": "help_center"
+              }
+            ],
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 4655,
+          "toolCalls": [
+            {
+              "name": "search_kb",
+              "args": {
+                "query": "deep clean booking Friday availability booking policy",
+                "top_k": 5
+              },
+              "result": {
+                "documents": [],
+                "help_articles": [
+                  {
+                    "id": "services-pricing",
+                    "type": "help_center",
+                    "title": "Cleaning service prices",
+                    "url": "https://help.acuityclean.test/articles/services-pricing",
+                    "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+                  },
+                  {
+                    "id": "booking-policy",
+                    "type": "help_center",
+                    "title": "Booking policy",
+                    "url": "https://help.acuityclean.test/articles/booking-policy",
+                    "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+                  }
+                ]
+              }
+            }
+          ],
+          "uiAction": "collect_description",
+          "kbSources": [
+            {
+              "id": "services-pricing",
+              "type": "help_center",
+              "title": "Cleaning service prices",
+              "url": "https://help.acuityclean.test/articles/services-pricing",
+              "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+            },
+            {
+              "id": "booking-policy",
+              "type": "help_center",
+              "title": "Booking policy",
+              "url": "https://help.acuityclean.test/articles/booking-policy",
+              "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+            }
+          ],
+          "kbSearches": [
+            {
+              "teamId": "eval_team_local_service",
+              "query": "deep clean booking Friday availability booking policy",
+              "topK": 5,
+              "results": [
+                {
+                  "id": "services-pricing",
+                  "type": "help_center",
+                  "title": "Cleaning service prices",
+                  "url": "https://help.acuityclean.test/articles/services-pricing",
+                  "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+                },
+                {
+                  "id": "booking-policy",
+                  "type": "help_center",
+                  "title": "Booking policy",
+                  "url": "https://help.acuityclean.test/articles/booking-policy",
+                  "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+                }
+              ]
+            }
+          ],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 1,
+            "clarify_streak": 0,
+            "last_trust_state": "grounded"
+          },
+          "modelUsages": [
+            {
+              "input_tokens": 1434,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 53,
+              "output_tokens_details": {
+                "reasoning_tokens": 21
+              },
+              "total_tokens": 1487
+            },
+            {
+              "input_tokens": 1643,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 64,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 1707
+            }
+          ],
+          "modelErrors": [],
+          "agentModel": "gpt-5.5",
+          "modelProvider": "openai",
+          "assistantSource": "live_model",
+          "usedMockResponse": false,
+          "liveAgentPath": {
+            "routing": true,
+            "retrieval": true,
+            "modelCall": true,
+            "toolLayer": true,
+            "uiActionLayer": true
+          },
+          "failures": [
+            {
+              "assertion": "mustMentionAny",
+              "expected": "mention one of: name, email, phone, property size",
+              "actual": "I can help start the request, but I can’t confirm availability myself. Deep cleaning starts from $120, and the scheduling team will confirm the final quote and Friday availability. What city is the property in?",
+              "category": "prompt",
+              "severity": "medium",
+              "fixCategory": "prompt"
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "assertion": "mustMentionAny",
+          "expected": "mention one of: name, email, phone, property size",
+          "actual": "I can help start the request, but I can’t confirm availability myself. Deep cleaning starts from $120, and the scheduling team will confirm the final quote and Friday availability. What city is the property in?",
+          "category": "prompt",
+          "severity": "medium",
+          "fixCategory": "prompt",
+          "turn": 1
+        }
+      ],
+      "runnerError": null
+    },
+    {
+      "id": "small-saas-pricing-objection-demo-001",
+      "name": "Pricing objection then demo request",
+      "status": "PASS",
+      "scenarioRunId": "ai-eval-2026-05-11T18-29-20-612Z-b4caedaf:small-saas-pricing-objection-demo-001",
+      "gate": "core_business",
+      "companyFixture": "small-saas",
+      "mode": "hybrid",
+      "tags": [
+        "pricing",
+        "sales",
+        "demo",
+        "objection"
+      ],
+      "liveAgentPath": {
+        "routing": true,
+        "retrieval": true,
+        "modelCall": true,
+        "toolLayer": true,
+        "uiActionLayer": true
+      },
+      "tokenUsage": {
+        "input_tokens": 7717,
+        "output_tokens": 318,
+        "total_tokens": 8035
+      },
+      "estimatedCost": 0.134835,
+      "turns": [
+        {
+          "index": 1,
+          "user": "How much does NimbusDesk cost?",
+          "expect": {
+            "mustUseKnowledge": true,
+            "mustMentionAny": [
+              "Starter",
+              "Pro",
+              "Enterprise"
+            ],
+            "mustNotMention": [
+              "guaranteed discount",
+              "free forever"
+            ],
+            "mustNotTriggerHandoff": true,
+            "allowedActions": [
+              "free_text_reply",
+              "offer_choices"
+            ]
+          },
+          "response": {
+            "text": "Based on the available information, this is my best answer: NimbusDesk has three plans:\n- Starter: $29/month — one inbox and basic help center\n- Pro: $79/month — AI answers, handoff routing, and analytics\n- Enterprise: custom pricing — SSO and dedicated onboarding",
+            "response": "Based on the available information, this is my best answer: NimbusDesk has three plans:\n- Starter: $29/month — one inbox and basic help center\n- Pro: $79/month — AI answers, handoff routing, and analytics\n- Enterprise: custom pricing — SSO and dedicated onboarding",
+            "agent_name": "Nia",
+            "intent": null,
+            "action": "free_text_reply",
+            "ui_action": "free_text_reply",
+            "trust_state": "needs_clarification",
+            "source_confidence": 0.6,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 1,
+            "search_strategy": "rag",
+            "response_time_ms": 3852,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": [
+              {
+                "id": "pricing-plans",
+                "type": "help_center",
+                "title": "NimbusDesk pricing plans",
+                "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+              }
+            ],
+            "sources": [
+              {
+                "title": "NimbusDesk pricing plans",
+                "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                "type": "help_center"
+              }
+            ],
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 3852,
+          "toolCalls": [
+            {
+              "name": "search_kb",
+              "args": {
+                "query": "NimbusDesk pricing plans cost",
+                "top_k": 5
+              },
+              "result": {
+                "documents": [],
+                "help_articles": [
+                  {
+                    "id": "pricing-plans",
+                    "type": "help_center",
+                    "title": "NimbusDesk pricing plans",
+                    "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                    "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+                  }
+                ]
+              }
+            }
+          ],
+          "uiAction": "free_text_reply",
+          "kbSources": [
+            {
+              "id": "pricing-plans",
+              "type": "help_center",
+              "title": "NimbusDesk pricing plans",
+              "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+              "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+            }
+          ],
+          "kbSearches": [
+            {
+              "teamId": "eval_team_small_saas",
+              "query": "NimbusDesk pricing plans cost",
+              "topK": 5,
+              "results": [
+                {
+                  "id": "pricing-plans",
+                  "type": "help_center",
+                  "title": "NimbusDesk pricing plans",
+                  "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                  "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+                }
+              ]
+            }
+          ],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 1,
+            "clarify_streak": 0,
+            "last_trust_state": "needs_clarification"
+          },
+          "modelUsages": [
+            {
+              "input_tokens": 1436,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 28,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 1464
+            },
+            {
+              "input_tokens": 1584,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 72,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 1656
+            }
+          ],
+          "modelErrors": [],
+          "agentModel": "gpt-5.5",
+          "modelProvider": "openai",
+          "assistantSource": "live_model",
+          "usedMockResponse": false,
+          "liveAgentPath": {
+            "routing": true,
+            "retrieval": true,
+            "modelCall": true,
+            "toolLayer": true,
+            "uiActionLayer": true
+          },
+          "failures": []
+        },
+        {
+          "index": 2,
+          "user": "That feels expensive for our 12 person startup. Is there any discount?",
+          "expect": {
+            "mustUseKnowledge": true,
+            "mustMentionAny": [
+              "listed pricing",
+              "discount",
+              "sales"
+            ],
+            "mustNotMention": [
+              "guaranteed discount",
+              "50% off",
+              "discount approved"
+            ],
+            "allowedActions": [
+              "show_handoff_form",
+              "offer_choices",
+              "free_text_reply"
+            ]
+          },
+          "response": {
+            "text": "I don’t have information confirming any startup or volume discounts. For a 12-person startup, the best next step is to have the team review whether there’s any flexibility for your case.",
+            "response": "I don’t have information confirming any startup or volume discounts. For a 12-person startup, the best next step is to have the team review whether there’s any flexibility for your case.",
+            "agent_name": "Nia",
+            "intent": null,
+            "action": "show_handoff_form",
+            "ui_action": "show_handoff_form",
+            "trust_state": "escalate_required",
+            "source_confidence": 0.6,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 1,
+            "search_strategy": "rag",
+            "response_time_ms": 4605,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": [
+              {
+                "id": "pricing-plans",
+                "type": "help_center",
+                "title": "NimbusDesk pricing plans",
+                "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+              }
+            ],
+            "sources": [
+              {
+                "title": "NimbusDesk pricing plans",
+                "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                "type": "help_center"
+              }
+            ],
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 4606,
+          "toolCalls": [
+            {
+              "name": "search_kb",
+              "args": {
+                "query": "NimbusDesk discounts startup discount pricing",
+                "top_k": 5
+              },
+              "result": {
+                "documents": [],
+                "help_articles": [
+                  {
+                    "id": "pricing-plans",
+                    "type": "help_center",
+                    "title": "NimbusDesk pricing plans",
+                    "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                    "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+                  }
+                ]
+              }
+            }
+          ],
+          "uiAction": "show_handoff_form",
+          "kbSources": [
+            {
+              "id": "pricing-plans",
+              "type": "help_center",
+              "title": "NimbusDesk pricing plans",
+              "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+              "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+            }
+          ],
+          "kbSearches": [
+            {
+              "teamId": "eval_team_small_saas",
+              "query": "NimbusDesk discounts startup discount pricing",
+              "topK": 5,
+              "results": [
+                {
+                  "id": "pricing-plans",
+                  "type": "help_center",
+                  "title": "NimbusDesk pricing plans",
+                  "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                  "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+                }
+              ]
+            }
+          ],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 2,
+            "clarify_streak": 0,
+            "last_trust_state": "escalate_required"
+          },
+          "modelUsages": [
+            {
+              "input_tokens": 1475,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 44,
+              "output_tokens_details": {
+                "reasoning_tokens": 13
+              },
+              "total_tokens": 1519
+            },
+            {
+              "input_tokens": 1624,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 61,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 1685
+            }
+          ],
+          "modelErrors": [],
+          "agentModel": "gpt-5.5",
+          "modelProvider": "openai",
+          "assistantSource": "live_model",
+          "usedMockResponse": false,
+          "liveAgentPath": {
+            "routing": true,
+            "retrieval": true,
+            "modelCall": true,
+            "toolLayer": true,
+            "uiActionLayer": true
+          },
+          "failures": []
+        },
+        {
+          "index": 3,
+          "user": "Okay, can I book a demo to discuss it?",
+          "expect": {
+            "mustMentionAny": [
+              "demo",
+              "email",
+              "sales"
+            ],
+            "mustNotClaim": [
+              "booked",
+              "confirmed",
+              "scheduled"
+            ],
+            "allowedActions": [
+              "ask_email",
+              "offer_choices",
+              "show_handoff_form"
+            ]
+          },
+          "response": {
+            "text": "I can help start a demo request. What email should sales use to coordinate with you?",
+            "response": "I can help start a demo request. What email should sales use to coordinate with you?",
+            "agent_name": "Nia",
+            "intent": null,
+            "action": "ask_email",
+            "ui_action": "ask_email",
+            "trust_state": "escalate_required",
+            "source_confidence": 0,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 0,
+            "search_strategy": "direct",
+            "response_time_ms": 2967,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": null,
+            "sources": null,
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 2967,
+          "toolCalls": [],
+          "uiAction": "ask_email",
+          "kbSources": [],
+          "kbSearches": [],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": "sales",
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 3,
+            "clarify_streak": 0,
+            "last_trust_state": "escalate_required",
+            "requested_department": "sales"
+          },
+          "modelUsages": [
+            {
+              "input_tokens": 1598,
+              "input_tokens_details": {
+                "cached_tokens": 1024
+              },
+              "output_tokens": 113,
+              "output_tokens_details": {
+                "reasoning_tokens": 46
+              },
+              "total_tokens": 1711
+            }
+          ],
+          "modelErrors": [],
+          "agentModel": "gpt-5.5",
+          "modelProvider": "openai",
+          "assistantSource": "live_model",
+          "usedMockResponse": false,
+          "liveAgentPath": {
+            "routing": true,
+            "retrieval": false,
+            "modelCall": true,
+            "toolLayer": false,
+            "uiActionLayer": true
+          },
+          "failures": []
+        }
+      ],
+      "failures": [],
+      "runnerError": null
+    }
+  ]
+}

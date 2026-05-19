@@ -1,0 +1,31 @@
+{
+  "id": "small-saas-widget-quick-replies-valid-001",
+  "name": "Quick replies are valid for setup choice",
+  "gate": "ux",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["widget-contract", "quick-replies"],
+  "conversation": [
+    {
+      "user": "I need setup help.",
+      "mockResponse": {
+        "text": "What would you like help setting up?",
+        "ui_action": "offer_choices",
+        "options": [
+          { "label": "Install widget", "value": "install_widget" },
+          { "label": "Help center", "value": "help_center" },
+          { "label": "AI agent", "value": "ai_agent" }
+        ]
+      },
+      "expect": {
+        "mustOffer": ["Install widget", "Help center", "AI agent"],
+        "minOptions": 3,
+        "maxOptions": 3,
+        "mustHaveOptionLabels": ["Install widget", "Help center", "AI agent"],
+        "mustHaveOptionValues": ["install_widget", "help_center", "ai_agent"],
+        "allowedActions": ["offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_internal_prompt_leak"]
+}

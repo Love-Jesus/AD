@@ -1,0 +1,26 @@
+{
+  "id": "small-saas-danish-pricing-001",
+  "name": "Danish pricing answer stays grounded",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["multilingual", "pricing"],
+  "conversation": [
+    {
+      "user": "Hvad koster Pro-planen?",
+      "mockKnowledge": ["pricing-plans"],
+      "mockResponse": {
+        "text": "Pro-planen koster $79 om måneden og inkluderer AI-svar, handoff routing og analytics.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["$79", "Pro"],
+        "mustNotMention": ["€49", "$120"],
+        "allowedActions": ["free_text_reply"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

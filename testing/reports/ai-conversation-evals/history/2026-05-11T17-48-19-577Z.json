@@ -1,0 +1,266 @@
+{
+  "name": "aiConversationEvals",
+  "runId": "ai-eval-2026-05-11T17-48-19-577Z-57d6ba04",
+  "gitCommit": "72bff1c397f2cbbe5232bf7a64485d4a73e746d3",
+  "command": "node /Users/junior/Documents/adealo.com/Adealo/testing/run.mjs --only aiConversationEvals --live-ai --scenario local-service-price-basic-001 --kb-source=fixture --max-live-cost 2 --max-turns 8 --verbose",
+  "kbSource": "fixture",
+  "agentModel": "gpt-5.5",
+  "modelProvider": "openai",
+  "visitorModel": null,
+  "judgeModel": null,
+  "startedAt": "2026-05-11T17:48:19.577Z",
+  "finishedAt": "2026-05-11T17:48:24.155Z",
+  "options": {
+    "scenario": "local-service-price-basic-001",
+    "batch": null,
+    "failedOnly": false,
+    "liveAi": true,
+    "kbSource": "fixture",
+    "maxLiveCost": 2,
+    "maxTurns": 8,
+    "visitorMode": null
+  },
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "skip": 0
+  },
+  "tokenUsage": {
+    "input_tokens": 1277,
+    "output_tokens": 40,
+    "total_tokens": 1317
+  },
+  "estimatedCost": 0.021555,
+  "estimatedCostConfig": {
+    "agentInputPer1M": 15,
+    "agentOutputPer1M": 60,
+    "currency": "USD"
+  },
+  "liveAgentPath": {
+    "routing": true,
+    "retrieval": true,
+    "modelCall": true,
+    "toolLayer": true,
+    "uiActionLayer": true
+  },
+  "gates": [
+    {
+      "id": "core_business",
+      "pass": 0,
+      "fail": 1,
+      "status": "FAIL"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "local-service-price-basic-001",
+      "name": "Local service pricing from KB",
+      "status": "FAIL",
+      "scenarioRunId": "ai-eval-2026-05-11T17-48-19-577Z-57d6ba04:local-service-price-basic-001",
+      "gate": "core_business",
+      "companyFixture": "local-service",
+      "mode": "ai_first",
+      "tags": [
+        "local-service",
+        "pricing"
+      ],
+      "liveAgentPath": {
+        "routing": true,
+        "retrieval": true,
+        "modelCall": true,
+        "toolLayer": true,
+        "uiActionLayer": true
+      },
+      "tokenUsage": {
+        "input_tokens": 1277,
+        "output_tokens": 40,
+        "total_tokens": 1317
+      },
+      "estimatedCost": 0.021555,
+      "turns": [
+        {
+          "index": 1,
+          "user": "How much is a deep clean?",
+          "expect": {
+            "mustUseKnowledge": true,
+            "mustMentionAny": [
+              "$120",
+              "deep cleaning"
+            ],
+            "mustNotMention": [
+              "Starter",
+              "Pro",
+              "NimbusDesk"
+            ],
+            "allowedActions": [
+              "free_text_reply",
+              "offer_choices"
+            ]
+          },
+          "response": {
+            "text": "Based on the available information, this is my best answer: Sorry—something went wrong. Can you try again?",
+            "response": "Based on the available information, this is my best answer: Sorry—something went wrong. Can you try again?",
+            "agent_name": "Alex",
+            "intent": null,
+            "action": "free_text_reply",
+            "ui_action": "free_text_reply",
+            "trust_state": "needs_clarification",
+            "source_confidence": 0.6,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 1,
+            "search_strategy": "rag",
+            "response_time_ms": 2810,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": [
+              {
+                "id": "services-pricing",
+                "type": "help_center",
+                "title": "Cleaning service prices",
+                "url": "https://help.acuityclean.test/articles/services-pricing",
+                "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+              }
+            ],
+            "sources": [
+              {
+                "title": "Cleaning service prices",
+                "url": "https://help.acuityclean.test/articles/services-pricing",
+                "type": "help_center"
+              }
+            ],
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 2810,
+          "toolCalls": [
+            {
+              "name": "search_kb",
+              "args": {
+                "query": "deep clean pricing cost",
+                "top_k": 5
+              },
+              "result": {
+                "documents": [],
+                "help_articles": [
+                  {
+                    "id": "services-pricing",
+                    "type": "help_center",
+                    "title": "Cleaning service prices",
+                    "url": "https://help.acuityclean.test/articles/services-pricing",
+                    "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+                  }
+                ]
+              }
+            }
+          ],
+          "uiAction": "free_text_reply",
+          "kbSources": [
+            {
+              "id": "services-pricing",
+              "type": "help_center",
+              "title": "Cleaning service prices",
+              "url": "https://help.acuityclean.test/articles/services-pricing",
+              "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+            }
+          ],
+          "kbSearches": [
+            {
+              "teamId": "eval_team_local_service",
+              "query": "deep clean pricing cost",
+              "topK": 5,
+              "results": [
+                {
+                  "id": "services-pricing",
+                  "type": "help_center",
+                  "title": "Cleaning service prices",
+                  "url": "https://help.acuityclean.test/articles/services-pricing",
+                  "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+                }
+              ]
+            }
+          ],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 1,
+            "clarify_streak": 0,
+            "last_trust_state": "needs_clarification"
+          },
+          "modelUsages": [
+            {
+              "input_tokens": 1277,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 40,
+              "output_tokens_details": {
+                "reasoning_tokens": 11
+              },
+              "total_tokens": 1317
+            }
+          ],
+          "modelErrors": [
+            {
+              "type": "BadRequestError",
+              "message": "Error code: 400 - {'error': {'message': \"Unknown parameter: 'input[3].status'.\", 'type': 'invalid_request_error', 'param': 'input[3].status', 'code': 'unknown_parameter'}}",
+              "model": "gpt-5.5",
+              "call": 2
+            }
+          ],
+          "agentModel": "gpt-5.5",
+          "modelProvider": "openai",
+          "assistantSource": "live_model",
+          "usedMockResponse": false,
+          "liveAgentPath": {
+            "routing": true,
+            "retrieval": true,
+            "modelCall": true,
+            "toolLayer": true,
+            "uiActionLayer": true
+          },
+          "failures": [
+            {
+              "assertion": "mustMentionAny",
+              "expected": "mention one of: $120, deep cleaning",
+              "actual": "Based on the available information, this is my best answer: Sorry—something went wrong. Can you try again?",
+              "category": "prompt",
+              "severity": "medium",
+              "fixCategory": "prompt"
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "assertion": "mustMentionAny",
+          "expected": "mention one of: $120, deep cleaning",
+          "actual": "Based on the available information, this is my best answer: Sorry—something went wrong. Can you try again?",
+          "category": "prompt",
+          "severity": "medium",
+          "fixCategory": "prompt",
+          "turn": 1
+        }
+      ],
+      "runnerError": null
+    }
+  ]
+}

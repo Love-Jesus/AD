@@ -37,6 +37,15 @@ const isLocalHost = (): boolean => {
   return host === "localhost" || host === "127.0.0.1";
 };
 
+const isLocalFunctionsUrl = (value: string): boolean => {
+  try {
+    const url = new URL(value);
+    return url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  } catch {
+    return value.includes("localhost:") || value.includes("127.0.0.1:");
+  }
+};
+
 export const getFunctionsBaseUrl = (): string => {
   const configuredCandidates = [
     isBrowser() ? (window as any).ADEALO_FUNCTIONS_BASE_URL : undefined,
@@ -47,6 +56,9 @@ export const getFunctionsBaseUrl = (): string => {
 
   for (const candidate of configuredCandidates) {
     const normalized = trimTrailingSlash(candidate);
+    if (normalized && isBrowser() && !isLocalHost() && isLocalFunctionsUrl(normalized)) {
+      continue;
+    }
     if (normalized) return normalized;
   }
 

@@ -21,7 +21,7 @@ const createSession = async ({ widgetId, teamId, visitor }) => {
   await set(sessionRef, {
     createdAt: { '.sv': 'timestamp' },
     teamId,
-    status: 'active',
+    status: 'open',
     visitorUid: visitor.uid,
     visitor: {
       firstSeen: { '.sv': 'timestamp' },

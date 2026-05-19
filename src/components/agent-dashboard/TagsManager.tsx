@@ -62,13 +62,13 @@ export const TagsManager: React.FC<TagsManagerProps> = ({
 
   // Predefined colors for tags
   const tagColors = [
-    '#3B82F6', // Blue
-    '#10B981', // Green
-    '#F59E0B', // Yellow
-    '#EF4444', // Red
-    '#8B5CF6', // Purple
-    '#EC4899', // Pink
-    '#6B7280', // Gray
+    '#93C5FD', // Blue
+    '#86EFAC', // Green
+    '#FCD34D', // Yellow
+    '#FCA5A5', // Red
+    '#C4B5FD', // Purple
+    '#F9A8D4', // Pink
+    '#CBD5E1', // Gray
   ];
 
   useEffect(() => {
@@ -292,25 +292,26 @@ export const TagsManager: React.FC<TagsManagerProps> = ({
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2 h-7">
+    <div className="tags-manager">
+      <div className="tags-row">
         {loading ? (
           <div className="flex gap-1">
             {/* Skeleton loader mimicking tags */}
             
           </div>
         ) : sessionTags.length > 0 ? (
-          <div className="flex flex-wrap gap-1">
+          <div className="tags-list">
             {sessionTags.map((tag) => (
               <Badge
                 key={tag.id}
-                style={{ backgroundColor: tag.color, color: '#FFFFFF' }}
-                className="flex items-center gap-1 px-2 py-1"
+                className="tag-chip"
+                style={{ ['--tag-color' as string]: tag.color }}
               >
                 {tag.name}
                 <button
                   onClick={() => handleRemoveTag(tag.id)}
-                  className="ml-1 hover:bg-primary/10 rounded-full p-0.5"
+                  className="tag-chip-remove"
+                  aria-label={`Remove ${tag.name}`}
                 >
                   <X className="h-3 w-3" />
                 </button>

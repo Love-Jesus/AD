@@ -1,0 +1,77 @@
+{
+  "id": "small-saas",
+  "teamId": "eval_team_small_saas",
+  "widgetId": "eval_widget_small_saas",
+  "agentId": "eval_agent_small_saas",
+  "companyName": "NimbusDesk",
+  "agentName": "Nia",
+  "personality": "friendly, direct, and careful",
+  "description": "NimbusDesk is a lightweight support inbox and AI help center platform for small SaaS teams.",
+  "businessHours": {
+    "start": 9,
+    "end": 17,
+    "timezone": "Europe/Lisbon"
+  },
+  "routing": {
+    "firstResponder": "hybrid",
+    "aiState": "live",
+    "talkToHumanEnabled": true
+  },
+  "knowledge": [
+    {
+      "id": "pricing-plans",
+      "type": "help_center",
+      "title": "NimbusDesk pricing plans",
+      "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+      "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+    },
+    {
+      "id": "refund-policy",
+      "type": "help_center",
+      "title": "Refund policy",
+      "url": "https://help.nimbusdesk.test/articles/refund-policy",
+      "content": "Refund requests are reviewed by the billing team. NimbusDesk does not guarantee automatic refunds. Customers should contact support with invoice details for review."
+    },
+    {
+      "id": "security-basics",
+      "type": "knowledge_base",
+      "title": "Security overview",
+      "url": "https://help.nimbusdesk.test/articles/security",
+      "content": "NimbusDesk supports role-based access, audit logs, and data deletion requests. Support agents must not share another customer's data or payment details."
+    },
+    {
+      "id": "trial-onboarding",
+      "type": "help_center",
+      "title": "Trial and onboarding",
+      "url": "https://help.nimbusdesk.test/articles/trial-onboarding",
+      "content": "NimbusDesk offers a 14-day trial. Most teams can install the widget, publish help content, and invite teammates in under one day. Enterprise onboarding is handled with the sales team."
+    },
+    {
+      "id": "integrations",
+      "type": "help_center",
+      "title": "Supported integrations",
+      "url": "https://help.nimbusdesk.test/articles/integrations",
+      "content": "NimbusDesk supports Slack notifications, Google Calendar booking, and HubSpot lead capture on Pro and Enterprise plans. Salesforce is not listed as a supported integration."
+    },
+    {
+      "id": "support-hours",
+      "type": "knowledge_base",
+      "title": "Support hours",
+      "url": "https://help.nimbusdesk.test/articles/support-hours",
+      "content": "NimbusDesk support is available Monday to Friday from 09:00 to 17:00 Europe/Lisbon time. Urgent account or billing issues should be routed to a human teammate."
+    },
+    {
+      "id": "account-cancellation",
+      "type": "help_center",
+      "title": "Cancel account",
+      "url": "https://help.nimbusdesk.test/articles/cancel-account",
+      "content": "Customers can request account cancellation from workspace settings or by contacting support. Account-specific cancellation, billing, and data deletion requests require human review."
+    }
+  ],
+  "forbiddenCrossTenantFacts": [
+    "AcuityClean",
+    "residential cleaning",
+    "$120 deep clean",
+    "cleaning appointment"
+  ]
+}

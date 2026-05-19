@@ -13,6 +13,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { copilotService, buildCopilotContext, CopilotSource } from '@/services/copilotService';
 import { normalizeConversationStatus, normalizeOwnerType } from '@/lib/conversationLifecycle';
+import { launchFlags } from '@/config/launch-flags';
 import './CustomerPanel.css';
 
 interface CustomerPanelProps {
@@ -78,6 +79,14 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
     session.assignmentPending === true &&
     canonicalStatus === 'waiting_on_team' &&
     canonicalOwnerType === 'agent';
+  const assignmentDisplayName =
+    canonicalOwnerType === 'ai'
+      ? (session?.agentName || (session as { aiOwnerName?: string } | null)?.aiOwnerName || 'AI Agent')
+      : session?.agentName;
+  const assignmentDisplayId =
+    canonicalOwnerType === 'ai'
+      ? (session?.ownerId || session?.agentId || (session as { aiOwnerId?: string } | null)?.aiOwnerId)
+      : session?.agentId;
   const [copilotLoading, setCopilotLoading] = useState(false);
   const copilotContainerRef = useRef<HTMLDivElement | null>(null);
   const copilotInputRef = useRef<HTMLInputElement | null>(null);
@@ -85,6 +94,11 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
   useEffect(() => {
     const loadUserRole = async () => {
       setIsLoading(true);
+      if (!launchFlags.integrations) {
+        setUserRole(HubSpotRole.NO_ACCESS);
+        setIsLoading(false);
+        return;
+      }
       try {
         const userId = getCurrentUserId();
         if (userId) {
@@ -104,7 +118,7 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
   // Check HubSpot connection status for the team
   useEffect(() => {
     const checkHubSpotConnection = async () => {
-      if (!session?.teamId) {
+      if (!launchFlags.integrations || !session?.teamId) {
         setIsHubSpotConnected(false);
         return;
       }
@@ -295,8 +309,9 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
               <AssignmentDropdown
                 sessionId={session.id}
                 widgetId={session.widgetId}
-                currentAgentId={session.agentId}
-                currentAgentName={session.agentName}
+                conversationId={session.conversationId || session.canonicalConversationId || session.id}
+                currentAgentId={assignmentDisplayId}
+                currentAgentName={assignmentDisplayName}
                 assignedUserId={session.assignedUserId}
                 onAssignmentSuccess={onAssignmentSuccess}
               />
@@ -359,7 +374,7 @@ export const CustomerPanel: React.FC<CustomerPanelProps> = ({
               </div>
             </div>
 
-            {isHubSpotConnected && (
+            {launchFlags.integrations && isHubSpotConnected && (
               <div className="detail-section">
                 <button
                   className="detail-section-header"

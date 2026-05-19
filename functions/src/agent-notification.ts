@@ -36,6 +36,7 @@ const messaging = getMessaging();
 
 // Create a logger for this module
 const logger = createLogger('AgentNotification');
+const ASSIGN_CHAT_DEBUG_VERSION = 'assign-debug-v4-2026-04-13';
 
 type NotificationPayload = {
   type: string;
@@ -716,7 +717,7 @@ export const assignChatSession = onCall({ enforceAppCheck: true }, async (reques
     throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
   }
 
-  const { widgetId, sessionId, assigneeUserId, reason, mode, assignmentRequestId } = request.data || {};
+  const { widgetId, sessionId, assigneeUserId, reason, mode, assignmentRequestId, conversationId } = request.data || {};
 
   if (!widgetId || !sessionId || !assigneeUserId) {
     throw new HttpsError('invalid-argument', 'widgetId, sessionId, and assigneeUserId are required.');
@@ -726,48 +727,191 @@ export const assignChatSession = onCall({ enforceAppCheck: true }, async (reques
     throw new HttpsError('invalid-argument', 'assignmentRequestId is required.');
   }
 
+  const debugContext: Record<string, unknown> = {
+    debugVersion: ASSIGN_CHAT_DEBUG_VERSION,
+    requesterId,
+    requestedWidgetId: String(widgetId || '').trim(),
+    sessionId: String(sessionId || '').trim(),
+    conversationId: String(conversationId || '').trim() || null,
+    emulatorHost: process.env.FIREBASE_DATABASE_EMULATOR_HOST || null,
+    rtdbUrl: getRtdb().app?.options?.databaseURL || null
+  };
+
   try {
-    const sessionRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`);
-    const sessionSnapshot = await sessionRef.once('value');
+    const teamMembersRef = db.collection('teamMembers');
+    const callerDoc = await teamMembersRef.doc(requesterId).get();
+    if (!callerDoc.exists) {
+      throw new HttpsError('permission-denied', 'Caller is not a team member.', debugContext);
+    }
+    const callerData = callerDoc.data();
+    const callerTeamId = typeof callerData?.teamId === 'string' ? callerData.teamId : '';
+    debugContext.callerTeamId = callerTeamId || null;
+    if (!callerTeamId || !isActiveTeamMemberStatus(callerData?.status)) {
+      throw new HttpsError('permission-denied', 'Caller is not active in this team.', debugContext);
+    }
+
+    const requestedSessionId = String(sessionId || '').trim();
+    const requestedConversationId = String(conversationId || '').trim();
+    const requestedConversationAliases = new Set<string>();
+    if (requestedConversationId) requestedConversationAliases.add(requestedConversationId);
+    if (requestedSessionId) requestedConversationAliases.add(requestedSessionId);
+    debugContext.requestedConversationAliases = Array.from(requestedConversationAliases);
+    const rtdb = getRtdb();
+    let resolvedWidgetId = String(widgetId).trim();
+    let resolvedSessionId = requestedSessionId;
+    let sessionRef = rtdb.ref(`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}`);
+    let sessionSnapshot = await sessionRef.once('value');
+    debugContext.initialLookupPath = sessionRef.toString();
+    debugContext.initialLookupExists = sessionSnapshot.exists();
+
     if (!sessionSnapshot.exists()) {
-      throw new HttpsError('failed-precondition', 'Session not found in RTDB.');
+      const widgetIds = new Set<string>();
+      const sessionIds = new Set<string>();
+      const addWidgetCandidate = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        if (normalized) widgetIds.add(normalized);
+      };
+      const addSessionCandidate = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        if (normalized) sessionIds.add(normalized);
+      };
+      addWidgetCandidate(resolvedWidgetId);
+      addSessionCandidate(requestedSessionId);
+      const collectWidgetIds = async (fieldPath: 'teamId' | 'base.teamId') => {
+        const widgetsSnapshot = await db.collection('widgets').where(fieldPath, '==', callerTeamId).get();
+        widgetsSnapshot.docs.forEach((docSnap) => widgetIds.add(docSnap.id));
+      };
+
+      await Promise.all([
+        collectWidgetIds('teamId'),
+        collectWidgetIds('base.teamId')
+      ]);
+
+      // Fallback: resolve widget candidates from conversation aggregate in case widgets metadata is stale.
+      try {
+        const conversationsRef = db.collection('teams').doc(callerTeamId).collection('conversations');
+        const querySnapshots = await Promise.all([
+          conversationsRef.where('sessionId', '==', sessionId).limit(3).get(),
+          conversationsRef.where('lastSessionId', '==', sessionId).limit(3).get(),
+          ...Array.from(requestedConversationAliases).map((alias) =>
+            conversationsRef.where('conversationId', '==', alias).limit(3).get()
+          ),
+          ...Array.from(requestedConversationAliases).map((alias) =>
+            conversationsRef.where('canonicalConversationId', '==', alias).limit(3).get()
+          )
+        ]);
+        const allConversationDocs = querySnapshots.flatMap((snapshot) => snapshot.docs);
+        allConversationDocs.forEach((docSnap) => {
+          const data = docSnap.data() as Record<string, unknown>;
+          addWidgetCandidate(data.widgetId);
+          addWidgetCandidate((data as { lastWidgetId?: unknown }).lastWidgetId);
+          addSessionCandidate(data.sessionId);
+          addSessionCandidate((data as { lastSessionId?: unknown }).lastSessionId);
+          const aliasFromDoc = String(data.conversationId || docSnap.id || '').trim();
+          if (aliasFromDoc) requestedConversationAliases.add(aliasFromDoc);
+        });
+
+        const directConversationDocIds = Array.from(requestedConversationAliases);
+        debugContext.directConversationDocIds = directConversationDocIds;
+        const directConversationDocs = await Promise.all(
+          directConversationDocIds.map((docId) => conversationsRef.doc(docId).get())
+        );
+        directConversationDocs.forEach((directConversationDoc) => {
+          if (!directConversationDoc.exists) return;
+          const data = directConversationDoc.data() as Record<string, unknown>;
+          addWidgetCandidate(data.widgetId);
+          addWidgetCandidate((data as { lastWidgetId?: unknown }).lastWidgetId);
+          addSessionCandidate(data.sessionId);
+          addSessionCandidate((data as { lastSessionId?: unknown }).lastSessionId);
+        });
+
+        if (requestedConversationAliases.size > 0) {
+          debugContext.resolvedConversationAliases = Array.from(requestedConversationAliases);
+        }
+      } catch (conversationLookupError) {
+        logger.warn('Conversation aggregate fallback lookup failed for assignChatSession', {
+          callerTeamId,
+          sessionId,
+          error: conversationLookupError
+        });
+      }
+
+      debugContext.candidateWidgetIds = Array.from(widgetIds);
+      debugContext.candidateSessionIds = Array.from(sessionIds);
+
+      for (const candidateSessionId of sessionIds) {
+        let matched = false;
+        for (const candidateWidgetId of widgetIds) {
+          if (!candidateWidgetId) continue;
+          const candidateRef = rtdb.ref(`widget_sessions/${candidateWidgetId}/${candidateSessionId}`);
+          const candidateSnapshot = await candidateRef.once('value');
+          if (!candidateSnapshot.exists()) continue;
+          resolvedWidgetId = candidateWidgetId;
+          resolvedSessionId = candidateSessionId;
+          sessionRef = candidateRef;
+          sessionSnapshot = candidateSnapshot;
+          logger.warn('Recovered assignChatSession with resolved widget/session', {
+            requesterId,
+            requestedSessionId,
+            requestedWidgetId: widgetId,
+            resolvedWidgetId,
+            resolvedSessionId
+          });
+          debugContext.resolvedLookupPath = candidateRef.toString();
+          debugContext.resolvedLookupExists = true;
+          matched = true;
+          break;
+        }
+        if (matched) break;
+      }
+    }
+
+    if (!sessionSnapshot.exists()) {
+      debugContext.resolvedWidgetId = resolvedWidgetId;
+      debugContext.resolvedSessionId = resolvedSessionId;
+      throw new HttpsError('failed-precondition', 'Session not found in RTDB.', debugContext);
     }
 
     const sessionData = sessionSnapshot.val();
     const teamId = sessionData?.teamId;
+    debugContext.resolvedWidgetId = resolvedWidgetId;
+    debugContext.resolvedSessionId = resolvedSessionId;
+    debugContext.sessionTeamId = teamId || null;
     if (!teamId) {
-      throw new HttpsError('failed-precondition', 'Session has no teamId.');
+      throw new HttpsError('failed-precondition', 'Session has no teamId.', debugContext);
+    }
+    if (teamId !== callerTeamId) {
+      throw new HttpsError('permission-denied', 'Caller is not in this team.', debugContext);
     }
 
     const canonicalSession = normalizeCanonicalSessionState(sessionData);
     const normalizedStatus = canonicalSession.status;
     if (normalizedStatus === 'resolved') {
-      throw new HttpsError('failed-precondition', 'Cannot assign a resolved session.');
+      throw new HttpsError('failed-precondition', 'Cannot assign a resolved session.', debugContext);
     }
 
-    const teamMembersRef = db.collection('teamMembers');
-    const [callerDoc, assigneeDoc] = await Promise.all([
-      teamMembersRef.doc(requesterId).get(),
-      teamMembersRef.doc(assigneeUserId).get()
-    ]);
+    const assigneeDoc = await teamMembersRef.doc(assigneeUserId).get();
 
-    if (!callerDoc.exists || !assigneeDoc.exists) {
-      throw new HttpsError('permission-denied', 'Caller or assignee is not a team member.');
+    if (!assigneeDoc.exists) {
+      throw new HttpsError('permission-denied', 'Caller or assignee is not a team member.', debugContext);
     }
 
-    const callerData = callerDoc.data();
     const assigneeData = assigneeDoc.data();
-    if (!callerData || !assigneeData || callerData.teamId !== teamId || assigneeData.teamId !== teamId) {
-      throw new HttpsError('permission-denied', 'Caller or assignee is not in this team.');
+    if (!callerData || !assigneeData || assigneeData.teamId !== teamId) {
+      throw new HttpsError('permission-denied', 'Caller or assignee is not in this team.', debugContext);
     }
     if (!isActiveTeamMemberStatus(callerData.status) || !isActiveTeamMemberStatus(assigneeData.status)) {
-      throw new HttpsError('permission-denied', 'Caller or assignee is not active in this team.');
+      throw new HttpsError('permission-denied', 'Caller or assignee is not active in this team.', debugContext);
     }
 
     const callerRole = typeof callerData?.role === 'string' ? callerData.role : '';
     const callerIsOwner = callerData?.teamOwnerId === requesterId;
     const callerIsAdmin = callerIsOwner || ['admin', 'owner', 'lead'].includes(callerRole);
-    const callerIsCurrentOwner = sessionData.agentId && sessionData.agentId === requesterId;
+    const sessionAgentId = typeof sessionData.agentId === 'string' ? sessionData.agentId.trim() : '';
+    const callerIsCurrentOwner =
+      canonicalSession.ownerType === 'agent' &&
+      ((canonicalSession.ownerId && canonicalSession.ownerId === requesterId) ||
+        (sessionAgentId && sessionAgentId === requesterId));
     const sessionStatus = normalizedStatus;
     const sessionOwnerType = canonicalSession.ownerType;
 
@@ -780,9 +924,9 @@ export const assignChatSession = onCall({ enforceAppCheck: true }, async (reques
       return { success: true, alreadyAssigned: true };
     }
 
-    if (sessionData.agentId && sessionData.agentId !== assigneeUserId) {
+    if (sessionOwnerType === 'agent' && sessionAgentId && sessionAgentId !== assigneeUserId) {
       if (!callerIsAdmin && !callerIsCurrentOwner) {
-        throw new HttpsError('permission-denied', 'Only admins or the current owner can reassign an active session.');
+        throw new HttpsError('permission-denied', 'Only admins or the current owner can reassign an active session.', debugContext);
       }
     }
 
@@ -807,8 +951,8 @@ export const assignChatSession = onCall({ enforceAppCheck: true }, async (reques
       }
       tx.set(requestRef, {
         status: 'processing',
-        widgetId,
-        sessionId,
+        widgetId: resolvedWidgetId,
+        sessionId: resolvedSessionId,
         assigneeUserId,
         requestedBy: requesterId,
         updatedAt: FieldValue.serverTimestamp()
@@ -828,36 +972,51 @@ export const assignChatSession = onCall({ enforceAppCheck: true }, async (reques
     const assignerUser = assignerUserDoc.exists ? assignerUserDoc.data() : null;
 
     const assignmentKey = sessionRef.child('assignments').push().key;
-    if (!assignmentKey) {
-      throw new HttpsError('internal', 'Failed to create assignment history entry.');
+        if (!assignmentKey) {
+      throw new HttpsError('internal', 'Failed to create assignment history entry.', debugContext);
     }
 
+    const allowDirectAIAssign =
+      canonicalSession.ownerType === 'ai' &&
+      canonicalSession.handoverState !== 'requested' &&
+      canonicalSession.handoverState !== 'queued_for_human';
+
     const transition = await applySessionTransition({
-      widgetId,
-      sessionId,
+      widgetId: resolvedWidgetId,
+      sessionId: resolvedSessionId,
       action: 'assign_agent',
       actorType: 'agent',
       actorId: requesterId,
       source: 'assignChatSession',
       reason: assignmentReason,
       idempotencyKey: `assign_chat:${assignmentRequestId}`,
-      payload: { assigneeUserId }
+      payload: {
+        assigneeUserId,
+        allowDirectAIAssign
+      }
     });
 
     if (transition.requestStatus === 'rejected') {
-      throw new HttpsError('failed-precondition', transition.errorMessage || 'Could not assign this session.');
+      throw new HttpsError(
+        'failed-precondition',
+        transition.errorMessage || 'Could not assign this session.',
+        {
+          ...debugContext,
+          transitionResult: transition
+        }
+      );
     }
 
     const updates: Record<string, any> = {
-      [`widget_sessions/${widgetId}/${sessionId}/assignedUserId`]: assigneeUserId,
-      [`widget_sessions/${widgetId}/${sessionId}/assignedBy`]: requesterId,
-      [`widget_sessions/${widgetId}/${sessionId}/assignedByName`]: assignerUser?.displayName || assignerUser?.name || 'Agent',
-      [`widget_sessions/${widgetId}/${sessionId}/assignedByAI`]: false,
-      [`widget_sessions/${widgetId}/${sessionId}/assignmentReason`]: assignmentReason,
-      [`widget_sessions/${widgetId}/${sessionId}/assignmentPending`]: true,
-      [`widget_sessions/${widgetId}/${sessionId}/assignedAt`]: { '.sv': 'timestamp' },
-      [`widget_sessions/${widgetId}/${sessionId}/lastAssignmentRequestId`]: assignmentRequestId,
-      [`widget_sessions/${widgetId}/${sessionId}/assignments/${assignmentKey}`]: {
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/assignedUserId`]: assigneeUserId,
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/assignedBy`]: requesterId,
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/assignedByName`]: assignerUser?.displayName || assignerUser?.name || 'Agent',
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/assignedByAI`]: false,
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/assignmentReason`]: assignmentReason,
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/assignmentPending`]: true,
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/assignedAt`]: { '.sv': 'timestamp' },
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/lastAssignmentRequestId`]: assignmentRequestId,
+      [`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/assignments/${assignmentKey}`]: {
         agentId: assigneeUserId,
         agentName: assigneeUser?.displayName || assigneeUser?.name || 'Agent',
         assignedBy: requesterId,
@@ -869,26 +1028,31 @@ export const assignChatSession = onCall({ enforceAppCheck: true }, async (reques
     };
 
     if (sessionData.ownerId && sessionData.ownerId !== assigneeUserId) {
-      updates[`widget_sessions/${widgetId}/${sessionId}/agentId`] = null;
-      updates[`widget_sessions/${widgetId}/${sessionId}/agentName`] = null;
-      updates[`widget_sessions/${widgetId}/${sessionId}/agentAvatarUrl`] = null;
-      updates[`widget_sessions/${widgetId}/${sessionId}/agentAvatar`] = null;
-      updates[`widget_sessions/${widgetId}/${sessionId}/agentDepartment`] = null;
-      updates[`widget_sessions/${widgetId}/${sessionId}/agentConnectedAt`] = null;
+      updates[`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/agentId`] = null;
+      updates[`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/agentName`] = null;
+      updates[`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/agentAvatarUrl`] = null;
+      updates[`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/agentAvatar`] = null;
+      updates[`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/agentDepartment`] = null;
+      updates[`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/agentConnectedAt`] = null;
     }
 
-    await getRtdb().ref().update(updates);
+    await rtdb.ref().update(updates);
 
     await requestRef.set({
       status: 'completed',
       completedAt: FieldValue.serverTimestamp(),
-      widgetId,
-      sessionId,
+      widgetId: resolvedWidgetId,
+      sessionId: resolvedSessionId,
       assigneeUserId,
       requestedBy: requesterId
     }, { merge: true });
 
-    return { success: true };
+    return {
+      success: true,
+      debugVersion: ASSIGN_CHAT_DEBUG_VERSION,
+      resolvedWidgetId,
+      resolvedSessionId
+    };
   } catch (error: any) {
     if (assignmentRequestId && typeof assignmentRequestId === 'string') {
       try {
@@ -902,11 +1066,17 @@ export const assignChatSession = onCall({ enforceAppCheck: true }, async (reques
       }
     }
 
-    logger.error('Error assigning chat session:', error);
+    logger.error('Error assigning chat session:', {
+      debugContext,
+      error
+    });
     if (error instanceof HttpsError) {
-      throw error;
+      throw new HttpsError(error.code, error.message, {
+        ...debugContext,
+        upstreamDetails: (error as any).details || null
+      });
     }
-    throw new HttpsError('internal', 'Error assigning chat session.');
+    throw new HttpsError('internal', 'Error assigning chat session.', debugContext);
   }
 });
 
@@ -922,7 +1092,7 @@ export const handleAgentAssignment = onCall({ enforceAppCheck: true }, async (re
     throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
   }
 
-  const { widgetId, sessionId, agentId } = request.data;
+  const { widgetId, sessionId, agentId, conversationId } = request.data;
 
   if (!widgetId || !sessionId) {
       throw new HttpsError('invalid-argument', 'The function must be called with widgetId and sessionId.');
@@ -934,34 +1104,11 @@ export const handleAgentAssignment = onCall({ enforceAppCheck: true }, async (re
       throw new HttpsError('permission-denied', 'agentId must match the authenticated user.');
     }
     const resolvedAgentId = request.auth.uid;
-    logger.info(`handleAgentAssignment: widgetId=${widgetId} sessionId=${sessionId} agentId=${resolvedAgentId}`);
+    const requestedWidgetId = String(widgetId || '').trim();
+    const requestedSessionId = String(sessionId || '').trim();
+    const requestedConversationId = String(conversationId || '').trim();
+    logger.info(`handleAgentAssignment: widgetId=${requestedWidgetId} sessionId=${requestedSessionId} agentId=${resolvedAgentId}`);
     logger.info(`handleAgentAssignment: RTDB URL=${getRtdb().app?.options?.databaseURL || 'unknown'}`);
-
-    // Get the session data (wait briefly for RTDB propagation if needed)
-    const sessionRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`);
-    const waitForSession = async (tries = 6, delayMs = 80) => {
-      for (let i = 0; i < tries; i++) {
-        const snap = await sessionRef.once('value');
-        if (snap.exists()) return snap;
-        await new Promise(resolve => setTimeout(resolve, delayMs));
-      }
-      return null;
-    };
-    const sessionSnapshot = await waitForSession();
-
-    if (!sessionSnapshot || !sessionSnapshot.exists()) {
-      logger.warn('Session not found in RTDB after retries', {
-        sessionId,
-        widgetId,
-        ref: sessionRef.toString()
-      });
-      throw new HttpsError('failed-precondition', 'Session not found in RTDB yet.');
-    }
-
-    const sessionData = sessionSnapshot.val();
-    logger.info(
-      `handleAgentAssignment: sessionRef=${sessionRef.toString()} exists=${sessionSnapshot.exists()} status=${sessionData.status} teamId=${sessionData.teamId} agentId=${sessionData.agentId || 'none'}`
-    );
 
     // Check if the agent belongs to the team using the flat teamMembers collection
     const teamMembersRef = db.collection('teamMembers');
@@ -972,7 +1119,137 @@ export const handleAgentAssignment = onCall({ enforceAppCheck: true }, async (re
     }
 
     const teamMemberData = teamMemberDoc.data();
-    if (!teamMemberData || teamMemberData.teamId !== sessionData.teamId || !isActiveTeamMemberStatus(teamMemberData.status)) {
+    const callerTeamId = typeof teamMemberData?.teamId === 'string' ? teamMemberData.teamId : '';
+    if (!teamMemberData || !callerTeamId || !isActiveTeamMemberStatus(teamMemberData.status)) {
+        throw new HttpsError('permission-denied', 'You are not a member of this team.');
+    }
+
+    const rtdb = getRtdb();
+    let resolvedWidgetId = requestedWidgetId;
+    let resolvedSessionId = requestedSessionId;
+    let sessionRef = rtdb.ref(`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}`);
+    const waitForSession = async (ref: Reference, tries = 6, delayMs = 80) => {
+      for (let i = 0; i < tries; i++) {
+        const snap = await ref.once('value');
+        if (snap.exists()) return snap;
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
+      return null;
+    };
+    let sessionSnapshot = await waitForSession(sessionRef);
+
+    if (!sessionSnapshot || !sessionSnapshot.exists()) {
+      const widgetIds = new Set<string>();
+      const sessionIds = new Set<string>();
+      const conversationAliases = new Set<string>();
+      const addWidgetCandidate = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        if (normalized) widgetIds.add(normalized);
+      };
+      const addSessionCandidate = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        if (normalized) sessionIds.add(normalized);
+      };
+      const addConversationAlias = (value: unknown) => {
+        const normalized = String(value || '').trim();
+        if (normalized) conversationAliases.add(normalized);
+      };
+
+      addWidgetCandidate(requestedWidgetId);
+      addSessionCandidate(requestedSessionId);
+      addConversationAlias(requestedConversationId);
+      addConversationAlias(requestedSessionId);
+
+      const collectWidgetIds = async (fieldPath: 'teamId' | 'base.teamId') => {
+        const widgetsSnapshot = await db.collection('widgets').where(fieldPath, '==', callerTeamId).get();
+        widgetsSnapshot.docs.forEach((docSnap) => widgetIds.add(docSnap.id));
+      };
+
+      await Promise.all([
+        collectWidgetIds('teamId'),
+        collectWidgetIds('base.teamId')
+      ]);
+
+      try {
+        const conversationsRef = db.collection('teams').doc(callerTeamId).collection('conversations');
+        const aliases = Array.from(conversationAliases);
+        const querySnapshots = await Promise.all([
+          conversationsRef.where('sessionId', '==', requestedSessionId).limit(3).get(),
+          conversationsRef.where('lastSessionId', '==', requestedSessionId).limit(3).get(),
+          ...aliases.map((alias) => conversationsRef.where('conversationId', '==', alias).limit(3).get()),
+          ...aliases.map((alias) => conversationsRef.where('canonicalConversationId', '==', alias).limit(3).get())
+        ]);
+        const allConversationDocs = querySnapshots.flatMap((snapshot) => snapshot.docs);
+        allConversationDocs.forEach((docSnap) => {
+          const data = docSnap.data() as Record<string, unknown>;
+          addWidgetCandidate(data.widgetId);
+          addWidgetCandidate((data as { lastWidgetId?: unknown }).lastWidgetId);
+          addSessionCandidate(data.sessionId);
+          addSessionCandidate((data as { lastSessionId?: unknown }).lastSessionId);
+          addConversationAlias(data.conversationId);
+          addConversationAlias(data.canonicalConversationId);
+          addConversationAlias(docSnap.id);
+        });
+
+        const directConversationDocs = await Promise.all(
+          Array.from(conversationAliases).map((docId) => conversationsRef.doc(docId).get())
+        );
+        directConversationDocs.forEach((docSnap) => {
+          if (!docSnap.exists) return;
+          const data = docSnap.data() as Record<string, unknown>;
+          addWidgetCandidate(data.widgetId);
+          addWidgetCandidate((data as { lastWidgetId?: unknown }).lastWidgetId);
+          addSessionCandidate(data.sessionId);
+          addSessionCandidate((data as { lastSessionId?: unknown }).lastSessionId);
+        });
+      } catch (lookupError) {
+        logger.warn('Conversation aggregate fallback lookup failed for handleAgentAssignment', {
+          callerTeamId,
+          sessionId: requestedSessionId,
+          error: lookupError
+        });
+      }
+
+      for (const candidateSessionId of sessionIds) {
+        let matched = false;
+        for (const candidateWidgetId of widgetIds) {
+          const candidateRef = rtdb.ref(`widget_sessions/${candidateWidgetId}/${candidateSessionId}`);
+          const candidateSnapshot = await candidateRef.once('value');
+          if (!candidateSnapshot.exists()) continue;
+          resolvedWidgetId = candidateWidgetId;
+          resolvedSessionId = candidateSessionId;
+          sessionRef = candidateRef;
+          sessionSnapshot = candidateSnapshot;
+          logger.warn('Recovered handleAgentAssignment with resolved widget/session', {
+            agentId: resolvedAgentId,
+            requestedWidgetId,
+            requestedSessionId,
+            requestedConversationId: requestedConversationId || null,
+            resolvedWidgetId,
+            resolvedSessionId
+          });
+          matched = true;
+          break;
+        }
+        if (matched) break;
+      }
+    }
+
+    if (!sessionSnapshot || !sessionSnapshot.exists()) {
+      logger.warn('Session not found in RTDB after retries', {
+        sessionId: requestedSessionId,
+        widgetId: requestedWidgetId,
+        ref: sessionRef.toString()
+      });
+      throw new HttpsError('failed-precondition', 'Session not found in RTDB yet.');
+    }
+
+    const sessionData = sessionSnapshot.val();
+    logger.info(
+      `handleAgentAssignment: sessionRef=${sessionRef.toString()} exists=${sessionSnapshot.exists()} status=${sessionData.status} teamId=${sessionData.teamId} agentId=${sessionData.agentId || 'none'}`
+    );
+
+    if (teamMemberData.teamId !== sessionData.teamId) {
         throw new HttpsError('permission-denied', 'You are not a member of this team.');
     }
     const canonicalSession = normalizeCanonicalSessionState(sessionData);
@@ -981,14 +1258,14 @@ export const handleAgentAssignment = onCall({ enforceAppCheck: true }, async (re
     }
     const finalAgentId = resolvedAgentId;
     const transition = await applySessionTransition({
-      widgetId,
-      sessionId,
+      widgetId: resolvedWidgetId,
+      sessionId: resolvedSessionId,
       action: 'accept_agent',
       actorType: 'agent',
       actorId: finalAgentId,
       source: 'handleAgentAssignment',
       reason: 'agent_accept',
-      idempotencyKey: `accept_agent:${widgetId}:${sessionId}:${finalAgentId}`,
+      idempotencyKey: `accept_agent:${resolvedWidgetId}:${resolvedSessionId}:${finalAgentId}`,
       payload: { agentId: finalAgentId }
     });
     if (transition.requestStatus === 'rejected') {
@@ -996,12 +1273,21 @@ export const handleAgentAssignment = onCall({ enforceAppCheck: true }, async (re
     }
 
     const agentData = teamMemberData as TeamMember;
-    const agentAvatarUrl = agentData?.photoURL || agentData?.avatar || '';
+    const agentUserSnap = await db.collection('users').doc(finalAgentId).get();
+    const agentUserData = agentUserSnap.exists ? agentUserSnap.data() : null;
+    const joinedAgentName =
+      agentUserData?.displayName ||
+      agentUserData?.name ||
+      agentData?.displayName ||
+      agentData?.name ||
+      agentUserData?.email?.split('@')?.[0] ||
+      'Agent';
+    const agentAvatarUrl = agentUserData?.photoURL || agentData?.photoURL || agentData?.avatar || '';
     const agentDepartment = agentData?.department || agentData?.jobRole || '';
 
     await sessionRef.update({
       agentId: finalAgentId,
-      agentName: agentData?.displayName || agentData?.name || 'Support Agent',
+      agentName: joinedAgentName,
       agentAvatarUrl,
       agentAvatar: agentAvatarUrl,
       agentDepartment,
@@ -1010,10 +1296,10 @@ export const handleAgentAssignment = onCall({ enforceAppCheck: true }, async (re
     });
     
     // Add a system message to the chat
-    const messagesRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}/messages`);
+    const messagesRef = getRtdb().ref(`widget_sessions/${resolvedWidgetId}/${resolvedSessionId}/messages`);
     
     await messagesRef.push({
-      text: `${agentData?.displayName || agentData?.name || 'An agent'} has joined the chat.`,
+      text: `${joinedAgentName} has joined the chat.`,
       isUser: false,
       timestamp: { '.sv': 'timestamp' },
       sender: 'bot',
@@ -1022,18 +1308,18 @@ export const handleAgentAssignment = onCall({ enforceAppCheck: true }, async (re
     
     // Remove session from chat_queue and chat_overflow if it was there
     try {
-      await db.collection('chat_queue').doc(sessionId).delete();
+      await db.collection('chat_queue').doc(resolvedSessionId).delete();
     } catch (error: any) {
-      logger.warn(`Failed to remove session ${sessionId} from chat_queue: ${error.message}`);
+      logger.warn(`Failed to remove session ${resolvedSessionId} from chat_queue: ${error.message}`);
     }
     
     try {
-      await db.collection('chat_overflow').doc(sessionId).delete();
+      await db.collection('chat_overflow').doc(resolvedSessionId).delete();
     } catch (error: any) {
-      logger.warn(`Failed to remove session ${sessionId} from chat_overflow: ${error.message}`);
+      logger.warn(`Failed to remove session ${resolvedSessionId} from chat_overflow: ${error.message}`);
     }
     
-    logger.info(`Agent ${finalAgentId} assigned to session ${sessionId}`);
+    logger.info(`Agent ${finalAgentId} assigned to session ${resolvedSessionId}`);
     
     return { success: true };
   } catch (error: any) {
@@ -1210,13 +1496,24 @@ export const endChatSession = onCall({ enforceAppCheck: true }, async (request) 
     // Add a system message to the chat
     const messagesRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}/messages`);
 
-    const endMessage = 'This chat has been resolved.';
+    const actorName =
+      typeof request.auth.token?.name === 'string' && request.auth.token.name.trim()
+        ? request.auth.token.name.trim()
+        : typeof request.auth.token?.email === 'string' && request.auth.token.email.includes('@')
+        ? request.auth.token.email.split('@')[0]
+        : isVisitor
+        ? 'Visitor'
+        : 'A teammate';
+    const endMessage = isVisitor
+      ? 'Visitor closed this chat.'
+      : `${actorName} closed this chat.`;
 
     await messagesRef.push({
       text: endMessage,
       isUser: false,
       timestamp: { '.sv': 'timestamp' },
       sender: 'bot',
+      messageType: 'chat_closed',
       visitorUid: sessionData.visitorUid
     });
 

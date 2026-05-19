@@ -81,7 +81,9 @@ export function AcceptInvitation() {
       }
       
       // Add user to team
-      await addTeamMember(userId, invitation.teamId, invitation.role, invitation.id);
+      await addTeamMember(userId, invitation.teamId, invitation.role, invitation.id, {
+        teamInboxIds: invitation.teamInboxIds
+      });
       
       // Mark invitation as accepted
       await acceptInvitation(invitation.id);

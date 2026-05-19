@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 interface ToastProps {
@@ -79,36 +79,69 @@ function ToastContainer() {
   const { toasts, dismiss } = useToast();
   
   if (toasts.length === 0) return null;
+
+  const getToastTone = (type: ToastState['type']) => {
+    switch (type) {
+      case 'success':
+        return {
+          Icon: CheckCircle2,
+          iconClass: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300',
+          ringClass: 'ring-emerald-500/18'
+        };
+      case 'error':
+        return {
+          Icon: XCircle,
+          iconClass: 'bg-rose-500/12 text-rose-600 dark:text-rose-300',
+          ringClass: 'ring-rose-500/18'
+        };
+      case 'warning':
+        return {
+          Icon: AlertTriangle,
+          iconClass: 'bg-amber-500/14 text-amber-600 dark:text-amber-300',
+          ringClass: 'ring-amber-500/20'
+        };
+      default:
+        return {
+          Icon: Info,
+          iconClass: 'bg-primary/10 text-primary',
+          ringClass: 'ring-border/70'
+        };
+    }
+  };
   
   return createPortal(
-    <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 w-full max-w-sm">
-      {toasts.map(toast => (
+    <div className="fixed right-4 top-4 z-50 flex w-[calc(100%-2rem)] max-w-[390px] flex-col gap-2.5 sm:right-5 sm:top-5">
+      {toasts.map(toast => {
+        const { Icon, iconClass, ringClass } = getToastTone(toast.type);
+        return (
         <div 
           key={toast.id}
           className={`
-            bg-background border rounded-md shadow-lg p-4 
-            flex items-start gap-3 animate-in fade-in slide-in-from-top-5
-            ${toast.type === 'error' ? 'border-destructive' : 
-              toast.type === 'success' ? 'border-green-500' : 
-              toast.type === 'warning' ? 'border-yellow-500' : 
-              'border-border'}
+            relative flex items-start gap-3 rounded-2xl border border-border/70 bg-background/92 p-3.5 pr-9
+            shadow-[0_20px_55px_-28px_rgba(2,6,23,0.55),0_8px_22px_-18px_rgba(2,6,23,0.45)]
+            ring-1 backdrop-blur-xl animate-in fade-in slide-in-from-top-3
+            dark:bg-card/94 ${ringClass}
           `}
         >
-          <div className="flex-1">
-            <h3 className="font-semibold text-foreground">{toast.title}</h3>
+          <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${iconClass}`}>
+            <Icon className="h-4 w-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[0.92rem] font-semibold leading-5 tracking-[-0.01em] text-foreground">{toast.title}</h3>
             {toast.description && (
-              <p className="text-sm text-muted-foreground mt-1">{toast.description}</p>
+              <p className="mt-1 text-sm leading-5 text-muted-foreground">{toast.description}</p>
             )}
           </div>
           <button 
             onClick={() => dismiss(toast.id)}
-            className="text-muted-foreground hover:text-foreground"
+            className="absolute right-3 top-3 flex h-5 w-5 shrink-0 items-center justify-center border-0 bg-transparent p-0 text-muted-foreground shadow-none transition hover:bg-transparent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
             <span className="sr-only">Close</span>
           </button>
         </div>
-      ))}
+        );
+      })}
     </div>,
     document.body
   );

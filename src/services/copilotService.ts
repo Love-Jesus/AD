@@ -37,6 +37,8 @@ export interface AgentSession {
   priority?: 'low' | 'medium' | 'high' | 'urgent';
   snoozeUntil?: number;
   snoozedBy?: string | null;
+  conversationId?: string;
+  canonicalConversationId?: string;
 }
 
 export interface CopilotContext {
@@ -311,7 +313,14 @@ export class CopilotService {
         context.currentSession.id,
         action.value.userId,
         'manual_assign',
-        'manual_assign'
+        'manual_assign',
+        undefined,
+        {
+          conversationId:
+            context.currentSession.conversationId ||
+            context.currentSession.canonicalConversationId ||
+            context.currentSession.id
+        }
       );
 
       return {

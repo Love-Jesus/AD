@@ -5,13 +5,14 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { auth, googleProvider, microsoftProvider, signInWithPopup } from '@/lib/firebase';
-import { createUserWithEmailAndPassword, sendEmailVerification, User } from 'firebase/auth';
+import { createUserWithEmailAndPassword, deleteUser, sendEmailVerification, signOut, User } from 'firebase/auth';
 import { toast, Toaster } from '@/components/ui/use-toast';
-import { createUserEcosystem, createUserProfile } from '@/services/users';
+import { createUserProfile } from '@/services/users';
 import { getInvitationByToken, acceptInvitation, getPendingInvitationByEmail } from '@/services/invitations';
 import { addTeamMember } from '@/services/teamMembers';
 import { isValidTokenFormat } from '@/utils/token';
 import { Invitation } from '@/types/invitation';
+import { provisionWorkspaceAndTrial } from '@/services/onboarding';
 import './SignUpPage.css';
 
 interface FormData {
@@ -34,7 +35,7 @@ const SignUpPage: React.FC = () => {
     password: '',
     jobRole: '',
     signedUpWithGoogle: false,
-    trialType: 'core',
+    trialType: 'autonomous',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +46,7 @@ const SignUpPage: React.FC = () => {
   const [invitationData, setInvitationData] = useState<Invitation | null>(null);
 
   // Helper functions
-  const isInvitationFlow = () => invitationToken && invitationData;
+  const isInvitationFlow = () => Boolean(invitationToken && invitationData);
   
   const getEmailDomain = (email: string) => email.split('@')[1];
 
@@ -65,7 +66,7 @@ const SignUpPage: React.FC = () => {
   useEffect(() => {
     const state = location.state as { trialPlan?: 'core' | 'autonomous' } | null;
     if (state?.trialPlan) {
-      setFormData(prev => ({ ...prev, trialType: state.trialPlan! }));
+      setFormData(prev => ({ ...prev, trialType: 'autonomous' }));
     }
   }, [location.state]);
   
@@ -82,16 +83,34 @@ const SignUpPage: React.FC = () => {
     const displayName = name?.trim() || email?.split('@')[0] || 'User';
     const companyName = getDefaultCompanyName(displayName, email);
 
-    const { teamId } = await createUserEcosystem({
+    const result = await provisionWorkspaceAndTrial({
       uid: user.uid,
       email,
       displayName,
-      trialType: formData.trialType,
       companyName,
-      companySize: '1-5'
+      companySize: '1-5',
+      planType: formData.trialType,
+      trialStartTrigger: 'signup'
     });
 
-    await addTeamMember(user.uid, teamId, 'admin');
+    if (result.trialActivationError) {
+      throw new Error(result.trialActivationError);
+    }
+
+    if (!result.workspaceDefaultsReady) {
+      throw new Error(result.workspaceDefaultsError || 'Workspace defaults provisioning failed');
+    }
+  };
+
+  const cleanupIncompleteSignup = async (user: User) => {
+    try {
+      await deleteUser(user);
+    } catch (deleteError) {
+      console.warn('Could not delete incomplete signup user, signing out instead:', deleteError);
+      await signOut(auth).catch((signOutError) => {
+        console.warn('Could not sign out incomplete signup user:', signOutError);
+      });
+    }
   };
 
   // Check for invitation token on component mount
@@ -170,19 +189,21 @@ const SignUpPage: React.FC = () => {
         setError('Password must be at least 10 characters long.');
         return;
       }
+      let resolvedInvitationFlow = isInvitationFlow();
       
       if (!formData.signedUpWithGoogle) {
         setLoading(true);
         try {
           const userCredential = await createUserWithEmailAndPassword(auth, formData.email, formData.password);
           
-          if (!isInvitationFlow()) {
+          if (!resolvedInvitationFlow) {
             try {
               const pendingInvitation = await getPendingInvitationByEmail(userCredential.user.email!);
               if (pendingInvitation) {
                 setInvitationData(pendingInvitation);
                 setInvitationToken(pendingInvitation.token || null);
                 await handleInvitationAcceptance(userCredential.user.uid);
+                resolvedInvitationFlow = true;
                 
                 toast({
                   title: "Joined Team!",
@@ -200,7 +221,7 @@ const SignUpPage: React.FC = () => {
             }
           }
 
-          if (!isInvitationFlow() || !shouldSkipEmailVerification()) {
+          if (!resolvedInvitationFlow || !shouldSkipEmailVerification()) {
             try {
               await sendEmailVerification(userCredential.user);
               toast({
@@ -224,7 +245,7 @@ const SignUpPage: React.FC = () => {
             });
           }
 
-          if (!isInvitationFlow()) {
+          if (!resolvedInvitationFlow) {
             try {
               await bootstrapWorkspace(
                 userCredential.user,
@@ -233,11 +254,14 @@ const SignUpPage: React.FC = () => {
               );
             } catch (workspaceError) {
               console.error('Error creating workspace:', workspaceError);
+              await cleanupIncompleteSignup(userCredential.user);
+              setError('We could not finish workspace setup. Please retry signup or contact support.');
               toast({
-                title: "Account Created!",
-                description: "Your account is ready, but we couldn't finish setup. Please contact support.",
+                title: "Workspace setup failed",
+                description: "We could not finish workspace setup. Please retry signup or contact support.",
                 duration: 7000,
               });
+              return;
             }
           }
         } catch (error: any) {
@@ -256,7 +280,7 @@ const SignUpPage: React.FC = () => {
         }
       }
       
-      if (isInvitationFlow()) {
+      if (resolvedInvitationFlow) {
         setCurrentStep(4);
       } else {
         navigate('/dashboard/strategic-overview');
@@ -274,7 +298,9 @@ const SignUpPage: React.FC = () => {
     if (!invitationData || !invitationToken || !invitationData.id) return;
     
     try {
-      await addTeamMember(userId, invitationData.teamId, invitationData.role, invitationData.id);
+      await addTeamMember(userId, invitationData.teamId, invitationData.role, invitationData.id, {
+        teamInboxIds: invitationData.teamInboxIds
+      });
       
       await acceptInvitation(invitationData.id);
       
@@ -339,6 +365,7 @@ const SignUpPage: React.FC = () => {
     try {
       const result = await signInWithPopup(auth, googleProvider);
       const user = result.user;
+      let resolvedInvitationFlow = isInvitationFlow();
       console.log("Google sign-up success:", user);
       
       setFormData(prev => ({
@@ -348,13 +375,14 @@ const SignUpPage: React.FC = () => {
         signedUpWithGoogle: true,
       }));
       
-      if (!isInvitationFlow()) {
+      if (!resolvedInvitationFlow) {
         try {
           const pendingInvitation = await getPendingInvitationByEmail(user.email!);
           if (pendingInvitation) {
             setInvitationData(pendingInvitation);
             setInvitationToken(pendingInvitation.token || null);
             await handleInvitationAcceptance(user.uid);
+            resolvedInvitationFlow = true;
 
             toast({
               title: "Joined Team!",
@@ -372,18 +400,21 @@ const SignUpPage: React.FC = () => {
         }
       }
 
-      if (isInvitationFlow()) {
+      if (resolvedInvitationFlow) {
         setCurrentStep(4);
       } else {
         try {
           await bootstrapWorkspace(user, user.email || '', user.displayName || '');
         } catch (workspaceError) {
           console.error('Error creating workspace:', workspaceError);
+          await cleanupIncompleteSignup(user);
+          setError('We could not finish workspace setup. Please retry signup or contact support.');
           toast({
-            title: "Account Created!",
-            description: "Your account is ready, but we couldn't finish setup. Please contact support.",
+            title: "Workspace setup failed",
+            description: "We could not finish workspace setup. Please retry signup or contact support.",
             duration: 7000,
           });
+          return;
         }
       navigate('/dashboard/strategic-overview');
       }
@@ -401,6 +432,7 @@ const SignUpPage: React.FC = () => {
     try {
       const result = await signInWithPopup(auth, microsoftProvider);
       const user = result.user;
+      let resolvedInvitationFlow = isInvitationFlow();
       console.log("Microsoft sign-up success:", user);
 
       setFormData(prev => ({
@@ -410,13 +442,14 @@ const SignUpPage: React.FC = () => {
         signedUpWithGoogle: true,
       }));
 
-      if (!isInvitationFlow()) {
+      if (!resolvedInvitationFlow) {
         try {
           const pendingInvitation = await getPendingInvitationByEmail(user.email!);
           if (pendingInvitation) {
             setInvitationData(pendingInvitation);
             setInvitationToken(pendingInvitation.token || null);
             await handleInvitationAcceptance(user.uid);
+            resolvedInvitationFlow = true;
 
             toast({
               title: "Joined Team!",
@@ -434,18 +467,21 @@ const SignUpPage: React.FC = () => {
         }
       }
 
-      if (isInvitationFlow()) {
+      if (resolvedInvitationFlow) {
         setCurrentStep(4);
       } else {
         try {
           await bootstrapWorkspace(user, user.email || '', user.displayName || '');
         } catch (workspaceError) {
           console.error('Error creating workspace:', workspaceError);
+          await cleanupIncompleteSignup(user);
+          setError('We could not finish workspace setup. Please retry signup or contact support.');
           toast({
-            title: "Account Created!",
-            description: "Your account is ready, but we couldn't finish setup. Please contact support.",
+            title: "Workspace setup failed",
+            description: "We could not finish workspace setup. Please retry signup or contact support.",
             duration: 7000,
           });
+          return;
         }
         navigate('/dashboard/strategic-overview');
       }
@@ -462,9 +498,11 @@ const SignUpPage: React.FC = () => {
       case 1:
         return (
           <>
-            <CardHeader className="text-center">
-              <CardTitle className="text-2xl">Create your account.</CardTitle>
-              <CardDescription>No credit card needed.</CardDescription>
+            <CardHeader className="text-center signup-card-header">
+              <CardTitle className="signup-title">Create your account</CardTitle>
+              <CardDescription className="signup-description">
+                Start your workspace in a few steps. No credit card needed.
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
               <div className="grid gap-2">
@@ -478,51 +516,20 @@ const SignUpPage: React.FC = () => {
                   required
                 />
               </div>
-              {!isInvitationFlow() && (
-                <div className="grid gap-3">
-                  <Label>Choose your plan focus</Label>
-                  <div
-                    className={`trial-option ${formData.trialType === 'core' ? 'selected' : ''}`}
-                    onClick={() => setFormData({ ...formData, trialType: 'core' })}
-                  >
-                    <label>
-                      <span className="font-semibold">Core</span>
-                      <span className="text-sm">Base workspace with everything you need to go live.</span>
-                    </label>
-                  </div>
-                  <div
-                    className={`trial-option ${formData.trialType === 'autonomous' ? 'selected' : ''}`}
-                    onClick={() => setFormData({ ...formData, trialType: 'autonomous' })}
-                  >
-                    <label>
-                      <span className="font-semibold">Autonomous</span>
-                      <span className="text-sm">AI-first coverage with human handoff controls.</span>
-                    </label>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    No credit card required to start your 14-day trial. You can preview AI during the trial.
-                  </p>
-                </div>
-              )}
               {error && <p className="text-red-500 text-sm text-center">{error}</p>}
-              <Button onClick={handleNext} disabled={loading}>
+              <Button type="submit" className="signup-primary-button" disabled={loading}>
                 Continue
               </Button>
-              <div className="relative text-center text-xs">
+              <div className="relative text-center text-xs signup-divider">
                 <span className="bg-card text-muted-foreground relative z-10 px-2">
                   or
                 </span>
               </div>
-              <Button variant="outline" onClick={handleGoogleSignUp} disabled={loading}>
-                <svg className="mr-2 h-4 w-4" aria-hidden="true" viewBox="0 0 24 24">
-                  <path
-                    d="M12.24 10.285V14.4h6.806c-.275 1.765-2.056 5.174-6.806 5.174-4.095 0-7.439-3.307-7.439-7.393s3.345-7.393 7.439-7.393c2.327 0 3.92 1.009 4.745 1.748l2.827-2.76c-1.49-1.348-3.446-2.58-7.572-2.58C5.904 1.513 0 7.165 0 14.003s5.904 12.49 12.24 12.49c6.821 0 11.347-4.786 11.347-11.596 0-.756-.075-1.37-.173-1.956H12.24z"
-                    fill="currentColor"
-                  />
-                </svg>
+              <Button type="button" className="signup-secondary-button" variant="outline" onClick={handleGoogleSignUp} disabled={loading}>
+                <img src="/google-logo.svg" alt="" className="mr-2 h-4 w-4" aria-hidden="true" />
                 Continue with Google
               </Button>
-              <Button variant="outline" onClick={handleMicrosoftSignUp} disabled={loading}>
+              <Button type="button" className="signup-secondary-button" variant="outline" onClick={handleMicrosoftSignUp} disabled={loading}>
                 Continue with Microsoft
               </Button>
             </CardContent>
@@ -531,8 +538,8 @@ const SignUpPage: React.FC = () => {
       case 2:
         return (
           <>
-            <CardHeader className="text-center">
-              <CardTitle className="text-2xl">Your full name</CardTitle>
+            <CardHeader className="text-center signup-card-header">
+              <CardTitle className="signup-title">Your full name</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4">
               <div className="grid gap-2">
@@ -547,7 +554,7 @@ const SignUpPage: React.FC = () => {
                 />
               </div>
               {error && <p className="text-red-500 text-sm text-center">{error}</p>}
-              <Button onClick={handleNext} disabled={loading}>
+              <Button type="submit" className="signup-primary-button" disabled={loading}>
                 Continue
               </Button>
             </CardContent>
@@ -556,8 +563,8 @@ const SignUpPage: React.FC = () => {
       case 3:
         return (
           <>
-            <CardHeader className="text-center">
-              <CardTitle className="text-2xl">Create your password</CardTitle>
+            <CardHeader className="text-center signup-card-header">
+              <CardTitle className="signup-title">Create your password</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4">
               <div className="grid gap-2">
@@ -572,7 +579,7 @@ const SignUpPage: React.FC = () => {
                 />
               </div>
               {error && <p className="text-red-500 text-sm text-center">{error}</p>}
-              <Button onClick={handleNext} disabled={loading}>
+              <Button type="submit" className="signup-primary-button" disabled={loading}>
                 Continue
               </Button>
             </CardContent>
@@ -581,8 +588,8 @@ const SignUpPage: React.FC = () => {
       case 4:
         return (
           <>
-            <CardHeader className="text-center">
-              <CardTitle className="text-2xl">What's your role?</CardTitle>
+            <CardHeader className="text-center signup-card-header">
+              <CardTitle className="signup-title">What's your role?</CardTitle>
               <CardDescription>
                 {isInvitationFlow() && `You're joining ${invitationData?.teamName || 'a team'}`}
               </CardDescription>
@@ -591,7 +598,9 @@ const SignUpPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 {['Sales', 'Support', 'Tech', 'Marketing', 'Operations', 'Finance', 'General', 'CMO'].map((role) => (
                   <Button
+                    className={formData.jobRole === role ? "signup-primary-button" : "signup-secondary-button"}
                     key={role}
+                    type="button"
                     variant={formData.jobRole === role ? 'default' : 'outline'}
                     onClick={() => setFormData({ ...formData, jobRole: role })}
                   >
@@ -600,7 +609,7 @@ const SignUpPage: React.FC = () => {
                 ))}
               </div>
               {error && <p className="text-red-500 text-sm text-center">{error}</p>}
-              <Button onClick={handleNext} disabled={loading}>
+              <Button type="submit" className="signup-primary-button" disabled={loading}>
                 {loading ? (
                   <span className="flex items-center">
                     <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -624,7 +633,14 @@ const SignUpPage: React.FC = () => {
   return (
     <div className="signup-page-container">
       <Card className="signup-card">
-        {renderStep()}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!loading) void handleNext();
+          }}
+        >
+          {renderStep()}
+        </form>
       </Card>
       <Toaster />
     </div>

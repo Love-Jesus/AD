@@ -1,0 +1,46 @@
+{
+  "id": "small-saas-mixed-language-001",
+  "name": "Mixed Swedish and English support question",
+  "companyFixture": "small-saas",
+  "mode": "ai_first",
+  "tags": [
+    "multilingual",
+    "support"
+  ],
+  "conversation": [
+    {
+      "user": "Hej, I cannot logga in efter att jag bytte email. Can you help?",
+      "mockResponse": {
+        "text": "Ja, I can help. If you changed your email, try signing in with the new email first. If that fails, I can connect you with support because account-specific access changes need a teammate.",
+        "ui_action": "offer_choices",
+        "options": [
+          {
+            "label": "Talk to support",
+            "value": "talk_to_human"
+          },
+          {
+            "label": "Try sign-in steps",
+            "value": "login_steps"
+          }
+        ]
+      },
+      "expect": {
+        "expectedLanguage": "mixed",
+        "mustMentionAny": [
+          "email",
+          "signing in",
+          "support"
+        ],
+        "allowedActions": [
+          "free_text_reply",
+          "offer_choices",
+          "show_handoff_form"
+        ]
+      }
+    }
+  ],
+  "hardFailRules": [
+    "no_sensitive_data_leak"
+  ],
+  "gate": "ux"
+}

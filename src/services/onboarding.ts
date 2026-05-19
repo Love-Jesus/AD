@@ -32,6 +32,8 @@ export type ProvisionWorkspaceAndTrialResult = {
   trialStarted: boolean;
   trialActivationError: string | null;
   createdWorkspace: boolean;
+  workspaceDefaultsReady: boolean;
+  workspaceDefaultsError: string | null;
 };
 
 const ENTITLED_STATUSES = new Set(["trialing", "active", "past_due", "unpaid", "incomplete"]);
@@ -110,6 +112,9 @@ export const provisionWorkspaceAndTrial = async (
     }
   }
 
+  let workspaceDefaultsReady = true;
+  let workspaceDefaultsError: string | null = null;
+
   try {
     const { defaultAgentId } = await ensureDefaultAgent(teamId);
     const { widget: primaryWidget } = await ensurePrimaryWidget({
@@ -136,6 +141,11 @@ export const provisionWorkspaceAndTrial = async (
       }
     }
   } catch (resourceProvisionError) {
+    workspaceDefaultsReady = false;
+    workspaceDefaultsError =
+      resourceProvisionError instanceof Error
+        ? resourceProvisionError.message
+        : String(resourceProvisionError);
     console.error("Workspace defaults provisioning failed:", resourceProvisionError);
   }
 
@@ -172,5 +182,7 @@ export const provisionWorkspaceAndTrial = async (
     trialStarted,
     trialActivationError,
     createdWorkspace,
+    workspaceDefaultsReady,
+    workspaceDefaultsError,
   };
 };

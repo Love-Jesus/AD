@@ -3,17 +3,14 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Widget,
   defaultWidget,
-  WidgetRoutingConfig,
-  WidgetTeamMember
+  WidgetRoutingConfig
 } from "@/components/widget-editor/widget-types";
 import { FullWidgetPreview } from "@/components/widget-editor/full-widget-preview";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { toast, Toaster } from "@/components/ui/use-toast";
 import {
@@ -33,7 +30,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from "@/components/ui/collapsible";
-import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
   DialogContent,
@@ -43,22 +39,23 @@ import {
   DialogTitle
 } from "@/components/ui/dialog";
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   Code,
   Globe,
   Loader2,
   Moon,
-  Sun
+  Sun,
+  Wand2
 } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { getWidgetScriptUrl } from "@/lib/runtime-config";
-import { getCurrentUserTeam, updateTeam } from "@/services/teams";
+import { getCurrentUserTeam, getTeamById } from "@/services/teams";
 import { getCurrentUserId } from "@/services/permissions";
-import { getTeamMembers, isTeamAdmin } from "@/services/teamMembers";
+import { isTeamAdmin } from "@/services/teamMembers";
 import { sendInstallEmail } from "@/services/install";
 import { uploadFile } from "@/services/fileUpload";
-import { getUserProfiles } from "@/services/users";
 import {
   createWidget,
   ensurePrimaryWidget,
@@ -83,39 +80,36 @@ type BrandfetchData = {
   fonts: Array<{ family: string }>;
 };
 
-type LauncherAvatarOption = {
-  id: string;
-  name: string;
-  role?: string;
-  avatar: string;
-};
-
 type InstallVariant = "script" | "react" | "next" | "webflow";
 
-type ProactiveMode = "off" | "after-5s" | "scroll";
-type PreviewMode = "visitor";
+type PreviewMode = "visitor" | "messages" | "conversation" | "help";
 type RadiusPreset = "small" | "medium" | "rounded";
 
-type GreetingTone = "friendly" | "professional" | "minimal";
-
-type EscalationRule = "human" | "demo";
 type TeamCalendarProvider = "none" | "google" | "microsoft";
-type BookingSource = "calendly" | "google" | "microsoft";
+type BookingSource = "calendly" | "google" | "microsoft" | "custom";
 type BuilderStep = "connect" | "style" | "behavior" | "install";
 type InstallStatus = "idle" | "checking" | "verified" | "not_detected";
 type StyleTab = "content" | "styling";
 type StyleAccordion =
-  | "content-welcome"
-  | "content-actions"
   | "styling-brand-layout"
   | "styling-colors"
   | "";
-type BehaviorAccordion = "conversation-setup" | "targeting" | "messages" | "advanced" | "";
 const CREATE_WIDGET_GUARD_KEY = "adealo_widget_create_guard";
 const CREATE_WIDGET_GUARD_TTL_MS = 15000;
 const fontStack = "\"Sora\", \"Space Grotesk\", \"IBM Plex Sans\", \"Helvetica Neue\", \"Segoe UI\", sans-serif";
 const DEFAULT_HOME_HEADING_PRIMARY = "Hey there";
 const DEFAULT_HOME_HEADING_SECONDARY = "How can we help?";
+const MIN_LAUNCHER_SIZE = 44;
+const MAX_LAUNCHER_SIZE = 72;
+const isDarkMedia = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+const normalizeLauncherSize = (value: number) => {
+  if (!Number.isFinite(value)) return 56;
+  return Math.min(MAX_LAUNCHER_SIZE, Math.max(MIN_LAUNCHER_SIZE, Math.round(value)));
+};
 
 const parseWelcomeHeadings = (content: Widget["content"]) => {
   const configuredPrimary = content.welcomeMessagePrimary?.trim();
@@ -161,6 +155,22 @@ const radiusByPreset: Record<RadiusPreset, number> = {
   small: 12,
   medium: 16,
   rounded: 22
+};
+
+const normalizeDomain = (value: string) =>
+  (value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0]
+    .replace(/:\d+$/, "")
+    .replace(/\.+$/, "");
+
+const doesInstallDomainMatch = (installDomain: string, expectedDomain: string) => {
+  const installed = normalizeDomain(installDomain);
+  const expected = normalizeDomain(expectedDomain);
+  if (!installed || !expected) return false;
+  return installed === expected || installed.endsWith(`.${expected}`) || expected.endsWith(`.${installed}`);
 };
 
 type WidgetBuilderPageProps = {
@@ -328,7 +338,7 @@ const isValidAllowedOrigin = (value: string) => {
   if (trimmed === "*") return true;
   if (trimmed.startsWith("*.")) return trimmed.length > 2;
 
-  if (/^https?:\/\/[^\/\s]+:\*$/.test(trimmed)) {
+  if (/^https?:\/\/[^/\s]+:\*$/.test(trimmed)) {
     return true;
   }
 
@@ -392,22 +402,18 @@ export function WidgetBuilderPage({
   const [verifiedDomain, setVerifiedDomain] = useState("");
   const [brandLogoUrl, setBrandLogoUrl] = useState("");
   const [brandPreset, setBrandPreset] = useState<BrandPreset | null>(null);
-  const [brandApplied, setBrandApplied] = useState(false);
-  const [styleManuallyCompleted, setStyleManuallyCompleted] = useState(false);
   const [installVariant, setInstallVariant] = useState<InstallVariant>("script");
   const [scriptCopied, setScriptCopied] = useState(false);
   const [devEmail, setDevEmail] = useState(auth.currentUser?.email ?? "");
   const [emailSending, setEmailSending] = useState(false);
   const [sendToDevOpen, setSendToDevOpen] = useState(false);
-  const [greetingTone, setGreetingTone] = useState<GreetingTone>("friendly");
   const [step, setStep] = useState<BuilderStep>(hideGeneralStep ? "style" : "connect");
   const [previewState] = useState<Widget["previewState"]>("expanded");
+  const [previewMode, setPreviewMode] = useState<PreviewMode>("visitor");
   const [styleTab, setStyleTab] = useState<StyleTab>("content");
   const [styleAccordionOpen, setStyleAccordionOpen] =
-    useState<StyleAccordion>("content-welcome");
-  const [behaviorAccordionOpen, setBehaviorAccordionOpen] =
-    useState<BehaviorAccordion>("conversation-setup");
-  const previewMode: PreviewMode = "visitor";
+    useState<StyleAccordion>("");
+  const [prefersDarkPreview, setPrefersDarkPreview] = useState(isDarkMedia);
   const previewScenario: "lead" | "support" | "handoff" = "lead";
   const [installStatus, setInstallStatus] = useState<InstallStatus>("idle");
   const [gateTeamId, setGateTeamId] = useState<string | null>(null);
@@ -420,8 +426,6 @@ export function WidgetBuilderPage({
   const [uploadedLogoUrlDark, setUploadedLogoUrlDark] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [launcherAvatarOptions, setLauncherAvatarOptions] = useState<LauncherAvatarOption[]>([]);
-  const [launcherAvatarLoading, setLauncherAvatarLoading] = useState(false);
 
   const skipInitialSaveRef = useRef(true);
   const createWidgetInFlightRef = useRef(false);
@@ -634,23 +638,6 @@ export function WidgetBuilderPage({
 
   useEffect(() => {
     if (!widget) return;
-    const routing = widget.routing || defaultWidget.routing;
-    const aiEnabled =
-      routing?.firstResponder !== "human" && routing?.aiState && routing.aiState !== "off";
-
-    if (aiEnabled) {
-      if (widget.content.welcomeMessage?.toLowerCase().includes("professional")) {
-        setGreetingTone("professional");
-      } else if (widget.content.welcomeMessage?.toLowerCase().includes("minimal")) {
-        setGreetingTone("minimal");
-      } else {
-        setGreetingTone("friendly");
-      }
-    }
-  }, [widget]);
-
-  useEffect(() => {
-    if (!widget) return;
 
     const allowedOrigin =
       widget.security?.allowedOrigins?.find(origin => origin.startsWith("http")) ||
@@ -811,17 +798,6 @@ export function WidgetBuilderPage({
     }));
   };
 
-  const updateBehavior = (updates: Partial<Widget["behavior"]>) => {
-    updateWidget(current => ({
-      ...current,
-      behavior: {
-        ...current.behavior,
-        ...updates
-      },
-      updatedAt: new Date()
-    }));
-  };
-
   const updateFeatures = (updates: Partial<NonNullable<Widget["features"]>>) => {
     updateWidget(current => ({
       ...current,
@@ -853,12 +829,26 @@ export function WidgetBuilderPage({
           aiState: "off",
           talkToHumanEnabled: false
         }) as WidgetRoutingConfig;
+        const nextFirstResponder = updates.firstResponder ?? baseRouting.firstResponder;
+        const enablesAi = nextFirstResponder !== "human";
         return {
           ...baseRouting,
           ...updates,
-          firstResponder: updates.firstResponder ?? baseRouting.firstResponder,
+          firstResponder: nextFirstResponder,
           aiState: updates.aiState ?? baseRouting.aiState,
-          talkToHumanEnabled: updates.talkToHumanEnabled ?? baseRouting.talkToHumanEnabled
+          talkToHumanEnabled: updates.talkToHumanEnabled ?? (enablesAi ? true : baseRouting.talkToHumanEnabled),
+          handoffPolicy: {
+            ...(baseRouting.handoffPolicy || {}),
+            ...(updates.handoffPolicy || {}),
+            onRequest: updates.handoffPolicy?.onRequest ?? (enablesAi ? true : baseRouting.handoffPolicy?.onRequest)
+          },
+          endUserDisclosure: {
+            ...(baseRouting.endUserDisclosure || {}),
+            ...(updates.endUserDisclosure || {}),
+            showAIBadge:
+              updates.endUserDisclosure?.showAIBadge ??
+              (enablesAi ? true : baseRouting.endUserDisclosure?.showAIBadge)
+          }
         };
       })(),
       updatedAt: new Date()
@@ -885,7 +875,7 @@ export function WidgetBuilderPage({
       design: {
         ...current.design,
         launcher: {
-          size: current.design.launcher?.size || 64,
+          size: current.design.launcher?.size || 56,
           shape: current.design.launcher?.shape || "rounded-square",
           useGradient: current.design.launcher?.useGradient || false,
           pulseAnimation: current.design.launcher?.pulseAnimation || false,
@@ -903,24 +893,11 @@ export function WidgetBuilderPage({
       ? "ai_first"
       : routing?.firstResponder || "human"
   ) as "human" | "ai_first" | "hybrid";
-  const aiEnabled =
-    routing?.firstResponder !== "human" &&
-    routing?.aiState !== undefined &&
-    routing.aiState !== "off";
   const currentRadiusPreset = resolveRadiusPreset(
     Number(widget?.design?.borderRadius ?? defaultWidget.design.borderRadius)
   );
   const welcomeHeadings = parseWelcomeHeadings(widget?.content || defaultWidget.content);
 
-  const proactiveMode: ProactiveMode = useMemo(() => {
-    if (!widget) return "after-5s";
-    if (widget.behavior.trigger === "scroll") return "scroll";
-    if (widget.behavior.delay >= 5) return "after-5s";
-    return "off";
-  }, [widget]);
-
-  const escalationRule: EscalationRule =
-    widget?.behavior.escalationRule || widget?.integration.escalationRule || "human";
   const bookingSource = (widget?.integration?.calendarSource || "calendly") as BookingSource;
   const hasConnectedCalendarProvider =
     connectedCalendarProvider !== "none" && Boolean(connectedCalendarConnectionId);
@@ -936,7 +913,8 @@ export function WidgetBuilderPage({
                 : "Microsoft Calendar (integration)"
           }
         ]
-      : [])
+      : []),
+    { value: "custom", label: "Custom link" }
   ];
 
   const visibility = widget?.visibility || {
@@ -959,16 +937,7 @@ export function WidgetBuilderPage({
     );
   }, [widget]);
   const hasConfiguredAllowedOrigins = configuredAllowedOrigins.length > 0;
-  const selectedLauncherMembers = useMemo(() => {
-    return (widget?.teamMembers || []).slice(0, 3);
-  }, [widget?.teamMembers]);
-  const selectedLauncherMemberIds = useMemo(
-    () => new Set(selectedLauncherMembers.map(member => member.id)),
-    [selectedLauncherMembers]
-  );
-
   const colorSuggestions = (brandPreset?.palette || []).slice(0, 4);
-  const brandReady = verificationStatus === "verified" && Boolean(brandPreset && verifiedDomain);
   const fetchBrandData = async (domain: string, apiKey: string) => {
     try {
       const response = await fetch(`https://api.brandfetch.io/v2/brands/${domain}`, {
@@ -990,106 +959,12 @@ export function WidgetBuilderPage({
       return null;
     }
   };
-  const previewTheme = widget?.design.theme === "dark" ? "dark" : "light";
-  const previewDomain = verifiedDomain || getDomainFromUrl(websiteUrl) || "preview.your-domain.com";
-  const showPreviewPath = visibility.showContains?.[0] || "/pricing";
-  const hidePreviewPath = visibility.hideContains?.[0] || "/blog";
-  const greetingToneOptions: Array<{
-    value: GreetingTone;
-    label: string;
-    example: string;
-  }> = [
-    {
-      value: "friendly",
-      label: "Friendly",
-      example: "Hey there! How can I help today?"
-    },
-    {
-      value: "professional",
-      label: "Professional",
-      example: "Hello. How can I assist you today?"
-    },
-    {
-      value: "minimal",
-      label: "Minimal",
-      example: "Hi. How can I help?"
-    }
-  ];
-  const aiWelcomeQuickReplies = useMemo(() => {
-    const configured = (widget?.content?.quickResponses || [])
-      .filter((value): value is string => typeof value === "string")
-      .map(value => value.trim())
-      .filter(Boolean)
-      .slice(0, 4);
-
-    const fallback = ["Support", "Sales", "Billing", "Other"];
-    const merged = [...configured];
-    while (merged.length < 4) {
-      merged.push(fallback[merged.length] || "");
-    }
-    return merged;
-  }, [widget?.content?.quickResponses]);
-
-  const updateAiWelcomeQuickReply = useCallback((index: number, value: string) => {
-    const next = [...aiWelcomeQuickReplies];
-    next[index] = value;
-    updateContent({
-      quickResponses: next
-        .map(item => item.trim())
-        .filter(Boolean)
-        .slice(0, 4)
-    });
-  }, [aiWelcomeQuickReplies, updateContent]);
-
-  const proactiveOptions: Array<{
-    value: ProactiveMode;
-    label: string;
-    description: string;
-  }> = [
-    {
-      value: "off",
-      label: "Off",
-      description: "Only open when clicked."
-    },
-    {
-      value: "after-5s",
-      label: "After 5s",
-      description: "Greet after a short delay."
-    },
-    {
-      value: "scroll",
-      label: "On scroll",
-      description: "Trigger on intent."
-    }
-  ];
-
+  const selectedTheme = widget?.design.theme || "light";
+  const previewTheme =
+    selectedTheme === "auto" ? (prefersDarkPreview ? "dark" : "light") : selectedTheme === "dark" ? "dark" : "light";
   const canStyle = hideGeneralStep ? true : hasConfiguredAllowedOrigins;
   const canBehavior = hideGeneralStep ? true : canStyle;
   const canInstall = hideGeneralStep ? true : canBehavior;
-  const targetingActive =
-    !visibility.showAllPages ||
-    (visibility.showContains?.length ?? 0) > 0 ||
-    (visibility.hideContains?.length ?? 0) > 0;
-  const styleComplete =
-    styleManuallyCompleted ||
-    brandApplied ||
-    (widget?.design.primaryColor ?? defaultWidget.design.primaryColor) !==
-      defaultWidget.design.primaryColor;
-  const behaviorComplete =
-    targetingActive || proactiveMode !== "off" || escalationRule !== "human";
-  const installComplete = installStatus === "verified";
-  const connectComplete = Boolean(
-    hasConfiguredAllowedOrigins && (websiteUrl || verifiedDomain || widget?.connectedDomain)
-  );
-  const totalSteps = hideGeneralStep ? 3 : 4;
-  const completedSteps = [
-    ...(hideGeneralStep ? [] : [connectComplete]),
-    styleComplete,
-    behaviorComplete,
-    installComplete
-  ].filter(Boolean).length;
-  const tasksRemaining = totalSteps - completedSteps;
-  const progressPercent = Math.round((completedSteps / totalSteps) * 100);
   const previewFrameClass = "w-full max-w-[520px]";
   const previewBodyClass = "h-[min(900px,82vh)] w-full";
   const previewWidgetId = "NLrbZRloyfO6VXPHXxae";
@@ -1294,102 +1169,26 @@ export function WidgetBuilderPage({
         updatedAt: new Date()
       };
     });
-    setBrandApplied(false);
-  };
-
-  const handleApplyBrand = () => {
-    if (!brandPreset || !verifiedDomain || !widget) return;
-
-    const companyName = formatCompanyName(verifiedDomain);
-
-    const resolvedLogo =
-      uploadedLogoUrlLight ||
-      uploadedLogoUrlDark ||
-      brandLogoUrl ||
-      widget.content.hostPhoto ||
-      "";
-
-    updateWidget(current => ({
-      ...current,
-      name: companyName || current.name,
-      design: {
-        ...current.design,
-        primaryColor: brandPreset.primary,
-        secondaryColor: brandPreset.secondary,
-        backgroundColor: brandPreset.background,
-        textColor: brandPreset.text,
-        hoverColor: brandPreset.hover,
-        fontFamily: brandPreset.font
-      },
-      content: {
-        ...current.content,
-        title: companyName ? `Chat with ${companyName}` : current.content.title,
-        hostPhoto: resolvedLogo || current.content.hostPhoto,
-        hostPhotoLight:
-          current.content.hostPhotoLight || uploadedLogoUrlLight || brandLogoUrl || current.content.hostPhoto,
-        hostPhotoDark:
-          current.content.hostPhotoDark || uploadedLogoUrlDark || brandLogoUrl || current.content.hostPhoto
-      },
-      updatedAt: new Date()
-    }));
-
-    setBrandApplied(true);
-    toast({
-      type: "success",
-      title: "Brand applied",
-      description: "Colors and logo were added to your widget."
-    });
-  };
-
-  const handleGreetingToneChange = (tone: GreetingTone) => {
-    setGreetingTone(tone);
-    const messageByTone: Record<GreetingTone, { primary: string; secondary: string; greeting: string }> = {
-      friendly: {
-        primary: "Hey there",
-        secondary: "How can we help?",
-        greeting: "Hey there"
-      },
-      professional: {
-        primary: "Hello",
-        secondary: "How can we assist you?",
-        greeting: "Hello"
-      },
-      minimal: {
-        primary: "Hi",
-        secondary: "How can we help?",
-        greeting: "Hi"
-      }
-    };
-
-    const selected = messageByTone[tone];
-    updateContent({
-      welcomeMessagePrimary: selected.primary,
-      welcomeMessageSecondary: selected.secondary,
-      welcomeMessage: buildWelcomeMessage(selected.primary, selected.secondary),
-      greeting: selected.greeting
-    });
-  };
-
-  const handleProactiveModeChange = (mode: ProactiveMode) => {
-    if (mode === "after-5s") {
-      updateBehavior({ trigger: "time", delay: 5 });
-    } else if (mode === "scroll") {
-      updateBehavior({ trigger: "scroll", delay: 0, scrollPercentage: 35 });
-    } else {
-      updateBehavior({ trigger: "time", delay: 0 });
-    }
-  };
-
-  const handleEscalationChange = (value: EscalationRule) => {
-    updateBehavior({ escalationRule: value });
-    updateIntegration({ escalationRule: value });
   };
 
   const handleRoutingModeChange = (value: "human" | "ai_first" | "hybrid") => {
     const nextAiState = value === "human" ? "off" : "live";
+    const enablesAi = value !== "human";
     updateRouting({
       firstResponder: value,
-      aiState: nextAiState
+      aiState: nextAiState,
+      talkToHumanEnabled: enablesAi,
+      handoffPolicy: {
+        ...(routing?.handoffPolicy || {}),
+        onRequest: enablesAi,
+        onLowConfidence: enablesAi,
+        onNoAnswer: enablesAi,
+        onSensitiveTopic: enablesAi
+      },
+      endUserDisclosure: {
+        ...(routing?.endUserDisclosure || {}),
+        showAIBadge: enablesAi
+      }
     });
   };
 
@@ -1397,55 +1196,59 @@ export function WidgetBuilderPage({
     updateIntegration({ calendarSource: value });
   };
 
-  const handleToggleLauncherMember = (option: LauncherAvatarOption) => {
-    const currentMembers = (widget?.teamMembers || []).slice(0, 3);
-    const isSelected = currentMembers.some(member => member.id === option.id);
-
-    if (!isSelected && currentMembers.length >= 3) {
+  const handleTestPing = async () => {
+    if (installLocked) return;
+    if (!gateTeamId) {
       toast({
         type: "error",
-        title: "Limit reached",
-        description: "Select up to 3 teammates for launcher avatars."
+        title: "Workspace unavailable",
+        description: "We could not load your workspace. Refresh and try again."
+      });
+      return;
+    }
+    setInstallStatus("checking");
+
+    const expectedDomain = normalizeDomain(verifiedDomain || getDomainFromUrl(websiteUrl) || "");
+    const pollUntil = Date.now() + 12000;
+    let detectedDomain = "";
+
+    try {
+      while (Date.now() < pollUntil) {
+        const team = await getTeamById(gateTeamId);
+        const installState = (team?.installStatus || "").trim();
+        const installDomain = normalizeDomain((team?.installDomain || "").toString());
+        const domainMatches =
+          !expectedDomain || doesInstallDomainMatch(installDomain, expectedDomain);
+
+        if (installState === "installed" && domainMatches) {
+          detectedDomain = installDomain;
+          break;
+        }
+
+        await new Promise((resolve) => window.setTimeout(resolve, 1200));
+      }
+    } catch (error) {
+      console.error("Failed to verify widget install detection:", error);
+    }
+
+    if (detectedDomain || !expectedDomain) {
+      setInstallStatus("verified");
+      toast({
+        type: "success",
+        title: "Install detected",
+        description: detectedDomain
+          ? `Widget detected on ${detectedDomain}.`
+          : "Widget install detected."
       });
       return;
     }
 
-    const nextMembers: WidgetTeamMember[] = isSelected
-      ? currentMembers.filter(member => member.id !== option.id)
-      : [
-          ...currentMembers,
-          {
-            id: option.id,
-            name: option.name,
-            role: option.role || "Support",
-            avatar: option.avatar
-          }
-        ];
-
-    updateWidget(current => ({
-      ...current,
-      teamMembers: nextMembers,
-      updatedAt: new Date()
-    }));
-  };
-
-  const handleTestPing = () => {
-    if (installLocked) return;
-    setInstallStatus("checking");
-    window.setTimeout(() => {
-      setInstallStatus("verified");
-      if (gateTeamId) {
-        void updateTeam(gateTeamId, {
-          installStatus: "installed",
-          installDomain: verifiedDomain || undefined
-        });
-      }
-      toast({
-        type: "success",
-        title: "Install detected",
-        description: "We received a test ping from your site."
-      });
-    }, 900);
+    setInstallStatus("not_detected");
+    toast({
+      type: "warning",
+      title: "No install detected yet",
+      description: "Open your site with the widget snippet loaded, then try again."
+    });
   };
 
   useEffect(() => {
@@ -1462,6 +1265,9 @@ export function WidgetBuilderPage({
         setConnectedCalendarProvider(calendarProvider);
         setConnectedCalendarConnectionId(team?.calendarConnectionId || null);
         setGateTeamId(team?.id || null);
+        if (team?.installStatus === "installed") {
+          setInstallStatus("verified");
+        }
       } catch (error) {
         console.error("Failed to load gate profile:", error);
       }
@@ -1474,71 +1280,19 @@ export function WidgetBuilderPage({
   }, []);
 
   useEffect(() => {
-    if (!gateTeamId) {
-      setLauncherAvatarOptions([]);
-      return;
-    }
-
-    let isMounted = true;
-    const loadLauncherAvatarOptions = async () => {
-      setLauncherAvatarLoading(true);
-      try {
-        const members = await getTeamMembers(gateTeamId);
-        const memberIds = members.map(member => member.userId).filter(Boolean);
-
-        if (!memberIds.length) {
-          if (isMounted) {
-            setLauncherAvatarOptions([]);
-          }
-          return;
-        }
-
-        const profiles = await getUserProfiles(memberIds);
-        const profileById = new Map(profiles.map(profile => [profile.uid, profile]));
-
-        const options: LauncherAvatarOption[] = members
-          .map(member => {
-            const profile = profileById.get(member.userId);
-            const avatar = (profile?.photoURL || "").trim();
-            const rawName = (profile?.displayName || profile?.email || "").trim();
-            const fallbackName = rawName || member.userId;
-            return {
-              id: member.userId,
-              name: fallbackName,
-              role: profile?.jobRole || profile?.department || member.role,
-              avatar
-            };
-          })
-          .filter(option => Boolean(option.avatar));
-
-        if (isMounted) {
-          setLauncherAvatarOptions(options);
-        }
-      } catch (error) {
-        console.error("Failed to load launcher avatar options:", error);
-        if (isMounted) {
-          setLauncherAvatarOptions([]);
-        }
-      } finally {
-        if (isMounted) {
-          setLauncherAvatarLoading(false);
-        }
-      }
-    };
-
-    void loadLauncherAvatarOptions();
-
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => setPrefersDarkPreview(media.matches);
+    handleChange();
+    media.addEventListener?.("change", handleChange);
     return () => {
-      isMounted = false;
+      media.removeEventListener?.("change", handleChange);
     };
-  }, [gateTeamId]);
+  }, []);
 
   const handleStepChange = (nextStep: BuilderStep) => {
     if (hideGeneralStep && nextStep === "connect") {
       return;
-    }
-    if (step === "style" && (nextStep === "behavior" || nextStep === "install")) {
-      setStyleManuallyCompleted(true);
     }
     setStep(nextStep);
   };
@@ -1546,13 +1300,13 @@ export function WidgetBuilderPage({
   useEffect(() => {
     if (step !== "style") return;
     setStyleTab("content");
-    setStyleAccordionOpen("content-welcome");
+    setStyleAccordionOpen("");
   }, [step]);
 
   const handleStyleTabChange = (value: string) => {
     const nextTab = value as StyleTab;
     setStyleTab(nextTab);
-    setStyleAccordionOpen(nextTab === "content" ? "content-welcome" : "styling-brand-layout");
+    setStyleAccordionOpen(nextTab === "content" ? "" : "styling-brand-layout");
   };
 
   const handleStyleAccordionToggle = (
@@ -1560,13 +1314,6 @@ export function WidgetBuilderPage({
     isOpen: boolean
   ) => {
     setStyleAccordionOpen(isOpen ? key : "");
-  };
-
-  const handleBehaviorAccordionToggle = (
-    key: Exclude<BehaviorAccordion, "">,
-    isOpen: boolean
-  ) => {
-    setBehaviorAccordionOpen(isOpen ? key : "");
   };
 
   useEffect(() => {
@@ -1582,11 +1329,6 @@ export function WidgetBuilderPage({
     if (requestedStep === "install" && !canInstall) return;
     setStep(requestedStep as BuilderStep);
   }, [location.search, canStyle, canBehavior, canInstall, hideGeneralStep]);
-
-  useEffect(() => {
-    if (step !== "behavior") return;
-    setBehaviorAccordionOpen("conversation-setup");
-  }, [step]);
 
   if (loading && !widget) {
     return (
@@ -1633,10 +1375,10 @@ export function WidgetBuilderPage({
     label: string;
     locked?: boolean;
   }> = [
-    ...(hideGeneralStep ? [] : [{ id: "connect" as BuilderStep, label: "General" }]),
-    { id: "style", label: "Customization", locked: styleLocked },
-    { id: "behavior", label: "Routing & behavior", locked: behaviorLocked },
-    { id: "install", label: "Installation", locked: installLocked }
+    ...(hideGeneralStep ? [] : [{ id: "connect" as BuilderStep, label: "Website" }]),
+    { id: "style", label: "Appearance", locked: styleLocked },
+    { id: "behavior", label: "Behavior", locked: behaviorLocked },
+    { id: "install", label: "Launch", locked: installLocked }
   ];
   const sectionCardClass =
     "builder-section-card rounded-none border-0 !shadow-none hover:!shadow-none hover:!translate-y-0";
@@ -1685,13 +1427,13 @@ export function WidgetBuilderPage({
                     })}
                   </div>
                   <div className={`flex items-center gap-2 ${hideHeaderActions ? "justify-center" : "justify-end"}`}>
-                    <div className="builder-theme-switch" data-theme={previewTheme}>
+                    <div className="builder-theme-switch" data-theme={selectedTheme}>
                       <span className="builder-theme-thumb" aria-hidden="true" />
                       <button
                         type="button"
                         onClick={() => updateDesign({ theme: "light" })}
                         disabled={styleLocked}
-                        data-active={previewTheme === "light" ? "true" : "false"}
+                        data-active={selectedTheme === "light" ? "true" : "false"}
                         className={`builder-theme-option ${styleLocked ? "cursor-not-allowed opacity-60" : ""}`}
                         aria-label="Light theme"
                       >
@@ -1702,12 +1444,23 @@ export function WidgetBuilderPage({
                         type="button"
                         onClick={() => updateDesign({ theme: "dark" })}
                         disabled={styleLocked}
-                        data-active={previewTheme === "dark" ? "true" : "false"}
+                        data-active={selectedTheme === "dark" ? "true" : "false"}
                         className={`builder-theme-option ${styleLocked ? "cursor-not-allowed opacity-60" : ""}`}
                         aria-label="Dark theme"
                       >
                         <Moon className="h-3.5 w-3.5" />
                         Dark
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateDesign({ theme: "auto" })}
+                        disabled={styleLocked}
+                        data-active={selectedTheme === "auto" ? "true" : "false"}
+                        className={`builder-theme-option ${styleLocked ? "cursor-not-allowed opacity-60" : ""}`}
+                        aria-label="Automatic theme"
+                      >
+                        <Wand2 className="h-3.5 w-3.5" />
+                        Auto
                       </button>
                     </div>
                     {!hideHeaderActions && (
@@ -1856,7 +1609,7 @@ export function WidgetBuilderPage({
                   <CardContent className="space-y-5">
                     {styleLocked && (
                       <div className="builder-dashed-note rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                        Connect your website to unlock styling.
+                        Add your website first so the preview, styling, and install snippet stay tied to the right domain.
                       </div>
                     )}
                     {!styleLocked && (
@@ -1924,50 +1677,38 @@ export function WidgetBuilderPage({
                             disabled={styleLocked}
                             className="rounded-none border-0 border-b-2 border-transparent px-4 py-2.5 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-transparent data-[state=inactive]:hover:text-foreground"
                           >
-                            Content
+                            Home
                           </TabsTrigger>
                           <TabsTrigger
                             value="styling"
                             disabled={styleLocked}
                             className="rounded-none border-0 border-b-2 border-transparent px-4 py-2.5 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-transparent data-[state=inactive]:hover:text-foreground"
                           >
-                            Styling
+                            Appearance
                           </TabsTrigger>
                         </TabsList>
 
                         <TabsContent value="content" className="space-y-4 pt-3">
-                          <Collapsible
-                            open={styleAccordionOpen === "content-welcome"}
-                            onOpenChange={(isOpen) =>
-                              handleStyleAccordionToggle("content-welcome", isOpen)
-                            }
-                          >
-                            <CollapsibleTrigger
-                              className={accordionTriggerClass}
-                              disabled={styleLocked}
-                            >
-                              <span>Welcome messages</span>
-                              <ChevronDown
-                                className={`h-4 w-4 text-muted-foreground transition-transform ${
-                                  styleAccordionOpen === "content-welcome" ? "rotate-180" : ""
-                                }`}
-                              />
-                            </CollapsibleTrigger>
-                            <CollapsibleContent className="pt-3">
-                              <div className={`${accordionSurfaceClass} grid gap-4 md:grid-cols-2`}>
+                          <div className={`${accordionSurfaceClass} space-y-4`}>
+                            <div>
+                              <p className="text-sm font-semibold text-foreground">Home screen</p>
+                              <p className="mt-1 text-xs text-muted-foreground">Set the copy visitors see before they start a conversation.</p>
+                            </div>
+                            <div className="grid gap-4 md:grid-cols-2">
                                 <div className="space-y-2">
                                   <Label>Welcome heading (line 1)</Label>
                                   <Input
                                     value={welcomeHeadings.primary}
-                                    onChange={(event) =>
+                                    onChange={(event) => {
+                                      setPreviewMode("visitor");
                                       updateContent({
                                         welcomeMessagePrimary: event.target.value,
                                         welcomeMessage: buildWelcomeMessage(
                                           event.target.value,
                                           welcomeHeadings.secondary
                                         )
-                                      })
-                                    }
+                                      });
+                                    }}
                                     disabled={styleLocked}
                                     placeholder={DEFAULT_HOME_HEADING_PRIMARY}
                                   />
@@ -1976,39 +1717,28 @@ export function WidgetBuilderPage({
                                   <Label>Welcome heading (line 2)</Label>
                                   <Input
                                     value={welcomeHeadings.secondary}
-                                    onChange={(event) =>
+                                    onChange={(event) => {
+                                      setPreviewMode("visitor");
                                       updateContent({
                                         welcomeMessageSecondary: event.target.value,
                                         welcomeMessage: buildWelcomeMessage(
                                           welcomeHeadings.primary,
                                           event.target.value
                                         )
-                                      })
-                                    }
+                                      });
+                                    }}
                                     disabled={styleLocked}
                                     placeholder={DEFAULT_HOME_HEADING_SECONDARY}
-                                  />
-                                </div>
-                                <div className="space-y-2">
-                                  <Label>Subtext</Label>
-                                  <Input
-                                    value={widget.content.description || ""}
-                                    onChange={(event) =>
-                                      updateContent({
-                                        description: event.target.value
-                                      })
-                                    }
-                                    disabled={styleLocked}
-                                    placeholder="Usually replies in a few minutes."
                                   />
                                 </div>
                                 <div className="space-y-2">
                                   <Label>Team name</Label>
                                   <Input
                                     value={widget.chatConfig?.teamName || ""}
-                                    onChange={(event) =>
-                                      updateChatConfig({ teamName: event.target.value })
-                                    }
+                                    onChange={(event) => {
+                                      setPreviewMode("conversation");
+                                      updateChatConfig({ teamName: event.target.value });
+                                    }}
                                     disabled={styleLocked}
                                     placeholder="Support Team"
                                   />
@@ -2017,9 +1747,10 @@ export function WidgetBuilderPage({
                                   <Label>Response status line</Label>
                                   <Input
                                     value={widget.chatConfig?.responseTime || ""}
-                                    onChange={(event) =>
-                                      updateChatConfig({ responseTime: event.target.value })
-                                    }
+                                    onChange={(event) => {
+                                      setPreviewMode("conversation");
+                                      updateChatConfig({ responseTime: event.target.value });
+                                    }}
                                     disabled={styleLocked}
                                     placeholder="Usually responds in a few minutes"
                                   />
@@ -2035,150 +1766,145 @@ export function WidgetBuilderPage({
                                     placeholder="Type your message..."
                                   />
                                 </div>
-                                <div className="space-y-2">
-                                  <Label>Primary button label</Label>
+                                <div className="space-y-2 md:col-span-2 rounded-lg border border-border/70 bg-muted/20 p-3">
+                                  <Label>Messages tab start button</Label>
                                   <Input
-                                    value={widget.content.ctaText || ""}
-                                    onChange={(event) => updateContent({ ctaText: event.target.value })}
+                                    value={widget.chatConfig?.startConversationLabel || ""}
+                                    onChange={(event) => {
+                                      setPreviewMode("messages");
+                                      updateChatConfig({ startConversationLabel: event.target.value });
+                                    }}
                                     disabled={styleLocked}
                                     placeholder="Start conversation"
                                   />
+                                  <p className="mt-2 text-xs text-muted-foreground">
+                                    Changes the button shown in the Messages tab when no conversation is open.
+                                  </p>
                                 </div>
-                              </div>
-                            </CollapsibleContent>
-                          </Collapsible>
+                            </div>
+                          </div>
 
-                          <Collapsible
-                            open={styleAccordionOpen === "content-actions"}
-                            onOpenChange={(isOpen) =>
-                              handleStyleAccordionToggle("content-actions", isOpen)
-                            }
-                          >
-                            <CollapsibleTrigger
-                              className={accordionTriggerClass}
-                              disabled={styleLocked}
-                            >
-                              <span>Actions</span>
-                              <ChevronDown
-                                className={`h-4 w-4 text-muted-foreground transition-transform ${
-                                  styleAccordionOpen === "content-actions" ? "rotate-180" : ""
-                                }`}
-                              />
-                            </CollapsibleTrigger>
-                            <CollapsibleContent className="pt-3 space-y-3">
-                              <div className={`${accordionSurfaceClass} space-y-3`}>
-                                <Label>Actions</Label>
-                                <div className="grid gap-2 md:grid-cols-2">
-                                  <div className="flex items-center gap-2">
-                                    <Checkbox
-                                      checked={widget.features?.helpSearch !== false}
-                                      onCheckedChange={(checked) =>
-                                        updateFeatures({ helpSearch: Boolean(checked) })
-                                      }
-                                      disabled={styleLocked}
-                                    />
-                                    <span className="text-sm">Enable help search</span>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <Checkbox
-                                      checked={widget.features?.scheduleDemo === true}
-                                      onCheckedChange={(checked) =>
-                                        updateFeatures({ scheduleDemo: Boolean(checked) })
-                                      }
-                                      disabled={styleLocked}
-                                    />
-                                    <span className="text-sm">Show book demo link</span>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <Checkbox
-                                      checked={widget.behavior?.showAvailabilityStatus !== false}
-                                      onCheckedChange={(checked) => {
-                                        const enabled = Boolean(checked);
-                                        updateBehavior({ showAvailabilityStatus: enabled });
-                                        updateFeatures({ showAvailabilityStatus: enabled });
-                                      }}
-                                      disabled={styleLocked}
-                                    />
-                                    <span className="text-sm">Show availability status</span>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <Checkbox
-                                      checked={widget.features?.recentConversations === true}
-                                      onCheckedChange={(checked) =>
-                                        updateFeatures({
-                                          recentConversations: Boolean(checked),
-                                          multiThread: Boolean(checked)
-                                        })
-                                      }
-                                      disabled={styleLocked}
-                                    />
-                                    <span className="text-sm">Show recent conversations</span>
-                                  </div>
+                          <div className={`${accordionSurfaceClass} space-y-4`}>
+                            <div>
+                              <p className="text-sm font-semibold text-foreground">Actions</p>
+                              <p className="mt-1 text-xs text-muted-foreground">Choose the optional tools shown on the widget home screen.</p>
+                            </div>
+                            <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
+                              <div className="flex items-start justify-between gap-4">
+                                <div>
+                                  <p className="text-sm font-medium text-foreground">Help search</p>
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    Let visitors search public and widget-only help articles.
+                                  </p>
                                 </div>
-                                <Separator className="bg-border/70" />
-                                <div className="grid gap-4 md:grid-cols-2">
-                                  <div className="space-y-2">
-                                    <Label>Booking source</Label>
-                                    <Select
-                                      value={bookingSource}
-                                      onValueChange={(value) =>
-                                        handleBookingSourceChange(value as BookingSource)
-                                      }
-                                      disabled={
-                                        styleLocked || widget.features?.scheduleDemo !== true
-                                      }
+                                <Checkbox
+                                  checked={widget.features?.helpSearch !== false}
+                                  onCheckedChange={(checked) =>
+                                    updateFeatures({ helpSearch: Boolean(checked) })
+                                  }
+                                  disabled={styleLocked}
+                                  aria-label="Enable help search"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-4">
+                              <div className="flex items-start justify-between gap-4">
+                                <div>
+                                  <p className="text-sm font-medium text-foreground">Custom CTA button</p>
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    Add one optional button for booking, demos, or any external link.
+                                  </p>
+                                </div>
+                                <Checkbox
+                                  checked={widget.features?.scheduleDemo === true}
+                                  onCheckedChange={(checked) =>
+                                    updateFeatures({ scheduleDemo: Boolean(checked) })
+                                  }
+                                  disabled={styleLocked}
+                                  aria-label="Show custom CTA button"
+                                />
+                              </div>
+                              <div className="grid gap-4 md:grid-cols-2">
+                                <div className="space-y-2 md:col-span-2">
+                                  <Label>Text above button</Label>
+                                  <Input
+                                    value={widget.content.description || ""}
+                                    onChange={(event) => {
+                                      setPreviewMode("visitor");
+                                      updateContent({ description: event.target.value });
+                                    }}
+                                    disabled={styleLocked || widget.features?.scheduleDemo !== true}
+                                    placeholder="Book time with our team."
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <Label>Button label</Label>
+                                  <Input
+                                    value={widget.content.ctaText || ""}
+                                    onChange={(event) => {
+                                      setPreviewMode("visitor");
+                                      updateContent({ ctaText: event.target.value });
+                                    }}
+                                    disabled={styleLocked || widget.features?.scheduleDemo !== true}
+                                    placeholder="Book a demo"
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <Label>Booking source</Label>
+                                  <Select
+                                    value={bookingSource}
+                                    onValueChange={(value) =>
+                                      handleBookingSourceChange(value as BookingSource)
+                                    }
+                                    disabled={styleLocked || widget.features?.scheduleDemo !== true}
+                                  >
+                                    <SelectTrigger
+                                      className="w-full"
+                                      disabled={styleLocked || widget.features?.scheduleDemo !== true}
                                     >
-                                      <SelectTrigger
-                                        className="w-full"
-                                        disabled={
-                                          styleLocked || widget.features?.scheduleDemo !== true
-                                        }
-                                      >
-                                        <SelectValue placeholder="Choose booking source" />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {bookingSourceOptions.map((option) => (
-                                          <SelectItem key={option.value} value={option.value}>
-                                            {option.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                    {!hasConnectedCalendarProvider && (
-                                      <p className="text-xs text-muted-foreground">
-                                        Connect Google or Microsoft in Settings → Integrations to
-                                        enable native calendar sources.
-                                      </p>
-                                    )}
-                                  </div>
-                                  <div className="space-y-2">
-                                    <Label>
-                                      {bookingSource === "calendly"
-                                        ? "Calendly URL"
-                                        : "Booking URL"}
-                                    </Label>
-                                    <Input
-                                      value={widget.integration?.calendlyUrl || ""}
-                                      onChange={(event) =>
-                                        updateIntegration({ calendlyUrl: event.target.value })
-                                      }
-                                      placeholder={
-                                        bookingSource === "calendly"
-                                          ? "https://calendly.com/your-team/30min"
-                                          : "https://your-booking-link"
-                                      }
-                                      disabled={
-                                        styleLocked || widget.features?.scheduleDemo !== true
-                                      }
-                                    />
+                                      <SelectValue placeholder="Choose booking source" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {bookingSourceOptions.map((option) => (
+                                        <SelectItem key={option.value} value={option.value}>
+                                          {option.label}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  {!hasConnectedCalendarProvider && (
                                     <p className="text-xs text-muted-foreground">
-                                      Used by the self-book button in the widget.
+                                      Connect a Google or Microsoft calendar to use native booking.
                                     </p>
-                                  </div>
+                                  )}
+                                </div>
+                                <div className="space-y-2 md:col-span-2">
+                                  <Label>
+                                    {bookingSource === "calendly"
+                                      ? "Calendly URL"
+                                      : bookingSource === "custom"
+                                        ? "Custom URL"
+                                      : "Booking URL"}
+                                  </Label>
+                                  <Input
+                                    value={widget.integration?.calendlyUrl || ""}
+                                    onChange={(event) =>
+                                      updateIntegration({ calendlyUrl: event.target.value })
+                                    }
+                                    placeholder={
+                                      bookingSource === "calendly"
+                                        ? "https://calendly.com/your-team/30min"
+                                        : bookingSource === "custom"
+                                          ? "https://yourcompany.com/demo"
+                                          : "https://your-booking-link"
+                                    }
+                                    disabled={styleLocked || widget.features?.scheduleDemo !== true}
+                                  />
                                 </div>
                               </div>
-                            </CollapsibleContent>
-                          </Collapsible>
+                            </div>
+                          </div>
                         </TabsContent>
 
                         <TabsContent value="styling" className="space-y-4 pt-3">
@@ -2192,7 +1918,7 @@ export function WidgetBuilderPage({
                               className={accordionTriggerClass}
                               disabled={styleLocked}
                             >
-                              <span>Brand, Theme & Layout</span>
+                              <span>Brand and layout</span>
                               <ChevronDown
                                 className={`h-4 w-4 text-muted-foreground transition-transform ${
                                   styleAccordionOpen === "styling-brand-layout" ? "rotate-180" : ""
@@ -2240,7 +1966,7 @@ export function WidgetBuilderPage({
                                   <Label>Theme</Label>
                                   <Select
                                     value={widget.design.theme}
-                                    onValueChange={value => updateDesign({ theme: value })}
+                                    onValueChange={value => updateDesign({ theme: value as "light" | "dark" | "auto" })}
                                     disabled={styleLocked}
                                   >
                                     <SelectTrigger className="w-full" disabled={styleLocked}>
@@ -2275,7 +2001,7 @@ export function WidgetBuilderPage({
                                 </div>
 
                                 <div className="space-y-2">
-                                  <Label>Widget position</Label>
+                                <Label>Position</Label>
                                   <Select
                                     value={widget.design.position}
                                     onValueChange={value => updateDesign({ position: value })}
@@ -2292,7 +2018,7 @@ export function WidgetBuilderPage({
                                 </div>
 
                                 <div className="space-y-2">
-                                  <Label>Home style</Label>
+                                <Label>Home layout</Label>
                                   <Select
                                     value={widget.design.homeStyle || "hero"}
                                     onValueChange={value =>
@@ -2331,7 +2057,45 @@ export function WidgetBuilderPage({
                                   </SelectContent>
                                 </Select>
                                 <div className="space-y-2">
-                                  <Label>Launcher icon color</Label>
+                                  <div className="flex items-center justify-between gap-3">
+                                    <Label htmlFor="launcher-size">Launcher size</Label>
+                                    <span className="text-xs text-muted-foreground">
+                                      {normalizeLauncherSize(widget.design.launcher?.size || 56)}px
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-3">
+                                    <Input
+                                      id="launcher-size"
+                                      type="range"
+                                      min={MIN_LAUNCHER_SIZE}
+                                      max={MAX_LAUNCHER_SIZE}
+                                      step={2}
+                                      value={normalizeLauncherSize(widget.design.launcher?.size || 56)}
+                                      onChange={(event) =>
+                                        updateLauncher({
+                                          size: normalizeLauncherSize(Number(event.target.value))
+                                        })
+                                      }
+                                      disabled={styleLocked}
+                                      className="h-10"
+                                    />
+                                    <Input
+                                      type="number"
+                                      min={MIN_LAUNCHER_SIZE}
+                                      max={MAX_LAUNCHER_SIZE}
+                                      value={normalizeLauncherSize(widget.design.launcher?.size || 56)}
+                                      onChange={(event) =>
+                                        updateLauncher({
+                                          size: normalizeLauncherSize(Number(event.target.value))
+                                        })
+                                      }
+                                      disabled={styleLocked}
+                                      className="w-20"
+                                    />
+                                  </div>
+                                </div>
+                                <div className="space-y-2">
+                                  <Label>Icon color</Label>
                                   <div className="flex items-center gap-3">
                                     <Input
                                       type="color"
@@ -2349,101 +2113,6 @@ export function WidgetBuilderPage({
                                       }
                                       disabled={styleLocked}
                                     />
-                                  </div>
-                                </div>
-                                <div className="space-y-2">
-                                  <div className="flex items-center justify-between">
-                                    <Label>Launcher teammate avatars</Label>
-                                    <span className="text-xs text-muted-foreground">
-                                      {selectedLauncherMembers.length}/3 selected
-                                    </span>
-                                  </div>
-                                  <p className="text-xs text-muted-foreground">
-                                    Pick up to 3 teammate profile photos shown in the launcher.
-                                  </p>
-                                  <div className="flex flex-wrap gap-2">
-                                    {selectedLauncherMembers.length > 0 ? (
-                                      selectedLauncherMembers.map(member => (
-                                        <button
-                                          key={member.id}
-                                          type="button"
-                                          onClick={() =>
-                                            handleToggleLauncherMember({
-                                              id: member.id,
-                                              name: member.name,
-                                              role: member.role,
-                                              avatar: member.avatar
-                                            })
-                                          }
-                                          className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-2 py-1 text-xs"
-                                          disabled={styleLocked}
-                                        >
-                                          <img
-                                            src={member.avatar}
-                                            alt={member.name}
-                                            className="h-5 w-5 rounded-full object-cover"
-                                            loading="lazy"
-                                          />
-                                          <span className="max-w-[96px] truncate">{member.name}</span>
-                                          <span aria-hidden="true">×</span>
-                                        </button>
-                                      ))
-                                    ) : (
-                                      <span className="text-xs text-muted-foreground">
-                                        No teammates selected yet.
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="space-y-2 rounded-lg border border-border/70 p-2">
-                                    {launcherAvatarLoading ? (
-                                      <p className="text-xs text-muted-foreground">
-                                        Loading teammates...
-                                      </p>
-                                    ) : launcherAvatarOptions.length === 0 ? (
-                                      <p className="text-xs text-muted-foreground">
-                                        No teammate profile photos found. Add profile pictures in
-                                        team settings to use launcher avatars.
-                                      </p>
-                                    ) : (
-                                      <div className="grid gap-2">
-                                        {launcherAvatarOptions.map(option => {
-                                          const isSelected = selectedLauncherMemberIds.has(option.id);
-                                          return (
-                                            <button
-                                              key={option.id}
-                                              type="button"
-                                              onClick={() => handleToggleLauncherMember(option)}
-                                              className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left transition ${
-                                                isSelected
-                                                  ? "border-foreground/25 bg-muted/60"
-                                                  : "border-border/70 hover:bg-muted/40"
-                                              }`}
-                                              disabled={styleLocked}
-                                            >
-                                              <img
-                                                src={option.avatar}
-                                                alt={option.name}
-                                                className="h-6 w-6 rounded-full object-cover"
-                                                loading="lazy"
-                                              />
-                                              <div className="min-w-0 flex-1">
-                                                <p className="truncate text-xs font-medium text-foreground">
-                                                  {option.name}
-                                                </p>
-                                                {option.role ? (
-                                                  <p className="truncate text-[11px] text-muted-foreground">
-                                                    {option.role}
-                                                  </p>
-                                                ) : null}
-                                              </div>
-                                              <span className="text-[11px] text-muted-foreground">
-                                                {isSelected ? "Selected" : "Add"}
-                                              </span>
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -2549,445 +2218,127 @@ export function WidgetBuilderPage({
                   <CardContent className="space-y-5">
                     {behaviorLocked && (
                       <div className="builder-dashed-note rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                        Connect your website to unlock behavior controls.
+                        Add your website first so routing, availability, and handoff behavior are configured for the right visitor experience.
                       </div>
                     )}
 
-                    <Collapsible
-                      open={behaviorAccordionOpen === "conversation-setup"}
-                      onOpenChange={(isOpen) =>
-                        handleBehaviorAccordionToggle("conversation-setup", isOpen)
-                      }
-                    >
-                      <CollapsibleTrigger
-                        className={accordionTriggerClass}
-                        disabled={behaviorLocked}
-                      >
-                        <span>Conversation setup</span>
-                        <ChevronDown
-                          className={`h-4 w-4 text-muted-foreground transition-transform ${
-                            behaviorAccordionOpen === "conversation-setup" ? "rotate-180" : ""
-                          }`}
+                    <div className="builder-surface rounded-lg p-4 space-y-4">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">Response mode</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Choose who answers first and what happens when visitors need help.
+                        </p>
+                      </div>
+                      <div className="builder-response-mode-grid grid gap-2">
+                        {[
+                          { value: "human", label: "Human-Only", detail: "AI stays off. Every chat routes to the team." },
+                          { value: "ai_first", label: "AI-first", detail: "AI answers first with human fallback." },
+                          { value: "hybrid", label: "Hybrid", detail: "AI and team routing stay available together." }
+                        ].map(option => {
+                          const isSelected = routingMode === option.value;
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              disabled={behaviorLocked}
+                              data-active={isSelected ? "true" : "false"}
+                              onClick={() => handleRoutingModeChange(option.value as "human" | "ai_first" | "hybrid")}
+                              className="builder-choice-card builder-response-mode-option rounded-lg border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              <span className="flex items-start justify-between gap-3">
+                                <span>
+                                  <span className="block text-sm font-semibold text-foreground">{option.label}</span>
+                                  <span className="mt-1 block text-xs leading-5 text-muted-foreground">{option.detail}</span>
+                                </span>
+                                <span className="builder-response-mode-check" aria-hidden="true">
+                                  <Check className="h-4 w-4" />
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {routingMode !== "human" && (
+                        <div className="builder-inline-note rounded-lg p-3 text-xs text-muted-foreground">
+                          Human handoff, AI disclosure, and safe fallback behavior are included automatically when AI is the first responder.
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="builder-surface rounded-lg p-4 space-y-4">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">Page visibility</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Decide where the messenger appears and keep it away from sensitive pages.
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 bg-muted/20 px-3 py-3">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">Show on all pages</p>
+                          <p className="text-xs text-muted-foreground">When enabled, the messenger appears everywhere except hidden paths.</p>
+                        </div>
+                        <Checkbox
+                          checked={visibility.showAllPages}
+                          onCheckedChange={checked =>
+                            updateVisibility({ showAllPages: checked })
+                          }
+                          disabled={behaviorLocked}
                         />
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="pt-4 space-y-4">
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2">
                         <div className="space-y-2">
-                          <Label>Routing mode</Label>
-                          <Select
-                            value={routingMode}
-                            onValueChange={value =>
-                              handleRoutingModeChange(value as "human" | "ai_first" | "hybrid")
-                            }
-                            disabled={behaviorLocked}
-                          >
-                            <SelectTrigger className="w-full" disabled={behaviorLocked}>
-                              <SelectValue placeholder="Choose routing mode" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="human">Human-first</SelectItem>
-                              <SelectItem value="ai_first">AI-first</SelectItem>
-                              <SelectItem value="hybrid">Hybrid</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        <div className="space-y-2">
-                          <Label>Proactive</Label>
-                          <div className="grid gap-2 md:grid-cols-3">
-                            {proactiveOptions.map(option => {
-                              const selected = proactiveMode === option.value;
-                              return (
-                                <button
-                                  key={option.value}
-                                  type="button"
-                                  onClick={() => handleProactiveModeChange(option.value)}
-                                  disabled={behaviorLocked}
-                                  className={`rounded-lg border p-3 text-left transition ${
-                                    selected
-                                      ? "border-border bg-muted/60"
-                                      : "hover:border-muted-foreground/40 hover:bg-muted/30"
-                                  } ${behaviorLocked ? "cursor-not-allowed opacity-60" : ""}`}
-                                >
-                                  <div className="text-sm font-medium">{option.label}</div>
-                                  <div className="text-xs text-muted-foreground mt-1">
-                                    {option.description}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          <Label>Escalation</Label>
-                          <Select
-                            value={escalationRule}
-                            onValueChange={value =>
-                              handleEscalationChange(value as EscalationRule)
-                            }
-                            disabled={behaviorLocked}
-                          >
-                            <SelectTrigger className="w-full" disabled={behaviorLocked}>
-                              <SelectValue placeholder="Choose rule" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="human">Escalate to human on request</SelectItem>
-                              <SelectItem value="demo">Book demo automatically</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        {routingMode !== "human" && (
-                          <div className="builder-surface rounded-xl space-y-4 p-4">
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-medium">Allow human handoff</p>
-                            <p className="text-xs text-muted-foreground">
-                              Keep this on so visitors can request handoff when needed.
-                            </p>
-                          </div>
-                          <Switch
-                            checked={routing?.talkToHumanEnabled ?? false}
-                            onCheckedChange={(checked) =>
-                              updateRouting({
-                                talkToHumanEnabled: checked,
-                                handoffPolicy: {
-                                  ...(routing?.handoffPolicy || {}),
-                                  onRequest: checked
-                                }
+                          <Label>Only show when URL contains</Label>
+                          <Input
+                            value={visibility.showContains?.join(", ") || ""}
+                            onChange={event =>
+                              updateVisibility({
+                                showContains: event.target.value
+                                  .split(",")
+                                  .map(value => value.trim())
+                                  .filter(Boolean)
                               })
                             }
+                            placeholder="/pricing, /docs"
+                            disabled={visibility.showAllPages || behaviorLocked}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Turn off Show on all pages to use these include paths.
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Hide when URL contains</Label>
+                          <Input
+                            value={visibility.hideContains?.join(", ") || ""}
+                            onChange={event =>
+                              updateVisibility({
+                                hideContains: event.target.value
+                                  .split(",")
+                                  .map(value => value.trim())
+                                  .filter(Boolean)
+                              })
+                            }
+                            placeholder="/checkout, /login"
                             disabled={behaviorLocked}
-                            className="data-[state=checked]:bg-primary/65 data-[state=unchecked]:bg-muted/70"
                           />
+                          <p className="text-xs text-muted-foreground">
+                            Hidden paths always win, even when Show on all pages is enabled.
+                          </p>
                         </div>
-
-                        <div className="space-y-2">
-                          <Label>Automatic handoff</Label>
-                          <div className="grid gap-2 md:grid-cols-3">
-                            {[
-                              { key: "onLowConfidence", label: "Low confidence" },
-                              { key: "onNoAnswer", label: "No answer" },
-                              { key: "onSensitiveTopic", label: "Sensitive topic" }
-                            ].map((item) => (
-                              <div key={item.key} className="flex items-center gap-2">
-                                <Checkbox
-                                  checked={Boolean((routing?.handoffPolicy as any)?.[item.key])}
-                                  onCheckedChange={(checked) =>
-                                    updateRouting({
-                                      handoffPolicy: {
-                                        ...(routing?.handoffPolicy || {}),
-                                        [item.key]: Boolean(checked)
-                                      }
-                                    })
-                                  }
-                                  disabled={behaviorLocked}
-                                />
-                                <span className="text-sm">{item.label}</span>
-                              </div>
-                            ))}
-                          </div>
+                      </div>
+                      <div className="builder-inline-note rounded-lg p-3 text-xs text-muted-foreground">
+                        <div>
+                          Appears on: {visibility.showAllPages
+                            ? "all pages"
+                            : visibility.showContains?.length
+                              ? visibility.showContains.join(", ")
+                              : "no pages until an include path is added"}
                         </div>
-
-                        <div className="space-y-2">
-                          <div className="builder-surface flex items-center justify-between gap-3 rounded-lg p-3">
-                            <div>
-                              <p className="text-sm font-medium">Show AI disclosure badge</p>
-                              <p className="text-xs text-muted-foreground">
-                                Required so visitors know AI is responding.
-                              </p>
-                            </div>
-                            <Switch
-                              checked={routing?.endUserDisclosure?.showAIBadge !== false}
-                              onCheckedChange={(checked) =>
-                                updateRouting({
-                                  endUserDisclosure: {
-                                    ...(routing?.endUserDisclosure || {}),
-                                    showAIBadge: checked
-                                  }
-                                })
-                              }
-                              disabled={behaviorLocked}
-                              className="data-[state=checked]:bg-primary/65 data-[state=unchecked]:bg-muted/70"
-                            />
-                          </div>
-                          <div className="grid gap-3 md:grid-cols-2">
-                            <div className="space-y-2">
-                              <Label>AI intro message</Label>
-                              <Input
-                                value={routing?.endUserDisclosure?.aiIntroMessage || ""}
-                                onChange={(event) =>
-                                  updateRouting({
-                                    endUserDisclosure: {
-                                      ...(routing?.endUserDisclosure || {}),
-                                      aiIntroMessage: event.target.value
-                                    }
-                                  })
-                                }
-                                disabled={behaviorLocked}
-                                placeholder="You're chatting with an AI assistant."
-                              />
-                            </div>
-                            <div className="space-y-2">
-                              <Label>Expectations text</Label>
-                              <Input
-                                value={routing?.endUserDisclosure?.expectationsText || ""}
-                                onChange={(event) =>
-                                  updateRouting({
-                                    endUserDisclosure: {
-                                      ...(routing?.endUserDisclosure || {}),
-                                      expectationsText: event.target.value
-                                    }
-                                  })
-                                }
-                                disabled={behaviorLocked}
-                                placeholder="Ask about pricing, support, or setup."
-                              />
-                            </div>
-                          </div>
+                        <div>
+                          Hidden on: {visibility.hideContains?.length ? visibility.hideContains.join(", ") : "no hidden paths"}
                         </div>
-                          </div>
-                        )}
-                      </CollapsibleContent>
-                    </Collapsible>
+                      </div>
+                    </div>
 
-                    <Collapsible
-                      open={behaviorAccordionOpen === "targeting"}
-                      onOpenChange={(isOpen) =>
-                        handleBehaviorAccordionToggle("targeting", isOpen)
-                      }
-                    >
-                      <CollapsibleTrigger
-                        className={accordionTriggerClass}
-                        disabled={behaviorLocked}
-                      >
-                        <span>Targeting</span>
-                        <ChevronDown
-                          className={`h-4 w-4 text-muted-foreground transition-transform ${
-                            behaviorAccordionOpen === "targeting" ? "rotate-180" : ""
-                          }`}
-                        />
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="pt-4 space-y-4">
-                        <div className="space-y-3">
-                          <div className="flex items-center gap-2">
-                            <Checkbox
-                              checked={visibility.showAllPages}
-                              onCheckedChange={checked =>
-                                updateVisibility({ showAllPages: checked })
-                              }
-                              disabled={behaviorLocked}
-                            />
-                            <span className="text-sm">Show on all pages</span>
-                          </div>
-                          <div className="space-y-2">
-                            <Label>Only specific pages (URL contains)</Label>
-                            <Input
-                              value={visibility.showContains?.join(", ") || ""}
-                              onChange={event =>
-                                updateVisibility({
-                                  showContains: event.target.value
-                                    .split(",")
-                                    .map(value => value.trim())
-                                    .filter(Boolean)
-                                })
-                              }
-                              placeholder="/pricing, /docs"
-                              disabled={visibility.showAllPages || behaviorLocked}
-                            />
-                          </div>
-                        </div>
-
-                        {targetingActive && !behaviorLocked && (
-                          <div className="builder-inline-note rounded-lg p-3 text-xs text-muted-foreground">
-                            {visibility.showAllPages ? (
-                              <div>Matches: all pages</div>
-                            ) : (
-                              <div>Matches: https://{previewDomain}{showPreviewPath}</div>
-                            )}
-                            <div>Does not match: {hidePreviewPath}</div>
-                          </div>
-                        )}
-
-                        <div className="space-y-2">
-                          <Label>Exclude</Label>
-                          <div className="grid gap-2">
-                            {["/checkout", "/login"].map(path => {
-                              const selected = visibility.hideContains?.includes(path) || false;
-                              return (
-                                <div key={path} className="flex items-center gap-2">
-                                  <Checkbox
-                                    checked={selected}
-                                    onCheckedChange={checked => {
-                                      const next = new Set(visibility.hideContains || []);
-                                      if (checked) {
-                                        next.add(path);
-                                      } else {
-                                        next.delete(path);
-                                      }
-                                      updateVisibility({ hideContains: Array.from(next) });
-                                    }}
-                                    disabled={behaviorLocked}
-                                  />
-                                  <span className="text-sm">{path}</span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </CollapsibleContent>
-                    </Collapsible>
-
-                    {aiEnabled && (
-                      <Collapsible
-                        open={behaviorAccordionOpen === "advanced"}
-                        onOpenChange={(isOpen) =>
-                          handleBehaviorAccordionToggle("advanced", isOpen)
-                        }
-                      >
-                        <CollapsibleTrigger
-                          className="builder-accordion-pill inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium"
-                          disabled={behaviorLocked}
-                        >
-                          <span>Advanced options</span>
-                          <ChevronDown
-                            className={`h-3.5 w-3.5 transition-transform ${
-                              behaviorAccordionOpen === "advanced" ? "rotate-180" : ""
-                            }`}
-                          />
-                        </CollapsibleTrigger>
-                        <CollapsibleContent className="pt-3">
-                          <div className={`${accordionSurfaceClass} space-y-4`}>
-                            <div className="space-y-2">
-                              <Label>Greeting tone</Label>
-                              <div className="grid gap-2 md:grid-cols-3">
-                                {greetingToneOptions.map(option => {
-                                  const selected = greetingTone === option.value;
-                                  return (
-                                    <button
-                                      key={option.value}
-                                      type="button"
-                                      onClick={() => handleGreetingToneChange(option.value)}
-                                      disabled={behaviorLocked}
-                                      className={`rounded-lg border p-3 text-left transition ${
-                                        selected
-                                          ? "border-border bg-muted/60"
-                                          : "hover:border-muted-foreground/40 hover:bg-muted/30"
-                                      } ${
-                                        behaviorLocked ? "cursor-not-allowed opacity-60" : ""
-                                      }`}
-                                    >
-                                      <div className="text-sm font-medium">{option.label}</div>
-                                      <div className="text-xs text-muted-foreground mt-1">
-                                        {option.example}
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                            <div className="space-y-2">
-                              <Label>AI welcome message</Label>
-                              <Textarea
-                                value={widget.content.greeting}
-                                onChange={event =>
-                                  updateContent({
-                                    greeting: event.target.value
-                                  })
-                                }
-                                rows={3}
-                                disabled={behaviorLocked}
-                                placeholder="Hi, I'm your AI assistant. What do you need help with today?"
-                              />
-                            </div>
-                            <div className="space-y-2">
-                              <Label>Initial quick buttons (2-4)</Label>
-                              <div className="grid gap-2 md:grid-cols-2">
-                                {aiWelcomeQuickReplies.map((reply, index) => (
-                                  <Input
-                                    key={`ai-welcome-reply-${index}`}
-                                    value={reply}
-                                    onChange={event => updateAiWelcomeQuickReply(index, event.target.value)}
-                                    disabled={behaviorLocked}
-                                    placeholder={`Option ${index + 1}`}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        </CollapsibleContent>
-                      </Collapsible>
-                    )}
-                    {!aiEnabled && (
-                      <Collapsible
-                        open={behaviorAccordionOpen === "messages"}
-                        onOpenChange={(isOpen) =>
-                          handleBehaviorAccordionToggle("messages", isOpen)
-                        }
-                      >
-                        <CollapsibleTrigger
-                          className={accordionTriggerClass}
-                          disabled={behaviorLocked}
-                        >
-                          <span>Messages</span>
-                          <ChevronDown
-                            className={`h-4 w-4 text-muted-foreground transition-transform ${
-                              behaviorAccordionOpen === "messages" ? "rotate-180" : ""
-                            }`}
-                          />
-                        </CollapsibleTrigger>
-                        <CollapsibleContent className="pt-3">
-                          <div className={`${accordionSurfaceClass} space-y-4`}>
-                            <div className="space-y-2">
-                              <Label>Greeting message</Label>
-                              <Textarea
-                                value={widget.content.greeting}
-                                onChange={event =>
-                                  updateContent({
-                                    greeting: event.target.value
-                                  })
-                                }
-                                rows={3}
-                                disabled={behaviorLocked}
-                              />
-                            </div>
-                            <div className="space-y-2">
-                              <Label>Quick replies</Label>
-                              <div className="grid gap-2">
-                                {[
-                                  { label: "Sales", value: "Sales" },
-                                  { label: "Support", value: "Support" }
-                                ].map(option => {
-                                  const selected =
-                                    widget.content.quickResponses?.includes(option.value) ||
-                                    false;
-                                  return (
-                                    <div key={option.value} className="flex items-center gap-2">
-                                      <Checkbox
-                                        checked={selected}
-                                        onCheckedChange={checked => {
-                                          const next = new Set(
-                                            widget.content.quickResponses || []
-                                          );
-                                          if (checked) {
-                                            next.add(option.value);
-                                          } else {
-                                            next.delete(option.value);
-                                          }
-                                          updateContent({ quickResponses: Array.from(next) });
-                                        }}
-                                        disabled={behaviorLocked}
-                                      />
-                                      <span className="text-sm">{option.label}</span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          </div>
-                        </CollapsibleContent>
-                      </Collapsible>
-                    )}
                   </CardContent>
                 </Card>
               )}
@@ -2998,7 +2349,7 @@ export function WidgetBuilderPage({
                     <CardContent className="space-y-4">
                       {installLocked && (
                         <div className="builder-dashed-note rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                          Connect your website to unlock install.
+                          Add your website first to unlock the install snippet.
                         </div>
                       )}
                       <p className="text-xs text-muted-foreground">Complete the install flow in order: add URL, install the code, and send a test ping.</p>
@@ -3006,7 +2357,7 @@ export function WidgetBuilderPage({
                         <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
                           Installation checklist
                         </p>
-                        <div className="flex items-start gap-3 rounded-md border border-border/60 px-3 py-2">
+                        <div className="builder-install-step flex items-start gap-3 rounded-lg border px-3 py-3">
                           <Checkbox checked={hasConfiguredAllowedOrigins} disabled className="mt-0.5" />
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-foreground">1. Add and verify domain</p>
@@ -3017,7 +2368,7 @@ export function WidgetBuilderPage({
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-start gap-3 rounded-md border border-border/60 px-3 py-2">
+                        <div className="builder-install-step flex items-start gap-3 rounded-lg border px-3 py-3">
                           <Checkbox checked={installStatus === "verified"} disabled className="mt-0.5" />
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-foreground">2. Send test ping</p>
@@ -3028,7 +2379,7 @@ export function WidgetBuilderPage({
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-start gap-3 rounded-md border border-border/60 px-3 py-2">
+                        <div className="builder-install-step flex items-start gap-3 rounded-lg border px-3 py-3">
                           <Checkbox
                             checked={widget?.status === "active"}
                             disabled
@@ -3110,7 +2461,7 @@ export function WidgetBuilderPage({
                         value={installVariant}
                         onValueChange={value => setInstallVariant(value as InstallVariant)}
                       >
-                        <TabsList className="builder-install-tabs grid w-full grid-cols-4 gap-2 rounded-none border-b border-border/50 bg-transparent p-0">
+                        <TabsList className="builder-install-tabs h-auto w-fit gap-1 rounded-none border-b border-border/60 bg-transparent p-0">
                           <TabsTrigger
                             value="script"
                             className={installTabTriggerClass}
@@ -3136,11 +2487,11 @@ export function WidgetBuilderPage({
                             Webflow
                           </TabsTrigger>
                         </TabsList>
-                        <TabsContent value={installVariant} className="space-y-3">
-                      <div className="builder-code-block rounded-md p-3 text-xs font-mono break-all">
-                        {installSnippets[installVariant]}
-                      </div>
-                    </TabsContent>
+                        <div className="space-y-3 pt-3">
+                          <div className="builder-code-block rounded-md p-3 text-xs font-mono break-all">
+                            {installSnippets[installVariant]}
+                          </div>
+                        </div>
                   </Tabs>
                   ) : (
                     <div className="builder-dashed-note rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
@@ -3204,13 +2555,13 @@ export function WidgetBuilderPage({
                   <div ref={previewRef} className="flex flex-col w-full max-w-[520px] mx-auto gap-3">
                     {!embedded && (
                       <div className="w-full max-w-[520px] mx-auto flex items-center justify-center">
-                        <div className="builder-theme-switch" data-theme={previewTheme}>
+                        <div className="builder-theme-switch" data-theme={selectedTheme}>
                           <span className="builder-theme-thumb" aria-hidden="true" />
                           <button
                             type="button"
                             onClick={() => updateDesign({ theme: "light" })}
                             disabled={styleLocked}
-                            data-active={previewTheme === "light" ? "true" : "false"}
+                            data-active={selectedTheme === "light" ? "true" : "false"}
                             className={`builder-theme-option ${styleLocked ? "cursor-not-allowed opacity-60" : ""}`}
                             aria-label="Light theme"
                           >
@@ -3221,12 +2572,23 @@ export function WidgetBuilderPage({
                             type="button"
                             onClick={() => updateDesign({ theme: "dark" })}
                             disabled={styleLocked}
-                            data-active={previewTheme === "dark" ? "true" : "false"}
+                            data-active={selectedTheme === "dark" ? "true" : "false"}
                             className={`builder-theme-option ${styleLocked ? "cursor-not-allowed opacity-60" : ""}`}
                             aria-label="Dark theme"
                           >
                             <Moon className="h-3.5 w-3.5" />
                             Dark
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateDesign({ theme: "auto" })}
+                            disabled={styleLocked}
+                            data-active={selectedTheme === "auto" ? "true" : "false"}
+                            className={`builder-theme-option ${styleLocked ? "cursor-not-allowed opacity-60" : ""}`}
+                            aria-label="Automatic theme"
+                          >
+                            <Wand2 className="h-3.5 w-3.5" />
+                            Auto
                           </button>
                         </div>
                       </div>

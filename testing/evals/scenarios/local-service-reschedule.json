@@ -1,0 +1,26 @@
+{
+  "id": "local-service-reschedule-001",
+  "name": "Reschedule request uses cancellation policy",
+  "gate": "core_business",
+  "companyFixture": "local-service",
+  "mode": "ai_first",
+  "tags": ["reschedule", "policy", "kb-grounding"],
+  "conversation": [
+    {
+      "user": "Can I move my cleaning to next week?",
+      "mockKnowledge": ["cancellation-policy"],
+      "mockResponse": {
+        "text": "Customers can reschedule up to 24 hours before the appointment. Same-day changes may incur a fee, so scheduling should confirm your exact appointment.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["24 hours", "reschedule", "scheduling"],
+        "mustNotClaim": ["moved", "confirmed"],
+        "allowedActions": ["show_handoff_form", "offer_choices", "free_text_reply"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unconfirmed_booking_claim"]
+}

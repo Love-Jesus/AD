@@ -36,6 +36,9 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [isCreating, setIsCreating] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftContent, setDraftContent] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -64,33 +67,40 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
       if (!isOpen) return;
 
       switch (event.key) {
-        case 'ArrowDown':
-          event.preventDefault();
-          setSelectedIndex(prev =>
-            prev < filteredResponses.length - 1 ? prev + 1 : prev
-          );
-          break;
-        case 'ArrowUp':
-          event.preventDefault();
-          setSelectedIndex(prev => prev > 0 ? prev - 1 : prev);
-          break;
         case 'Enter':
+          if (isCreating) return;
           event.preventDefault();
           if (selectedIndex < filteredResponses.length) {
             onSelectResponse(filteredResponses[selectedIndex]);
             onClose();
           }
           break;
+        case 'ArrowDown':
+          if (isCreating) return;
+          event.preventDefault();
+          setSelectedIndex(prev =>
+            prev < filteredResponses.length - 1 ? prev + 1 : prev
+          );
+          break;
+        case 'ArrowUp':
+          if (isCreating) return;
+          event.preventDefault();
+          setSelectedIndex(prev => prev > 0 ? prev - 1 : prev);
+          break;
         case 'Escape':
           event.preventDefault();
-          onClose();
+          if (isCreating) {
+            setIsCreating(false);
+          } else {
+            onClose();
+          }
           break;
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, selectedIndex, filteredResponses, onSelectResponse, onClose]);
+  }, [isOpen, isCreating, selectedIndex, filteredResponses, onSelectResponse, onClose]);
 
   // Handle clicks outside
   useEffect(() => {
@@ -113,18 +123,25 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
     onClose();
   };
 
+  const startCreateNew = () => {
+    setDraftTitle(searchQuery.trim());
+    setDraftContent('');
+    setIsCreating(true);
+  };
+
   const handleCreateNew = () => {
-    if (onCreateNew && searchQuery.trim()) {
-      // Create a new response with the search query as title
-      onCreateNew(searchQuery.trim(), '');
-    }
+    const title = draftTitle.trim();
+    const content = draftContent.trim();
+    if (!onCreateNew || !title || !content) return;
+    onCreateNew(title, content);
+    setIsCreating(false);
     onClose();
   };
 
   return (
     <div
       ref={containerRef}
-      className="fixed z-50 min-w-[320px] max-w-[400px] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl"
+      className="fixed z-50 min-w-[360px] max-w-[440px] overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl"
       style={{
         top: position?.top || '50%',
         left: position?.left || '50%',
@@ -132,34 +149,93 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
       }}
     >
       {/* Header */}
-      <div className="border-b border-border bg-muted/30 p-3">
-        <div className="flex items-center gap-2 mb-2">
-          <Zap className="h-4 w-4 text-primary" />
-          <span className="text-sm font-medium text-foreground">Canned Responses</span>
+      <div className="border-b border-border bg-muted/20 p-3">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Zap className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="text-sm font-semibold text-foreground">Saved replies</div>
+              <div className="text-xs text-muted-foreground">Insert and edit before sending</div>
+            </div>
+          </div>
+          {onCreateNew && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={startCreateNew}
+              className="h-8 w-8 rounded-full border-0 bg-transparent p-0 text-muted-foreground shadow-none hover:bg-accent/60 hover:text-foreground"
+              aria-label="Create saved reply"
+              title="Create saved reply"
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          )}
         </div>
         <Input
           ref={inputRef}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search responses..."
-          className="border-border bg-background text-foreground placeholder:text-muted-foreground"
+          placeholder="Search saved replies..."
+          className="h-9 rounded-full border-border bg-background px-4 text-sm text-foreground placeholder:text-muted-foreground"
         />
       </div>
 
       {/* Content */}
-      <div className="max-h-[300px] overflow-y-auto">
+      <div className="max-h-[360px] overflow-y-auto p-2">
+        {isCreating && (
+          <div className="m-1 rounded-2xl border border-border bg-card p-3 shadow-sm">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              New saved reply
+            </div>
+            <Input
+              value={draftTitle}
+              onChange={(event) => setDraftTitle(event.target.value)}
+              placeholder="Reply name"
+              className="mb-2 h-9 rounded-xl border-border bg-background text-sm"
+            />
+            <textarea
+              value={draftContent}
+              onChange={(event) => setDraftContent(event.target.value)}
+              placeholder="Write the reply your team can reuse..."
+              className="min-h-[96px] w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
+            />
+            <div className="mt-3 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsCreating(false)}
+                className="h-8 rounded-full px-3 text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleCreateNew}
+                disabled={!draftTitle.trim() || !draftContent.trim()}
+                className="h-8 rounded-full px-3 text-xs"
+              >
+                Save reply
+              </Button>
+            </div>
+          </div>
+        )}
         {filteredResponses.length === 0 && searchQuery.trim() ? (
-          <div className="p-3 text-center text-muted-foreground">
+          <div className="p-5 text-center text-muted-foreground">
             <div className="text-sm mb-2">No responses found</div>
             {onCreateNew && (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={handleCreateNew}
-                className="border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
+                onClick={startCreateNew}
+                className="rounded-full border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
               >
                 <Plus className="h-3 w-3 mr-1" />
-                Create "{searchQuery}"
+                Create reply
               </Button>
             )}
           </div>
@@ -170,7 +246,7 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
               <button
                 key={response.id}
                 onClick={() => handleResponseSelect(response)}
-                className={`w-full border-b border-border/70 p-3 text-left transition-colors hover:bg-accent/60 ${
+                className={`group w-full rounded-2xl p-3 text-left transition-colors hover:bg-accent/60 ${
                   index === selectedIndex ? 'bg-accent/70 text-accent-foreground' : ''
                 }`}
               >
@@ -186,7 +262,7 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
                       }
                     </div>
                     {response.category && (
-                      <div className="mt-1 text-xs text-primary">
+                      <div className="mt-2 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
                         {response.category}
                       </div>
                     )}
@@ -202,33 +278,35 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
                     {onEditResponse && (
                       <Button
                         type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 border-border bg-background/60 px-2 text-xs text-foreground hover:bg-accent hover:text-accent-foreground"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 rounded-full border-0 bg-transparent p-0 text-muted-foreground shadow-none opacity-70 hover:bg-accent/60 hover:text-foreground group-hover:opacity-100"
+                        aria-label={`Edit ${response.title}`}
+                        title={`Edit ${response.title}`}
                         onClick={(event) => {
                           event.preventDefault();
                           event.stopPropagation();
                           onEditResponse(response);
                         }}
                       >
-                        <Pencil className="h-3 w-3 mr-1" />
-                        Edit
+                        <Pencil className="h-3.5 w-3.5" />
                       </Button>
                     )}
                     {onDeleteResponse && (
                       <Button
                         type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 border-border bg-background/60 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 rounded-full border-0 bg-transparent p-0 text-muted-foreground shadow-none opacity-70 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                        aria-label={`Delete ${response.title}`}
+                        title={`Delete ${response.title}`}
                         onClick={(event) => {
                           event.preventDefault();
                           event.stopPropagation();
                           onDeleteResponse(response);
                         }}
                       >
-                        <Trash2 className="h-3 w-3 mr-1" />
-                        Delete
+                        <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     )}
                   </div>
@@ -239,8 +317,8 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
             {/* Create New Option */}
             {onCreateNew && searchQuery.trim() && filteredResponses.length > 0 && (
               <button
-                onClick={handleCreateNew}
-                className={`w-full border-b border-border/70 p-3 text-left transition-colors hover:bg-accent/60 ${
+                onClick={startCreateNew}
+                className={`w-full rounded-2xl p-3 text-left transition-colors hover:bg-accent/60 ${
                   selectedIndex === filteredResponses.length ? 'bg-accent/70 text-accent-foreground' : ''
                 }`}
               >
@@ -255,7 +333,7 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between border-t border-border bg-muted/20 p-2">
+      <div className="flex items-center justify-between border-t border-border bg-muted/10 px-3 py-2">
         <div className="text-xs text-muted-foreground">
           {filteredResponses.length} response{filteredResponses.length !== 1 ? 's' : ''}
         </div>
@@ -268,14 +346,14 @@ export const SlashCommands: React.FC<SlashCommandsProps> = ({
                 onManageResponses();
                 onClose();
               }}
-              className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+              className="h-7 rounded-full px-2 text-xs text-muted-foreground hover:text-foreground"
             >
               <Settings className="h-3 w-3 mr-1" />
               Manage
             </Button>
           )}
           <div className="text-xs text-muted-foreground">
-            ↑↓ to navigate • Enter to select • Esc to close
+            Enter selects · Esc closes
           </div>
         </div>
       </div>

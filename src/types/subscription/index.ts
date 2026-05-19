@@ -98,8 +98,8 @@ export const PLANS: Plan[] = [
       { name: 'Saved replies & macros', included: true },
       { name: 'CSAT collection', included: true },
       { name: 'Agent performance & ticket trend reports', included: true },
-      { name: 'Integrations: Slack, Gmail, Google Calendar, HubSpot', included: true },
-      { name: '24/7 email support', included: true },
+      { name: 'Transactional email notifications', included: true },
+      { name: 'Email support', included: true },
       { name: 'Predictable pricing (no per-seat fees)', included: true }
     ],
     color: '#0f172a',
@@ -115,14 +115,12 @@ export const PLANS: Plan[] = [
     priceIdYearly: 'price_1SwmZoEBIUk1LmiVzghekL5I',
     features: [
       { name: 'Everything in Core', included: true },
-      { name: 'Autonomous AI resolutions', included: true },
+      { name: 'AI website agent', included: true },
       { name: '500 AI resolutions included each billing period', included: true },
       { name: 'Customizable AI persona & tone', included: true },
       { name: 'Knowledge Builder (train AI on your content)', included: true },
-      { name: 'Skill-based routing', included: true },
-      { name: 'Generative search across conversations & knowledge', included: true },
-      { name: 'Voice AI (customers can switch from chat to voice)', included: true },
-      { name: 'Copilot (included, capped)', included: true },
+      { name: 'AI-to-human handoff in shared inbox', included: true },
+      { name: 'Generative answers grounded in help content', included: true },
       { name: 'AI-drafted replies, summaries, tone suggestions', included: true },
       { name: '€0.49 per additional AI resolution after 500', included: true },
       { name: 'Usage tracked by Stripe billing period', included: true }

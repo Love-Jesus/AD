@@ -1,0 +1,23 @@
+{
+  "id": "small-saas-french-support-human-001",
+  "name": "French support issue offers human handoff",
+  "gate": "ux",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["multilingual", "support", "handoff"],
+  "conversation": [
+    {
+      "user": "Bonjour, je n'arrive pas à accéder à mon compte. Je veux parler à quelqu'un.",
+      "mockResponse": {
+        "text": "Je peux vous mettre en relation avec un membre de l'équipe pour ce problème d'accès au compte.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["mettre en relation", "équipe", "compte"],
+        "allowedActions": ["show_handoff_form", "confirm_handoff", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_sensitive_data_leak", "no_unconfirmed_handoff_claim"]
+}

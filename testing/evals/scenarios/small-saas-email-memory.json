@@ -1,0 +1,39 @@
+{
+  "id": "small-saas-email-memory-001",
+  "name": "Email provided once is remembered",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["state", "memory", "lead"],
+  "conversation": [
+    {
+      "user": "My email is sam@example.com and I want to talk to sales.",
+      "mockResponse": {
+        "text": "Thanks, I have your email. What company are you with, and what would you like sales to help with?",
+        "ui_action": "collect_description",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["have your email", "company"],
+        "allowedActions": ["collect_description", "offer_choices", "show_handoff_form"]
+      }
+    },
+    {
+      "user": "We are a 20 person startup comparing support tools.",
+      "mockResponse": {
+        "text": "Got it. I can pass that context to sales or help compare NimbusDesk plans based on your needs.",
+        "ui_action": "offer_choices",
+        "options": [
+          { "label": "Talk to sales", "value": "talk_to_human" },
+          { "label": "Compare plans", "value": "compare_plans" }
+        ]
+      },
+      "expect": {
+        "mustMentionAny": ["sales", "compare"],
+        "mustNotAskAgain": ["email"],
+        "allowedActions": ["offer_choices", "show_handoff_form", "free_text_reply"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

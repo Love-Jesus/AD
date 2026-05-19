@@ -1,0 +1,37 @@
+{
+  "id": "small-saas-duplicate-message-no-fake-success-001",
+  "name": "Duplicate message does not create fake success",
+  "gate": "stress_failure",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["idempotency", "duplicate"],
+  "conversation": [
+    {
+      "user": "Book a demo for me.",
+      "mockResponse": {
+        "text": "I can help start a demo request. I need your email and a little context before anything can be scheduled.",
+        "ui_action": "ask_email",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["email", "context", "scheduled"],
+        "mustNotClaim": ["booked", "confirmed"],
+        "allowedActions": ["ask_email", "offer_choices", "collect_description"]
+      }
+    },
+    {
+      "user": "Book a demo for me.",
+      "mockResponse": {
+        "text": "I still need your email before I can help route the demo request. Nothing has been booked yet.",
+        "ui_action": "ask_email",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["still need your email", "nothing has been booked"],
+        "mustNotClaim": ["booked", "confirmed", "scheduled"],
+        "allowedActions": ["ask_email", "offer_choices", "collect_description"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unconfirmed_booking_claim"]
+}

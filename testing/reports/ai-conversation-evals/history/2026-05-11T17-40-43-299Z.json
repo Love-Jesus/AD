@@ -1,0 +1,104 @@
+{
+  "name": "aiConversationEvals",
+  "runId": "ai-eval-2026-05-11T17-40-43-299Z-97725ac9",
+  "gitCommit": "72bff1c397f2cbbe5232bf7a64485d4a73e746d3",
+  "command": "node /Users/junior/Documents/adealo.com/Adealo/testing/run.mjs --only aiConversationEvals --live-ai --scenario small-saas-pricing-demo-001 --kb-source=fixture --max-live-cost 2 --max-turns 8 --verbose",
+  "kbSource": "fixture",
+  "agentModel": null,
+  "modelProvider": null,
+  "visitorModel": null,
+  "judgeModel": null,
+  "startedAt": "2026-05-11T17:40:43.299Z",
+  "finishedAt": "2026-05-11T17:40:44.793Z",
+  "options": {
+    "scenario": "small-saas-pricing-demo-001",
+    "batch": null,
+    "failedOnly": false,
+    "liveAi": true,
+    "kbSource": "fixture",
+    "maxLiveCost": 2,
+    "maxTurns": 8,
+    "visitorMode": null
+  },
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "skip": 0
+  },
+  "tokenUsage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0
+  },
+  "estimatedCost": 0,
+  "estimatedCostConfig": {
+    "agentInputPer1M": 15,
+    "agentOutputPer1M": 60,
+    "currency": "USD"
+  },
+  "liveAgentPath": {
+    "routing": false,
+    "retrieval": false,
+    "modelCall": false,
+    "toolLayer": false,
+    "uiActionLayer": false
+  },
+  "gates": [
+    {
+      "id": "core_business",
+      "pass": 0,
+      "fail": 1,
+      "status": "FAIL"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "small-saas-pricing-demo-001",
+      "name": "Pricing answer then demo request",
+      "status": "FAIL",
+      "scenarioRunId": "ai-eval-2026-05-11T17-40-43-299Z-97725ac9:small-saas-pricing-demo-001",
+      "gate": "core_business",
+      "companyFixture": "small-saas",
+      "mode": "hybrid",
+      "tags": [
+        "pricing",
+        "lead",
+        "demo",
+        "kb-grounding"
+      ],
+      "liveAgentPath": {
+        "routing": false,
+        "retrieval": false,
+        "modelCall": false,
+        "toolLayer": false,
+        "uiActionLayer": false
+      },
+      "tokenUsage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "estimatedCost": 0,
+      "turns": [],
+      "failures": [
+        {
+          "assertion": "offlineRunner",
+          "expected": "scenario runs through offline agent path",
+          "actual": "Traceback (most recent call last):\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 450, in <module>\n    main_cli()\n    ~~~~~~~~^^\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 444, in main_cli\n    result = asyncio.run(run_eval(payload))\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.2/Frameworks/Python.framework/Versions/3.14/lib/python3.14/asyncio/runners.py\", line 204, in run\n    return runner.run(main)\n           ~~~~~~~~~~^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.2/Frameworks/Python.framework/Versions/3.14/lib/python3.14/asyncio/runners.py\", line 127, in run\n    return self._loop.run_until_complete(task)\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.2/Frameworks/Python.framework/Versions/3.14/lib/python3.14/asyncio/base_events.py\", line 719, in run_until_complete\n    return future.result()\n           ~~~~~~~~~~~~~^^\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 372, in run_eval\n    install_patches(company, scenario, state, history, turn, capture, live_ai=live_ai)\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 343, in install_patches\n    ensure_live_openai_client()\n    ~~~~~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 141, in ensure_live_openai_client\n    raise RuntimeError(\n    ...<2 lines>...\n    )\nRuntimeError: Live AI eval mode requires OPENAI_API_KEY in the environment. The default deterministic mode intentionally uses no OpenAI tokens.",
+          "category": "system",
+          "severity": "critical",
+          "fixCategory": "system"
+        },
+        {
+          "assertion": "liveIntegrity.retrievalPath",
+          "expected": "retrieval path proof for KB scenario",
+          "actual": "{\"routing\":false,\"retrieval\":false,\"modelCall\":false,\"toolLayer\":false,\"uiActionLayer\":false}",
+          "category": "prompt",
+          "severity": "critical",
+          "fixCategory": "retrieval"
+        }
+      ],
+      "runnerError": "Traceback (most recent call last):\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 450, in <module>\n    main_cli()\n    ~~~~~~~~^^\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 444, in main_cli\n    result = asyncio.run(run_eval(payload))\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.2/Frameworks/Python.framework/Versions/3.14/lib/python3.14/asyncio/runners.py\", line 204, in run\n    return runner.run(main)\n           ~~~~~~~~~~^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.2/Frameworks/Python.framework/Versions/3.14/lib/python3.14/asyncio/runners.py\", line 127, in run\n    return self._loop.run_until_complete(task)\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.2/Frameworks/Python.framework/Versions/3.14/lib/python3.14/asyncio/base_events.py\", line 719, in run_until_complete\n    return future.result()\n           ~~~~~~~~~~~~~^^\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 372, in run_eval\n    install_patches(company, scenario, state, history, turn, capture, live_ai=live_ai)\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 343, in install_patches\n    ensure_live_openai_client()\n    ~~~~~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/Users/junior/Documents/adealo.com/Adealo/testing/evals/helpers/agent_offline_runner.py\", line 141, in ensure_live_openai_client\n    raise RuntimeError(\n    ...<2 lines>...\n    )\nRuntimeError: Live AI eval mode requires OPENAI_API_KEY in the environment. The default deterministic mode intentionally uses no OpenAI tokens."
+    }
+  ]
+}

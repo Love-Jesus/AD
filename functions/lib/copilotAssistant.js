@@ -53,10 +53,13 @@ const plan_normalization_1 = require("./utils/plan-normalization");
 if (!admin.apps.length) {
     admin.initializeApp();
 }
+const API_SECRET = (0, params_1.defineSecret)('API_SECRET');
+const AGENT_BASE_URL = (0, params_1.defineSecret)('AGENT_BASE_URL');
+const OPENAI_API_KEY = (0, params_1.defineSecret)('OPENAI_API_KEY');
 let openaiClient = null;
 function getOpenAI() {
     if (!openaiClient) {
-        const apiKey = process.env.OPENAI_API_KEY;
+        const apiKey = OPENAI_API_KEY.value() || process.env.OPENAI_API_KEY;
         if (!apiKey)
             throw new Error('OPENAI_API_KEY environment variable is required');
         openaiClient = new openai_1.default({ apiKey });
@@ -73,8 +76,6 @@ const getRtdb = () => {
     return rtdbInstance;
 };
 const CACHE_TTL = 5 * 60 * 1000;
-const API_SECRET = (0, params_1.defineSecret)('API_SECRET');
-const AGENT_BASE_URL = (0, params_1.defineSecret)('AGENT_BASE_URL');
 async function ensureTeamAIEnabled(teamId) {
     const teamDoc = await admin.firestore().collection('teams').doc(teamId).get();
     if (!teamDoc.exists) {
@@ -129,7 +130,8 @@ async function assertTeamMember(uid, teamId) {
     if (!data?.teamId || data.teamId !== teamId) {
         throw new Error('Not a team member');
     }
-    if (data?.status && data.status !== 'active') {
+    const inactiveStatuses = new Set(['removed', 'invited']);
+    if (data?.status && inactiveStatuses.has(String(data.status).toLowerCase())) {
         throw new Error('Not an active team member');
     }
 }
@@ -413,7 +415,7 @@ const CommandParserSchema = {
     additionalProperties: false
 };
 // --- Cloud Functions ---
-exports.generateCopilotResponse = (0, https_1.onCall)({ enforceAppCheck: true, region: 'us-central1', memory: '512MiB', timeoutSeconds: 60, maxInstances: 10, secrets: [API_SECRET, AGENT_BASE_URL] }, async (request) => {
+exports.generateCopilotResponse = (0, https_1.onCall)({ enforceAppCheck: true, region: 'us-central1', memory: '512MiB', timeoutSeconds: 60, maxInstances: 10, secrets: [API_SECRET, AGENT_BASE_URL, OPENAI_API_KEY] }, async (request) => {
     try {
         if (!request.auth) {
             throw new Error('Authentication required');
@@ -571,7 +573,7 @@ exports.generateCopilotResponse = (0, https_1.onCall)({ enforceAppCheck: true, r
         return createErrorResponse(error.message || 'An unexpected error occurred');
     }
 });
-exports.parseCopilotCommand = (0, https_1.onCall)({ enforceAppCheck: true, region: 'us-central1', memory: '256MiB', timeoutSeconds: 30, maxInstances: 10 }, async (request) => {
+exports.parseCopilotCommand = (0, https_1.onCall)({ enforceAppCheck: true, region: 'us-central1', memory: '256MiB', timeoutSeconds: 30, maxInstances: 10, secrets: [OPENAI_API_KEY] }, async (request) => {
     try {
         if (!request.auth) {
             throw new Error('Authentication required');

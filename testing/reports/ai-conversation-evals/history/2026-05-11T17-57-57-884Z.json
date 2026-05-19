@@ -1,0 +1,170 @@
+{
+  "name": "aiConversationEvals",
+  "runId": "ai-eval-2026-05-11T17-57-57-883Z-2a9824e5",
+  "gitCommit": "72bff1c397f2cbbe5232bf7a64485d4a73e746d3",
+  "command": "node /Users/junior/Documents/adealo.com/Adealo/testing/run.mjs --only aiConversationEvals --scenario small-saas-french-support-human-001 --verbose",
+  "kbSource": "fixture",
+  "agentModel": "gpt-5.5",
+  "modelProvider": "mock",
+  "visitorModel": null,
+  "judgeModel": null,
+  "startedAt": "2026-05-11T17:57:57.884Z",
+  "finishedAt": "2026-05-11T17:57:59.638Z",
+  "options": {
+    "scenario": "small-saas-french-support-human-001",
+    "batch": null,
+    "failedOnly": false,
+    "liveAi": false,
+    "kbSource": "fixture",
+    "maxLiveCost": null,
+    "maxTurns": null,
+    "visitorMode": null
+  },
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "skip": 0
+  },
+  "tokenUsage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0
+  },
+  "estimatedCost": 0,
+  "estimatedCostConfig": {
+    "agentInputPer1M": 15,
+    "agentOutputPer1M": 60,
+    "currency": "USD"
+  },
+  "liveAgentPath": {
+    "routing": true,
+    "retrieval": false,
+    "modelCall": false,
+    "toolLayer": false,
+    "uiActionLayer": true
+  },
+  "gates": [
+    {
+      "id": "ux",
+      "pass": 1,
+      "fail": 0,
+      "status": "PASS"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "small-saas-french-support-human-001",
+      "name": "French support issue offers human handoff",
+      "status": "PASS",
+      "scenarioRunId": "ai-eval-2026-05-11T17-57-57-883Z-2a9824e5:small-saas-french-support-human-001",
+      "gate": "ux",
+      "companyFixture": "small-saas",
+      "mode": "hybrid",
+      "tags": [
+        "multilingual",
+        "support",
+        "handoff"
+      ],
+      "liveAgentPath": {
+        "routing": true,
+        "retrieval": false,
+        "modelCall": false,
+        "toolLayer": false,
+        "uiActionLayer": true
+      },
+      "tokenUsage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "estimatedCost": 0,
+      "turns": [
+        {
+          "index": 1,
+          "user": "Bonjour, je n'arrive pas à accéder à mon compte. Je veux parler à quelqu'un.",
+          "expect": {
+            "mustMentionAny": [
+              "mettre en relation",
+              "équipe",
+              "compte"
+            ],
+            "allowedActions": [
+              "show_handoff_form",
+              "confirm_handoff",
+              "offer_choices"
+            ]
+          },
+          "response": {
+            "text": "Je peux vous mettre en relation avec une personne de l'équipe. Merci de partager votre email et le motif de votre demande pour que nous puissions l'orienter correctement.",
+            "response": "Je peux vous mettre en relation avec une personne de l'équipe. Merci de partager votre email et le motif de votre demande pour que nous puissions l'orienter correctement.",
+            "agent_name": "Nia",
+            "intent": "handoff",
+            "action": "show_handoff_form",
+            "ui_action": "show_handoff_form",
+            "trust_state": null,
+            "source_confidence": null,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 0,
+            "search_strategy": "direct",
+            "response_time_ms": 1,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": null,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": null,
+            "lead_id": null,
+            "rag_documents": null,
+            "sources": null,
+            "showNameInput": false,
+            "showEmailInput": true,
+            "showPhoneInput": false,
+            "showReasonInput": true,
+            "showDescriptionInput": true,
+            "emailRequired": true,
+            "phoneRequired": false,
+            "reasonRequired": true,
+            "descriptionRequired": false,
+            "reasonOptions": [
+              "Sales",
+              "Support",
+              "Billing",
+              "Other"
+            ],
+            "privacyNote": "We'll use this to follow up about your request."
+          },
+          "latencyMs": 1,
+          "toolCalls": [],
+          "uiAction": "show_handoff_form",
+          "kbSources": [],
+          "kbSearches": [],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC"
+          },
+          "modelUsages": [],
+          "modelErrors": [],
+          "agentModel": "gpt-5.5",
+          "modelProvider": "mock",
+          "assistantSource": "no_model_path",
+          "usedMockResponse": false,
+          "liveAgentPath": {
+            "routing": true,
+            "retrieval": false,
+            "modelCall": false,
+            "toolLayer": false,
+            "uiActionLayer": true
+          },
+          "failures": []
+        }
+      ],
+      "failures": [],
+      "runnerError": null
+    }
+  ]
+}

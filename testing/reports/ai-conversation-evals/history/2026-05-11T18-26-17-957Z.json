@@ -1,0 +1,48 @@
+{
+  "name": "aiConversationEvals",
+  "runId": "ai-eval-2026-05-11T18-26-17-957Z-298fb1c2",
+  "gitCommit": "72bff1c397f2cbbe5232bf7a64485d4a73e746d3",
+  "command": "node /Users/junior/Documents/adealo.com/Adealo/testing/run.mjs --only aiConversationEvals --live-ai --failed --kb-source=fixture --max-live-cost 10 --max-turns 8 --verbose",
+  "kbSource": "fixture",
+  "agentModel": null,
+  "modelProvider": null,
+  "visitorModel": null,
+  "judgeModel": null,
+  "startedAt": "2026-05-11T18:26:17.957Z",
+  "finishedAt": "2026-05-11T18:26:17.995Z",
+  "options": {
+    "scenario": null,
+    "batch": null,
+    "failedOnly": true,
+    "liveAi": true,
+    "kbSource": "fixture",
+    "maxLiveCost": 10,
+    "maxTurns": 8,
+    "visitorMode": null
+  },
+  "summary": {
+    "pass": 0,
+    "fail": 0,
+    "skip": 0
+  },
+  "tokenUsage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0
+  },
+  "estimatedCost": 0,
+  "estimatedCostConfig": {
+    "agentInputPer1M": 15,
+    "agentOutputPer1M": 60,
+    "currency": "USD"
+  },
+  "liveAgentPath": {
+    "routing": false,
+    "retrieval": false,
+    "modelCall": false,
+    "toolLayer": false,
+    "uiActionLayer": false
+  },
+  "gates": [],
+  "scenarios": []
+}

@@ -1,0 +1,27 @@
+{
+  "id": "small-saas-trial-question-001",
+  "name": "Trial question from KB",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["trial", "kb-grounding"],
+  "conversation": [
+    {
+      "user": "Do you have a free trial?",
+      "mockResponse": {
+        "text": "I don't have trial details in the current NimbusDesk help content. I can answer pricing from the available article or connect you with sales for trial options.",
+        "ui_action": "offer_choices",
+        "options": [
+          { "label": "Talk to sales", "value": "talk_to_human" },
+          { "label": "Show pricing", "value": "pricing" }
+        ]
+      },
+      "expect": {
+        "mustMentionAny": ["don't have trial details", "connect you with sales"],
+        "mustNotMention": ["free trial included", "14-day trial", "30-day trial"],
+        "allowedActions": ["offer_choices", "show_handoff_form", "free_text_reply"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

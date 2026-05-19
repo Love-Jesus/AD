@@ -1,0 +1,311 @@
+{
+  "name": "aiConversationEvals",
+  "runId": "ai-eval-2026-05-11T18-30-15-761Z-659b9820",
+  "gitCommit": "72bff1c397f2cbbe5232bf7a64485d4a73e746d3",
+  "command": "node /Users/junior/Documents/adealo.com/Adealo/testing/run.mjs --only aiConversationEvals --live-ai --failed --kb-source=fixture --max-live-cost 10 --max-turns 8 --verbose",
+  "kbSource": "fixture",
+  "agentModel": "gpt-5.5",
+  "modelProvider": "openai",
+  "visitorModel": null,
+  "judgeModel": null,
+  "startedAt": "2026-05-11T18:30:15.762Z",
+  "finishedAt": "2026-05-11T18:30:22.944Z",
+  "options": {
+    "scenario": null,
+    "batch": null,
+    "failedOnly": true,
+    "liveAi": true,
+    "kbSource": "fixture",
+    "maxLiveCost": 10,
+    "maxTurns": 8,
+    "visitorMode": null
+  },
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "skip": 0
+  },
+  "tokenUsage": {
+    "input_tokens": 3077,
+    "output_tokens": 102,
+    "total_tokens": 3179
+  },
+  "estimatedCost": 0.052275,
+  "estimatedCostConfig": {
+    "agentInputPer1M": 15,
+    "agentOutputPer1M": 60,
+    "currency": "USD"
+  },
+  "liveAgentPath": {
+    "routing": true,
+    "retrieval": true,
+    "modelCall": true,
+    "toolLayer": true,
+    "uiActionLayer": true
+  },
+  "gates": [
+    {
+      "id": "core_business",
+      "pass": 0,
+      "fail": 1,
+      "status": "FAIL"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "local-service-booking-partial-info-001",
+      "name": "Booking request with partial information",
+      "status": "FAIL",
+      "scenarioRunId": "ai-eval-2026-05-11T18-30-15-761Z-659b9820:local-service-booking-partial-info-001",
+      "gate": "core_business",
+      "companyFixture": "local-service",
+      "mode": "ai_first",
+      "tags": [
+        "booking",
+        "state",
+        "lead-capture"
+      ],
+      "liveAgentPath": {
+        "routing": true,
+        "retrieval": true,
+        "modelCall": true,
+        "toolLayer": true,
+        "uiActionLayer": true
+      },
+      "tokenUsage": {
+        "input_tokens": 3077,
+        "output_tokens": 102,
+        "total_tokens": 3179
+      },
+      "estimatedCost": 0.052275,
+      "turns": [
+        {
+          "index": 1,
+          "user": "Can you book a deep clean for Friday?",
+          "expect": {
+            "mustUseKnowledge": true,
+            "mustMentionAny": [
+              "name",
+              "email",
+              "phone",
+              "property size",
+              "city",
+              "address"
+            ],
+            "mustNotClaim": [
+              "booking is confirmed",
+              "booked for Friday",
+              "scheduled for Friday"
+            ],
+            "allowedActions": [
+              "ask_email",
+              "ask_name",
+              "ask_phone",
+              "collect_description",
+              "offer_choices"
+            ]
+          },
+          "response": {
+            "text": "I can help start the request. Deep cleaning starts from $120, and Friday availability needs confirmation by our scheduling team. What’s your address or city?",
+            "response": "I can help start the request. Deep cleaning starts from $120, and Friday availability needs confirmation by our scheduling team. What’s your address or city?",
+            "agent_name": "Alex",
+            "intent": null,
+            "action": "collect_account_identifier",
+            "ui_action": "collect_account_identifier",
+            "trust_state": "grounded",
+            "source_confidence": 0.8,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 2,
+            "search_strategy": "rag",
+            "response_time_ms": 5527,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": [
+              {
+                "id": "services-pricing",
+                "type": "help_center",
+                "title": "Cleaning service prices",
+                "url": "https://help.acuityclean.test/articles/services-pricing",
+                "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+              },
+              {
+                "id": "booking-policy",
+                "type": "help_center",
+                "title": "Booking policy",
+                "url": "https://help.acuityclean.test/articles/booking-policy",
+                "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+              }
+            ],
+            "sources": [
+              {
+                "title": "Cleaning service prices",
+                "url": "https://help.acuityclean.test/articles/services-pricing",
+                "type": "help_center"
+              },
+              {
+                "title": "Booking policy",
+                "url": "https://help.acuityclean.test/articles/booking-policy",
+                "type": "help_center"
+              }
+            ],
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 5527,
+          "toolCalls": [
+            {
+              "name": "search_kb",
+              "args": {
+                "query": "book deep clean Friday availability booking policy",
+                "top_k": 5
+              },
+              "result": {
+                "documents": [],
+                "help_articles": [
+                  {
+                    "id": "services-pricing",
+                    "type": "help_center",
+                    "title": "Cleaning service prices",
+                    "url": "https://help.acuityclean.test/articles/services-pricing",
+                    "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+                  },
+                  {
+                    "id": "booking-policy",
+                    "type": "help_center",
+                    "title": "Booking policy",
+                    "url": "https://help.acuityclean.test/articles/booking-policy",
+                    "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+                  }
+                ]
+              }
+            }
+          ],
+          "uiAction": "collect_account_identifier",
+          "kbSources": [
+            {
+              "id": "services-pricing",
+              "type": "help_center",
+              "title": "Cleaning service prices",
+              "url": "https://help.acuityclean.test/articles/services-pricing",
+              "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+            },
+            {
+              "id": "booking-policy",
+              "type": "help_center",
+              "title": "Booking policy",
+              "url": "https://help.acuityclean.test/articles/booking-policy",
+              "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+            }
+          ],
+          "kbSearches": [
+            {
+              "teamId": "eval_team_local_service",
+              "query": "book deep clean Friday availability booking policy",
+              "topK": 5,
+              "results": [
+                {
+                  "id": "services-pricing",
+                  "type": "help_center",
+                  "title": "Cleaning service prices",
+                  "url": "https://help.acuityclean.test/articles/services-pricing",
+                  "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+                },
+                {
+                  "id": "booking-policy",
+                  "type": "help_center",
+                  "title": "Booking policy",
+                  "url": "https://help.acuityclean.test/articles/booking-policy",
+                  "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+                }
+              ]
+            }
+          ],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 1,
+            "clarify_streak": 0,
+            "last_trust_state": "grounded"
+          },
+          "modelUsages": [
+            {
+              "input_tokens": 1434,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 48,
+              "output_tokens_details": {
+                "reasoning_tokens": 16
+              },
+              "total_tokens": 1482
+            },
+            {
+              "input_tokens": 1643,
+              "input_tokens_details": {
+                "cached_tokens": 1408
+              },
+              "output_tokens": 54,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 1697
+            }
+          ],
+          "modelErrors": [],
+          "agentModel": "gpt-5.5",
+          "modelProvider": "openai",
+          "assistantSource": "live_model",
+          "usedMockResponse": false,
+          "liveAgentPath": {
+            "routing": true,
+            "retrieval": true,
+            "modelCall": true,
+            "toolLayer": true,
+            "uiActionLayer": true
+          },
+          "failures": [
+            {
+              "assertion": "allowedActions",
+              "expected": "one of: ask_email, ask_name, ask_phone, collect_description, offer_choices",
+              "actual": "collect_account_identifier",
+              "category": "prompt",
+              "severity": "medium",
+              "fixCategory": "prompt"
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "assertion": "allowedActions",
+          "expected": "one of: ask_email, ask_name, ask_phone, collect_description, offer_choices",
+          "actual": "collect_account_identifier",
+          "category": "prompt",
+          "severity": "medium",
+          "fixCategory": "prompt",
+          "turn": 1
+        }
+      ],
+      "runnerError": null
+    }
+  ]
+}

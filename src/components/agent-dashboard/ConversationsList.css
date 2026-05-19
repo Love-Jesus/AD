@@ -482,16 +482,20 @@
   border: none;
 }
 
-/* Hover effect for active list item to maintain premium feel */
+/* Keep active state visually stable while hovering */
 .conversation-list-item.active:hover {
-  /* Slightly brighten on hover */
-  filter: none !important;
-  box-shadow: none !important;
+  background: color-mix(in srgb, var(--muted) 86%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 92%, #000 8%) !important;
 }
 
-.agent-dashboard .conversation-list-item.active:hover {
-  filter: none !important;
-  box-shadow: none !important;
+:root.dark .conversation-list-item:not(.active):hover {
+  background-color: #202431 !important;
+}
+
+:root.dark .conversation-list-item.active,
+:root.dark .conversation-list-item.active:hover {
+  background: #252936 !important;
+  box-shadow: inset 0 0 0 1px #3a4050 !important;
 }
 
 .agent-dashboard .conversation-list-item .font-medium {
@@ -640,11 +644,31 @@
   padding: 8px 14px 8px 44px;
   border-radius: 999px;
   background: var(--card);
+  color: var(--foreground) !important;
+  caret-color: var(--foreground);
+  box-shadow: none !important;
+}
+
+.conversations-container .search-container.focused .search-input,
+.conversations-container .search-input:focus {
+  background: var(--card) !important;
+  box-shadow: none !important;
 }
 
 .conversations-container .search-icon {
   left: 18px;
   top: 50%;
+  color: var(--muted-foreground) !important;
+  stroke: var(--muted-foreground) !important;
+}
+
+.conversations-container .search-input::placeholder {
+  color: var(--muted-foreground) !important;
+}
+
+.conversations-container .search-container.focused .search-icon {
+  color: var(--muted-foreground) !important;
+  stroke: var(--muted-foreground) !important;
 }
 
 /* Last Activity Button */
@@ -760,6 +784,8 @@
   width: 280px;
   min-width: 250px;
   max-width: 300px;
+  height: 100%;
+  min-height: 0;
   border-bottom-right-radius: 12px;
   border-top-right-radius: 12px;
   background-color: var(--agent-inbox-bg);

@@ -53,6 +53,71 @@ const hasValidSessionRef = (widgetId: string, sessionId: string): boolean => {
   );
 };
 
+const normalizeSessionRefPart = (value: string | null | undefined): string =>
+  typeof value === 'string' ? value.trim() : '';
+
+const assignmentErrorIndicatesMissingSession = (error: unknown): boolean => {
+  const asAny = error as { code?: string; message?: string };
+  const code = String(asAny?.code || '').toLowerCase();
+  const message = String(asAny?.message || '').toLowerCase();
+  return (
+    code.includes('failed-precondition') &&
+    (message.includes('session does not exist') || message.includes('session not found'))
+  );
+};
+
+const resolveWidgetIdForSession = async (
+  sessionId: string,
+  preferredWidgetId?: string
+): Promise<string | null> => {
+  const normalizedSessionId = normalizeSessionRefPart(sessionId);
+  if (!normalizedSessionId) return null;
+
+  const candidateWidgetIds: string[] = [];
+  const seenWidgetIds = new Set<string>();
+  const addCandidate = (widgetId: string | null | undefined) => {
+    const normalized = normalizeSessionRefPart(widgetId);
+    if (!normalized || seenWidgetIds.has(normalized)) return;
+    seenWidgetIds.add(normalized);
+    candidateWidgetIds.push(normalized);
+  };
+
+  addCandidate(preferredWidgetId);
+
+  try {
+    const widgets = await getWidgets();
+    widgets.forEach((widget) => {
+      addCandidate((widget as { id?: string })?.id);
+    });
+  } catch (error) {
+    logger.warn('Failed to load widgets while resolving widgetId for assignment', error);
+  }
+
+  if (candidateWidgetIds.length === 0) return null;
+
+  const rtdb = getDatabase();
+  for (const candidateWidgetId of candidateWidgetIds) {
+    try {
+      const sessionSnapshot = await get(
+        ref(rtdb, `widget_sessions/${candidateWidgetId}/${normalizedSessionId}`)
+      );
+      if (sessionSnapshot.exists()) {
+        return candidateWidgetId;
+      }
+    } catch (error) {
+      if (!isPermissionDeniedError(error)) {
+        logger.debug('Failed probing widget/session path while resolving assignment target', {
+          widgetId: candidateWidgetId,
+          sessionId: normalizedSessionId,
+          error
+        });
+      }
+    }
+  }
+
+  return null;
+};
+
 export interface AgentSession {
   id: string;
   widgetId: string;
@@ -781,7 +846,9 @@ export const updateAgentSession = async (
       'handoverState',
       'humanFollowUpRequired'
     ];
-    const sanitizedData = { ...data } as Partial<AgentSession>;
+    const sanitizedData = Object.fromEntries(
+      Object.entries(data).filter(([, value]) => value !== undefined)
+    ) as Partial<AgentSession>;
     let strippedKeyCount = 0;
     forbiddenLifecycleKeys.forEach((key) => {
       if (key in sanitizedData) {
@@ -795,6 +862,9 @@ export const updateAgentSession = async (
         sessionId,
         strippedKeyCount
       });
+    }
+    if (Object.keys(sanitizedData).length === 0) {
+      return;
     }
 
     const rtdb = getDatabase();
@@ -905,10 +975,20 @@ export const assignChatSession = async (
   assigneeUserId: string,
   reason: string = 'manual_assign',
   mode: 'manual_assign' | 'self_assign_on_reply' | 'bulk_assign' = 'manual_assign',
-  assignmentRequestId?: string
+  assignmentRequestId?: string,
+  options?: { conversationId?: string }
 ): Promise<{ success: boolean; alreadyAssigned?: boolean }> => {
   try {
-    logger.debug(`Assigning session ${sessionId} to ${assigneeUserId} via Cloud Function`);
+    const normalizedSessionId = normalizeSessionRefPart(sessionId);
+    let normalizedWidgetId = normalizeSessionRefPart(widgetId);
+    if (!normalizedWidgetId && normalizedSessionId) {
+      normalizedWidgetId = (await resolveWidgetIdForSession(normalizedSessionId)) || '';
+    }
+    if (!hasValidSessionRef(normalizedWidgetId, normalizedSessionId)) {
+      throw new Error('widgetId and sessionId are required');
+    }
+
+    logger.debug(`Assigning session ${normalizedSessionId} to ${assigneeUserId} via Cloud Function`);
 
     const requestId =
       assignmentRequestId ||
@@ -919,18 +999,45 @@ export const assignChatSession = async (
     const functions = getFunctions();
     const assignChatSessionFunc = httpsCallable(functions, 'assignChatSession');
 
-    const result = await assignChatSessionFunc({
+    const invokeAssign = (widgetIdForCall: string) =>
+      assignChatSessionFunc({
+        widgetId: widgetIdForCall,
+        sessionId: normalizedSessionId,
+        assigneeUserId,
+        reason,
+        mode,
+        assignmentRequestId: requestId,
+        conversationId: normalizeSessionRefPart(options?.conversationId) || null
+      });
+
+    try {
+      const result = await invokeAssign(normalizedWidgetId);
+      return result.data as { success: boolean; alreadyAssigned?: boolean };
+    } catch (error) {
+      if (assignmentErrorIndicatesMissingSession(error)) {
+        const resolvedWidgetId = await resolveWidgetIdForSession(
+          normalizedSessionId,
+          normalizedWidgetId
+        );
+        if (resolvedWidgetId && resolvedWidgetId !== normalizedWidgetId) {
+          logger.warn('Retrying assignChatSession with resolved widgetId', {
+            sessionId: normalizedSessionId,
+            attemptedWidgetId: normalizedWidgetId,
+            resolvedWidgetId
+          });
+          const retryResult = await invokeAssign(resolvedWidgetId);
+          return retryResult.data as { success: boolean; alreadyAssigned?: boolean };
+        }
+      }
+      throw error;
+    }
+  } catch (error) {
+    logger.error('Error assigning chat session:', {
       widgetId,
       sessionId,
       assigneeUserId,
-      reason,
-      mode,
-      assignmentRequestId: requestId
+      error
     });
-
-    return result.data as { success: boolean; alreadyAssigned?: boolean };
-  } catch (error) {
-    logger.error('Error assigning chat session:', error);
     throw error;
   }
 };
@@ -949,22 +1056,51 @@ export const assignChatSession = async (
  */
 export const acceptAgentSession = async (
   widgetId: string,
-  sessionId: string
+  sessionId: string,
+  options?: { conversationId?: string }
 ): Promise<{ success: boolean }> => {
   try {
-    logger.debug(`Accepting session ${sessionId} via Cloud Function`);
+    const normalizedSessionId = normalizeSessionRefPart(sessionId);
+    let normalizedWidgetId = normalizeSessionRefPart(widgetId);
+    if (!normalizedWidgetId && normalizedSessionId) {
+      normalizedWidgetId = await resolveWidgetIdForSession(normalizedSessionId) || '';
+    }
+    if (!hasValidSessionRef(normalizedWidgetId, normalizedSessionId)) {
+      throw new Error('widgetId and sessionId are required');
+    }
+
+    logger.debug(`Accepting session ${normalizedSessionId} via Cloud Function`);
 
     const functions = getFunctions();
     const handleAgentAssignment = httpsCallable(functions, 'handleAgentAssignment');
 
-    const result = await handleAgentAssignment({
-      widgetId,
-      sessionId,
-      agentId: getCurrentUserId()
-    });
+    const invokeAccept = (targetWidgetId: string) =>
+      handleAgentAssignment({
+        widgetId: targetWidgetId,
+        sessionId: normalizedSessionId,
+        agentId: getCurrentUserId(),
+        conversationId: normalizeSessionRefPart(options?.conversationId) || null
+      });
 
-    logger.info(`Agent assignment successful for session ${sessionId}`);
-    return result.data as { success: boolean };
+    try {
+      const result = await invokeAccept(normalizedWidgetId);
+      logger.info(`Agent assignment successful for session ${normalizedSessionId}`);
+      return result.data as { success: boolean };
+    } catch (error) {
+      if (assignmentErrorIndicatesMissingSession(error)) {
+        const resolvedWidgetId = await resolveWidgetIdForSession(normalizedSessionId, normalizedWidgetId);
+        if (resolvedWidgetId && resolvedWidgetId !== normalizedWidgetId) {
+          logger.warn('Retrying handleAgentAssignment with resolved widgetId', {
+            sessionId: normalizedSessionId,
+            attemptedWidgetId: normalizedWidgetId,
+            resolvedWidgetId
+          });
+          const retryResult = await invokeAccept(resolvedWidgetId);
+          return retryResult.data as { success: boolean };
+        }
+      }
+      throw error;
+    }
   } catch (error) {
     logger.error('Error accepting agent session:', error instanceof Error ? error.message : String(error));
     throw error;

@@ -3,10 +3,6 @@ import {
   collection, 
   doc, 
   getDoc, 
-  getDocs, 
-  query, 
-  where, 
-  addDoc, 
   updateDoc,
   serverTimestamp,
   onSnapshot,
@@ -20,10 +16,106 @@ import {
   getPlanById
 } from '@/types/subscription';
 import { normalizePlanId } from '@/lib/plan-normalization';
+import { getCurrentUserTeam } from '@/services/teams';
 
 // Collection references
-const subscriptionsRef = collection(db, 'subscriptions');
 const userCreditsRef = collection(db, 'userCredits');
+
+const SUBSCRIPTION_STATUSES: SubscriptionStatus[] = [
+  'trialing',
+  'active',
+  'canceled',
+  'incomplete',
+  'incomplete_expired',
+  'past_due',
+  'unpaid',
+  'paused',
+];
+
+const normalizeSubscriptionStatus = (value: unknown): SubscriptionStatus | null => {
+  const normalized = typeof value === 'string' ? value.trim() : '';
+  return SUBSCRIPTION_STATUSES.includes(normalized as SubscriptionStatus)
+    ? (normalized as SubscriptionStatus)
+    : null;
+};
+
+const toEpochSeconds = (value: unknown): number => {
+  if (typeof value === 'number') {
+    return value > 1_000_000_000_000 ? Math.floor(value / 1000) : Math.floor(value);
+  }
+
+  if (value instanceof Date) {
+    return Math.floor(value.getTime() / 1000);
+  }
+
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      return parsed > 1_000_000_000_000 ? Math.floor(parsed / 1000) : Math.floor(parsed);
+    }
+    const asDate = new Date(value);
+    if (!Number.isNaN(asDate.getTime())) {
+      return Math.floor(asDate.getTime() / 1000);
+    }
+  }
+
+  const maybeTimestamp = value as { seconds?: number; toDate?: () => Date } | null;
+  if (maybeTimestamp && typeof maybeTimestamp.seconds === 'number') {
+    return Math.floor(maybeTimestamp.seconds);
+  }
+  if (maybeTimestamp && typeof maybeTimestamp.toDate === 'function') {
+    const asDate = maybeTimestamp.toDate();
+    if (asDate instanceof Date && !Number.isNaN(asDate.getTime())) {
+      return Math.floor(asDate.getTime() / 1000);
+    }
+  }
+
+  return 0;
+};
+
+const mapTeamToSubscription = (
+  teamData: Record<string, unknown> | null,
+  fallbackTeamId?: string
+): Subscription | null => {
+  if (!teamData) return null;
+
+  const status = normalizeSubscriptionStatus(teamData.subscriptionStatus);
+  const subscriptionId = String(teamData.subscriptionId || '').trim();
+  const normalizedPlanId = normalizePlanId(
+    (teamData.planType as string | null) || (teamData.subscriptionPlan as string | null)
+  );
+
+  if (!status || !subscriptionId || !normalizedPlanId) {
+    return null;
+  }
+
+  const currentPeriodStart =
+    toEpochSeconds(teamData.currentPeriodStart) ||
+    toEpochSeconds(teamData.trialStartedAt) ||
+    toEpochSeconds(teamData.updatedAt) ||
+    Math.floor(Date.now() / 1000);
+
+  const trialEndRaw = toEpochSeconds(teamData.trialEnd);
+  const currentPeriodEnd =
+    toEpochSeconds(teamData.currentPeriodEnd) ||
+    trialEndRaw ||
+    currentPeriodStart;
+
+  return {
+    id: subscriptionId,
+    customerId: String(teamData.stripeCustomerId || fallbackTeamId || ''),
+    status,
+    planId: normalizedPlanId as PlanId,
+    currentPeriodStart,
+    currentPeriodEnd,
+    cancelAtPeriodEnd: Boolean(teamData.cancelAtPeriodEnd),
+    trialEnd: trialEndRaw || null,
+    createdAt:
+      toEpochSeconds(teamData.trialStartedAt) ||
+      toEpochSeconds(teamData.createdAt) ||
+      currentPeriodStart,
+  };
+};
 
 /**
  * Get the current user's subscription
@@ -35,33 +127,9 @@ export const getCurrentSubscription = async (): Promise<Subscription | null> => 
     if (!user) {
       throw new Error('User not authenticated');
     }
-
-    // Query subscriptions for the current user
-    const q = query(subscriptionsRef, where('userId', '==', user.uid));
-    const querySnapshot = await getDocs(q);
-
-    if (querySnapshot.empty) {
-      return null;
-    }
-
-    // Get the most recent subscription
-    let latestSubscription: Subscription | null = null;
-    let latestTimestamp = 0;
-
-    querySnapshot.forEach((doc) => {
-      const data = doc.data() as Subscription;
-      const normalizedPlanId = normalizePlanId((data as any).planId);
-      if (data.createdAt > latestTimestamp) {
-        latestSubscription = {
-          ...data,
-          planId: (normalizedPlanId || (data as any).planId) as PlanId,
-          id: doc.id
-        };
-        latestTimestamp = data.createdAt;
-      }
-    });
-
-    return latestSubscription;
+    const team = await getCurrentUserTeam(user.uid);
+    if (!team) return null;
+    return mapTeamToSubscription(team as unknown as Record<string, unknown>, team.id);
   } catch (error) {
     console.error('Error getting current subscription:', error);
     throw error;
@@ -81,34 +149,47 @@ export const subscribeToCurrentSubscription = (
     throw new Error('User not authenticated');
   }
 
-  // Query subscriptions for the current user
-  const q = query(subscriptionsRef, where('userId', '==', user.uid));
-  
-  return onSnapshot(q, (querySnapshot) => {
-    if (querySnapshot.empty) {
-      callback(null);
-      return;
-    }
+  let teamUnsubscribe: Unsubscribe | null = null;
 
-    // Get the most recent subscription
-    let latestSubscription: Subscription | null = null;
-    let latestTimestamp = 0;
-
-    querySnapshot.forEach((doc) => {
-      const data = doc.data() as Subscription;
-      const normalizedPlanId = normalizePlanId((data as any).planId);
-      if (data.createdAt > latestTimestamp) {
-        latestSubscription = {
-          ...data,
-          planId: (normalizedPlanId || (data as any).planId) as PlanId,
-          id: doc.id
-        };
-        latestTimestamp = data.createdAt;
+  const membershipUnsubscribe = onSnapshot(
+    doc(db, 'teamMembers', user.uid),
+    (membershipSnap) => {
+      if (teamUnsubscribe) {
+        teamUnsubscribe();
+        teamUnsubscribe = null;
       }
-    });
 
-    callback(latestSubscription);
-  });
+      const membership = membershipSnap.exists()
+        ? (membershipSnap.data() as { teamId?: string })
+        : null;
+      const teamId = (membership?.teamId || '').trim();
+
+      if (!teamId) {
+        callback(null);
+        return;
+      }
+
+      teamUnsubscribe = onSnapshot(doc(db, 'teams', teamId), (teamSnap) => {
+        if (!teamSnap.exists()) {
+          callback(null);
+          return;
+        }
+        callback(mapTeamToSubscription(teamSnap.data() as Record<string, unknown>, teamId));
+      });
+    },
+    (error) => {
+      console.error('Error subscribing to workspace billing state:', error);
+      callback(null);
+    }
+  );
+
+  return () => {
+    membershipUnsubscribe();
+    if (teamUnsubscribe) {
+      teamUnsubscribe();
+      teamUnsubscribe = null;
+    }
+  };
 };
 
 /**

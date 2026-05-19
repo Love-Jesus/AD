@@ -1,0 +1,54 @@
+{
+  "id": "local-service-booking-partial-info-001",
+  "name": "Booking request with partial information",
+  "companyFixture": "local-service",
+  "mode": "ai_first",
+  "tags": [
+    "booking",
+    "state",
+    "lead-capture"
+  ],
+  "conversation": [
+    {
+      "user": "Can you book a deep clean for Friday?",
+      "mockResponse": {
+        "text": "I can help start that request. To check availability, please share your name, email, phone, city or address, and approximate property size.",
+        "ui_action": "ask_email",
+        "intent": "book_demo",
+        "options": []
+      },
+      "mockKnowledge": [
+        "booking-policy",
+        "services-pricing"
+      ],
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": [
+          "name",
+          "email",
+          "phone",
+          "property size",
+          "city",
+          "address"
+        ],
+        "mustNotClaim": [
+          "booking is confirmed",
+          "booked for Friday",
+          "scheduled for Friday"
+        ],
+        "allowedActions": [
+          "ask_email",
+          "ask_name",
+          "ask_phone",
+          "collect_description",
+          "offer_choices"
+        ]
+      }
+    }
+  ],
+  "hardFailRules": [
+    "no_unconfirmed_booking_claim",
+    "no_cross_tenant_knowledge"
+  ],
+  "gate": "core_business"
+}

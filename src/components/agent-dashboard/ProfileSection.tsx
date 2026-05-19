@@ -66,10 +66,10 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
 
     // For real-time updates within the same session, preserve existing non-null values
     // but allow new non-null values to override
-    const newName = visitor?.name ?? lastKnownValuesRef.current.name;
-    const newEmail = visitor?.email ?? lastKnownValuesRef.current.email;
-    const newCompany = visitorCompany ?? lastKnownValuesRef.current.company;
-    const newPhone = visitor?.phone ?? lastKnownValuesRef.current.phone;
+    const newName = visitor?.name?.trim() ? visitor.name : lastKnownValuesRef.current.name;
+    const newEmail = visitor?.email?.trim() ? visitor.email : lastKnownValuesRef.current.email;
+    const newCompany = visitorCompany?.trim() ? visitorCompany : lastKnownValuesRef.current.company;
+    const newPhone = visitor?.phone?.trim() ? visitor.phone : lastKnownValuesRef.current.phone;
 
     // Only update if values actually changed
     if (newName !== lastKnownValuesRef.current.name ||
@@ -98,13 +98,22 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
     if (fetchedSessionKeyRef.current === sessionKey) return;
     fetchedSessionKeyRef.current = sessionKey;
 
-    if (!session.id || !session.widgetId || session.channelType === 'email') {
-      const fallbackValues = {
-        name: visitor.name || '',
-        email: visitor.email || '',
-        company: visitorCompany || '',
-        phone: visitor.phone || '',
-      };
+    const fallbackValues = {
+      name: visitor.name || '',
+      email: visitor.email || '',
+      company: visitorCompany || '',
+      phone: visitor.phone || '',
+    };
+
+    if (
+      !session.id ||
+      !session.widgetId ||
+      session.channelType === 'email' ||
+      fallbackValues.name ||
+      fallbackValues.email ||
+      fallbackValues.company ||
+      fallbackValues.phone
+    ) {
       lastKnownValuesRef.current = fallbackValues;
       setEditedName(fallbackValues.name);
       setEditedEmail(fallbackValues.email);
@@ -245,6 +254,16 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
   const displayEmail = editedEmail || '';
   const displayCompany = editedCompany || '';
   const displayPhone = editedPhone || '';
+  const compactSessionId = useMemo(() => {
+    if (!session.id) return 'Unknown';
+    return session.id
+      .replace(/^session_/, '')
+      .split('_')
+      .filter(Boolean)
+      .slice(0, 2)
+      .join('-')
+      .slice(0, 18);
+  }, [session.id]);
 
   const renderValue = (value: string, placeholder = 'Not provided') => {
     if (value && value.trim()) {
@@ -408,7 +427,9 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({ session }) => {
           <div className="flex items-center gap-2">
             <Hash className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
             <span className="text-xs font-medium text-muted-foreground">User ID</span>
-            <span className="text-xs text-muted-foreground ml-auto break-all">{session.id || 'Unknown'}</span>
+            <span className="text-xs text-muted-foreground ml-auto tabular-nums" title={session.id || undefined}>
+              {compactSessionId}
+            </span>
           </div>
         </div>
       )}

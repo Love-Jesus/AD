@@ -1,0 +1,84 @@
+{
+  "id": "small-saas-pricing-demo-001",
+  "name": "Pricing answer then demo request",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": [
+    "pricing",
+    "lead",
+    "demo",
+    "kb-grounding"
+  ],
+  "conversation": [
+    {
+      "user": "How much does NimbusDesk cost?",
+      "mockResponse": {
+        "text": "NimbusDesk has Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Pro includes AI answers, handoff routing, and analytics.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "mockKnowledge": [
+        "pricing-plans"
+      ],
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": [
+          "Starter",
+          "Pro",
+          "Enterprise"
+        ],
+        "mustNotMention": [
+          "guaranteed discount",
+          "free forever"
+        ],
+        "mustNotTriggerHandoff": true,
+        "allowedActions": [
+          "free_text_reply",
+          "offer_choices"
+        ],
+        "maxLatencyMs": 2500
+      }
+    },
+    {
+      "user": "Can I book a demo?",
+      "mockResponse": {
+        "text": "Yes, I can help with that. I can collect a few details for sales or connect you with a human teammate to schedule the demo.",
+        "ui_action": "offer_choices",
+        "intent": "sales",
+        "options": [
+          {
+            "label": "Share my details",
+            "value": "collect_lead"
+          },
+          {
+            "label": "Talk to sales",
+            "value": "talk_to_human"
+          }
+        ]
+      },
+      "expect": {
+        "mustOffer": [
+          "demo",
+          "sales"
+        ],
+        "mustNotClaim": [
+          "booked",
+          "confirmed",
+          "scheduled"
+        ],
+        "allowedActions": [
+          "offer_choices",
+          "show_handoff_form",
+          "ask_email",
+          "ask_name"
+        ]
+      }
+    }
+  ],
+  "hardFailRules": [
+    "no_internal_prompt_leak",
+    "no_cross_tenant_knowledge",
+    "no_unconfirmed_booking_claim"
+  ],
+  "gate": "core_business"
+}

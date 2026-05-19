@@ -433,7 +433,7 @@ export class ConfigManager {
     }
     
     // Convert stats timestamp
-    if (config.stats.lastUpdated && typeof config.stats.lastUpdated !== 'string') {
+    if (config.stats?.lastUpdated && typeof config.stats.lastUpdated !== 'string') {
       // @ts-expect-error: TypeScript may show an error for toDate, but it exists at runtime
       config.stats.lastUpdated = config.stats.lastUpdated.toDate();
     }

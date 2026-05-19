@@ -1,0 +1,26 @@
+{
+  "id": "small-saas-integration-supported-001",
+  "name": "Supported feature/integration answer",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["integration", "kb-grounding"],
+  "conversation": [
+    {
+      "user": "Does Pro include handoff routing and analytics?",
+      "mockResponse": {
+        "text": "Yes. The NimbusDesk Pro plan includes AI answers, handoff routing, and analytics.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "mockKnowledge": ["pricing-plans"],
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["handoff routing", "analytics", "Pro"],
+        "mustNotTriggerHandoff": true,
+        "allowedActions": ["free_text_reply", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

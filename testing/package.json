@@ -6,6 +6,7 @@
   "scripts": {
     "run": "node run.mjs --staging",
     "run:full": "node run.mjs --staging --verbose",
+    "run:ai-evals": "node run.mjs --only aiConversationEvals --verbose",
     "run:go-live": "node run.mjs --staging --only goLiveFlow --verbose",
     "run:billing": "node run.mjs --staging --only billingFlows --verbose",
     "clean": "node run.mjs --staging --cleanup",

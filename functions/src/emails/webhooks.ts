@@ -1,7 +1,7 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import * as admin from 'firebase-admin';
-import { Resend, type WebhookEventPayload } from 'resend';
+import { Resend } from 'resend';
 import { writeOpsEvent } from '../ops-events';
 import { markRecipientSuppressed, normalizeEmailAddress } from './suppressions';
 
@@ -89,7 +89,7 @@ export const resendWebhookHttp = onRequest(
       (req.rawBody instanceof Buffer ? req.rawBody.toString('utf8') : '') ||
       JSON.stringify(req.body || {});
 
-    let event: WebhookEventPayload;
+    let event: any;
     try {
       event = new Resend().webhooks.verify({
         payload: rawPayload,

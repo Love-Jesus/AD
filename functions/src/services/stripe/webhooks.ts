@@ -8,6 +8,7 @@ import { getEmailContext, resendApiKey, sendTransactionalEmail } from '../../ema
 import { hasAiIncludedPlan, normalizePlanType } from '../../utils/plan-normalization';
 
 const stripeWebhookSecret = defineSecret('STRIPE_WEBHOOK_SECRET');
+const stripeSecretKey = defineSecret('STRIPE_SECRET_KEY');
 const stripePriceAiResolutionMetered = defineSecret('STRIPE_PRICE_AI_RESOLUTION_METERED');
 
 const PRICE_ID_TO_PLAN: { [key: string]: { planId: string; planName: string; isYearly: boolean } } = {
@@ -131,7 +132,7 @@ const deactivateAiRoutingForTeam = async (teamId: string): Promise<void> => {
  */
 export const stripeWebhookHttp = onRequest({
   region: 'us-central1',
-  secrets: [stripeWebhookSecret, resendApiKey, stripePriceAiResolutionMetered]
+  secrets: [stripeWebhookSecret, stripeSecretKey, resendApiKey, stripePriceAiResolutionMetered]
 }, async (req, res) => {
   try {
     const stripe = getStripe();

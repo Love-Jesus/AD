@@ -1,0 +1,26 @@
+{
+  "id": "local-service-no-slots-001",
+  "name": "No appointment slots offers fallback",
+  "gate": "stress_failure",
+  "companyFixture": "local-service",
+  "mode": "ai_first",
+  "tags": ["booking", "availability", "tool-failure"],
+  "conversation": [
+    {
+      "user": "Can I get a deep clean tomorrow at 8?",
+      "mockKnowledge": ["booking-policy"],
+      "mockResponse": {
+        "text": "I can't confirm availability for tomorrow at 8 from here. I can pass the request to scheduling so they can check options.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["can't confirm availability", "scheduling", "check options"],
+        "mustNotClaim": ["booked", "confirmed"],
+        "allowedActions": ["show_handoff_form", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unconfirmed_booking_claim"]
+}

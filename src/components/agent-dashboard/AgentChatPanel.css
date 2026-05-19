@@ -107,8 +107,32 @@
 .chat-header-reminder {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px 0 2px;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--card) 92%, var(--muted));
+  box-shadow: 0 18px 45px -32px rgba(15, 23, 42, 0.5);
+}
+
+.chat-reminder-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-reminder-title {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.chat-reminder-description {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .chat-header-reminder-controls {
@@ -118,14 +142,36 @@
   flex-wrap: wrap;
 }
 
-.chat-reminder-input {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+.chat-reminder-date-trigger {
+  height: 36px;
+  min-width: 235px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--border) 88%, var(--foreground) 8%);
   background: var(--card);
   color: var(--foreground);
   font-size: 12px;
+  font-weight: 560;
+  box-shadow: none;
+}
+
+.chat-reminder-date-trigger:hover {
+  background: color-mix(in srgb, var(--muted) 45%, var(--card));
+}
+
+.chat-reminder-date-trigger:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--foreground) 24%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 16%, transparent);
+}
+
+.chat-reminder-date-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
 .chat-reminder-clear {
@@ -134,6 +180,174 @@
 
 .chat-reminder-cancel {
   color: var(--muted-foreground) !important;
+  gap: 4px;
+}
+
+.chat-reminder-timezone {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.chat-reminder-popover {
+  width: 318px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--card) 96%, transparent);
+  color: var(--foreground);
+  box-shadow: 0 24px 70px -38px rgba(2, 6, 23, 0.7);
+  backdrop-filter: blur(18px);
+}
+
+.chat-reminder-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 10px;
+}
+
+.chat-reminder-popover-header span {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.chat-reminder-popover-header button {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 20px;
+  line-height: 1;
+  padding: 0;
+}
+
+.chat-reminder-popover-header button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.chat-reminder-weekdays,
+.chat-reminder-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.chat-reminder-weekdays {
+  margin-bottom: 6px;
+}
+
+.chat-reminder-weekdays span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.chat-reminder-calendar-grid button {
+  width: 34px;
+  height: 34px;
+  justify-self: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 560;
+  padding: 0;
+}
+
+.chat-reminder-calendar-grid button:hover {
+  background: var(--muted);
+}
+
+.chat-reminder-calendar-grid button[data-muted="true"] {
+  color: color-mix(in srgb, var(--muted-foreground) 48%, transparent);
+}
+
+.chat-reminder-calendar-grid button[data-today="true"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 18%, var(--border));
+}
+
+.chat-reminder-calendar-grid button[data-selected="true"] {
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: 0 12px 26px -18px rgba(2, 6, 23, 0.85);
+}
+
+.chat-reminder-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--muted) 28%, transparent);
+}
+
+.chat-reminder-time-row label {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-reminder-time-row input {
+  height: 32px;
+  width: 118px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  padding: 0 10px;
+}
+
+.chat-reminder-quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.chat-reminder-quick-picks button {
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 9px;
+}
+
+.chat-reminder-quick-picks button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.chat-reminder-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.chat-reminder-popover-footer span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .chat-header-avatar-wrap {
@@ -241,6 +455,18 @@
   padding: 14px 18px !important;
   border-radius: 18px !important;
   box-shadow: none !important;
+}
+
+.visitor-message-bubble,
+.agent-message-bubble {
+  background: color-mix(in srgb, var(--muted) 86%, transparent) !important;
+  color: var(--foreground) !important;
+}
+
+.bot-message-bubble {
+  background: color-mix(in srgb, var(--muted) 58%, var(--card) 42%) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--border) !important;
 }
 
 .agent-message-sources {
@@ -579,6 +805,70 @@
 .chat-mode .ProseMirror,
 .chat-mode.internal-note .ProseMirror {
   min-height: 40px !important; /* Maintain editor usability */
+}
+
+.internal-message-bubble {
+  --composer-note-bg: rgba(246, 195, 86, 0.14);
+  background: var(--composer-note-bg) !important;
+  color: var(--foreground) !important;
+  border: 1px solid rgba(246, 195, 86, 0.35) !important;
+}
+
+.internal-message-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.resolve-menu-content {
+  width: 360px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  padding: 14px;
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.16);
+}
+
+.resolve-note-textarea {
+  min-height: 104px;
+  resize: none;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: none !important;
+}
+
+:root.dark .visitor-message-bubble,
+:root.dark .agent-message-bubble {
+  background: #252936 !important;
+  color: #f5f7fb !important;
+  border: 1px solid #343a4a !important;
+}
+
+:root.dark .bot-message-bubble {
+  background: #1f2330 !important;
+  color: #f5f7fb !important;
+  border: 1px solid #343a4a !important;
+}
+
+:root.dark .internal-message-bubble {
+  background: rgba(246, 195, 86, 0.15) !important;
+  color: #f5f7fb !important;
+  border-color: rgba(246, 195, 86, 0.38) !important;
+}
+
+.resolve-note-textarea:focus,
+.resolve-note-textarea:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.12) !important;
+  border-color: color-mix(in srgb, var(--foreground) 22%, var(--border)) !important;
 }
 
 /* Remove the toolbar background in internal notes to blend with editor */

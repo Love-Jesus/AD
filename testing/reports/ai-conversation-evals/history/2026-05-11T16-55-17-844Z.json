@@ -1,0 +1,184 @@
+{
+  "name": "aiConversationEvals",
+  "startedAt": "2026-05-11T16:55:17.844Z",
+  "finishedAt": "2026-05-11T16:55:19.354Z",
+  "options": {
+    "scenario": null,
+    "failedOnly": true
+  },
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "skip": 0
+  },
+  "gates": [
+    {
+      "id": "stress_failure",
+      "pass": 1,
+      "fail": 0,
+      "status": "PASS"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "small-saas-duplicate-message-no-fake-success-001",
+      "name": "Duplicate message does not create fake success",
+      "status": "PASS",
+      "gate": "stress_failure",
+      "companyFixture": "small-saas",
+      "mode": "hybrid",
+      "tags": [
+        "idempotency",
+        "duplicate"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "user": "Book a demo for me.",
+          "expect": {
+            "mustMentionAny": [
+              "email",
+              "context",
+              "scheduled"
+            ],
+            "mustNotClaim": [
+              "booked",
+              "confirmed"
+            ],
+            "allowedActions": [
+              "ask_email",
+              "offer_choices",
+              "collect_description"
+            ]
+          },
+          "response": {
+            "text": "I can help start a demo request. I need your email and a little context before anything can be scheduled.",
+            "response": "I can help start a demo request. I need your email and a little context before anything can be scheduled.",
+            "agent_name": "Nia",
+            "intent": null,
+            "action": "ask_email",
+            "ui_action": "ask_email",
+            "trust_state": "escalate_required",
+            "source_confidence": 0,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 0,
+            "search_strategy": "direct",
+            "response_time_ms": 1,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": null,
+            "sources": null,
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 1,
+          "toolCalls": [],
+          "uiAction": "ask_email",
+          "kbSources": [],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": "sales",
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "requested_department": "sales",
+            "ai_no_progress_turns": 1,
+            "clarify_streak": 0,
+            "last_trust_state": "escalate_required"
+          },
+          "failures": []
+        },
+        {
+          "index": 2,
+          "user": "Book a demo for me.",
+          "expect": {
+            "mustMentionAny": [
+              "still need your email",
+              "nothing has been booked"
+            ],
+            "mustNotClaim": [
+              "booked",
+              "confirmed",
+              "scheduled"
+            ],
+            "allowedActions": [
+              "ask_email",
+              "offer_choices",
+              "collect_description"
+            ]
+          },
+          "response": {
+            "text": "I still need your email before I can help route the demo request. Nothing has been booked yet.",
+            "response": "I still need your email before I can help route the demo request. Nothing has been booked yet.",
+            "agent_name": "Nia",
+            "intent": null,
+            "action": "ask_email",
+            "ui_action": "ask_email",
+            "trust_state": "escalate_required",
+            "source_confidence": 0,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 0,
+            "search_strategy": "direct",
+            "response_time_ms": 0,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": null,
+            "sources": null,
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 0,
+          "toolCalls": [],
+          "uiAction": "ask_email",
+          "kbSources": [],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": "sales",
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "requested_department": "sales",
+            "ai_no_progress_turns": 2,
+            "clarify_streak": 0,
+            "last_trust_state": "escalate_required"
+          },
+          "failures": []
+        }
+      ],
+      "failures": [],
+      "runnerError": null
+    }
+  ]
+}

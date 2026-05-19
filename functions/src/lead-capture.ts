@@ -21,9 +21,15 @@ const API_SECRET = defineSecret('API_SECRET');
 const LOCAL_ALLOWED_ORIGINS = [
   'http://localhost:3000',
   'http://localhost:5173',
+  'http://localhost:4173',
+  'http://localhost:4176',
+  'http://localhost:4177',
   'http://localhost:5000',
   'http://127.0.0.1:3000',
   'http://127.0.0.1:5173',
+  'http://127.0.0.1:4173',
+  'http://127.0.0.1:4176',
+  'http://127.0.0.1:4177',
   'http://127.0.0.1:5000',
 ];
 
@@ -100,11 +106,82 @@ const buildAllowedOrigins = (widgetData: Record<string, any> | null, isEmulator:
     ? explicitEnv
     : (widgetEnv.length ? widgetEnv : DEFAULT_ALLOWED_ORIGINS);
 
-  const localAllowedOrigins = isEmulator ? LOCAL_ALLOWED_ORIGINS : [];
+  const localAllowedOrigins = LOCAL_ALLOWED_ORIGINS;
 
   return Array.from(
     new Set([...envAllowedOrigins, ...configAllowedOrigins, ...localAllowedOrigins])
   );
+};
+
+const ACTION_TYPES = new Set([
+  'support_handoff',
+  'sales_lead',
+  'demo_request',
+  'callback_request',
+  'billing_review',
+  'technical_issue',
+]);
+
+const normalizeActionType = (value: unknown): string | null => {
+  const normalized = sanitizeText(value, 80)?.toLowerCase();
+  return normalized && ACTION_TYPES.has(normalized) ? normalized : null;
+};
+
+const teamForAction = (actionType: string): string => {
+  if (actionType === 'sales_lead' || actionType === 'demo_request' || actionType === 'callback_request') {
+    return 'sales';
+  }
+  if (actionType === 'billing_review') return 'billing';
+  return 'support';
+};
+
+const inferActionType = ({
+  explicit,
+  type,
+  source,
+  reason,
+  message,
+}: {
+  explicit?: unknown;
+  type?: unknown;
+  source?: unknown;
+  reason?: unknown;
+  message?: unknown;
+}): string => {
+  const explicitType = normalizeActionType(explicit);
+  if (explicitType) return explicitType;
+
+  const combined = [type, source, reason, message]
+    .map((item) => String(item || '').toLowerCase())
+    .join(' ');
+
+  if (/\b(invoice|card|billing|refund|cancel|subscription|data deletion|account access|password)\b/.test(combined)) {
+    return 'billing_review';
+  }
+  if (/\b(demo|book|meeting|calendar)\b/.test(combined)) return 'demo_request';
+  if (/\b(call|callback|phone)\b/.test(combined)) return 'callback_request';
+  if (/\b(error|bug|log|technical|login|issue|broken)\b/.test(combined)) return 'technical_issue';
+  if (/\b(sales|pricing|plan|quote)\b/.test(combined)) return 'sales_lead';
+  return 'support_handoff';
+};
+
+const buildActionSummary = ({
+  actionType,
+  message,
+  reason,
+  email,
+  phone,
+}: {
+  actionType: string;
+  message?: string | null;
+  reason?: string | null;
+  email?: string | null;
+  phone?: string | null;
+}): string => {
+  const subject = message || reason || actionType.replace(/_/g, ' ');
+  const contact = email ? `Email: ${email}` : (phone ? `Phone: ${phone}` : 'No contact provided');
+  const separator = /[.!?]$/.test(subject) ? ' ' : '. ';
+  return sanitizeText(`${subject}${separator}${contact}`, 1000) || `${actionType.replace(/_/g, ' ')}. ${contact}`;
 };
 
 const normalizeOrigin = (req: any): string => {
@@ -320,6 +397,10 @@ export const submitLeadHttp = onRequest(
         source = 'widget_offline',
         additionalData = {},
         conversationContext = {},
+        actionType: requestedActionType,
+        actionTeam: requestedActionTeam,
+        actionSummary: requestedActionSummary,
+        idempotencyKey: requestedIdempotencyKey,
       } = req.body || {};
 
       if (!widgetId || typeof widgetId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(widgetId)) {
@@ -401,6 +482,43 @@ export const submitLeadHttp = onRequest(
       const email = sanitizeText((req.body || {}).email, 320)?.toLowerCase();
       const message = sanitizeText((req.body || {}).message, 5000);
       const phone = sanitizeText((req.body || {}).phone, 50);
+      const reason = sanitizeText((additionalData as any)?.reason, 200);
+      const actionType = inferActionType({
+        explicit: requestedActionType,
+        type,
+        source,
+        reason,
+        message,
+      });
+      const actionTeam = sanitizeText(requestedActionTeam, 80) || teamForAction(actionType);
+      const idempotencyKey = sanitizeText(requestedIdempotencyKey, 256);
+      const idempotencyHash = idempotencyKey
+        ? crypto
+            .createHash('sha256')
+            .update(`${widgetId}:${sessionId}:${idempotencyKey}`)
+            .digest('hex')
+            .slice(0, 32)
+        : null;
+
+      if (idempotencyHash) {
+        const existing = await admin
+          .database()
+          .ref(`/widget_sessions/${widgetId}/${sessionId}/nextActionIdempotency/${idempotencyHash}`)
+          .get();
+        if (existing.exists()) {
+          const value = existing.val() || {};
+          res.status(200).json({
+            success: true,
+            deduped: true,
+            leadId: value.leadId || null,
+            nextAction: value.nextAction || null,
+            message: 'Request already captured',
+            type: value.nextAction?.type || actionType,
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+      }
 
       if (!email && !phone && !message) {
         res.status(400).json({
@@ -452,7 +570,51 @@ export const submitLeadHttp = onRequest(
         leadData.phone = phone;
       }
 
+      const nextAction = {
+        type: actionType,
+        status: 'new',
+        team: actionTeam,
+        visitorEmail: email || null,
+        visitorPhone: phone || null,
+        summary:
+          sanitizeText(requestedActionSummary, 1000) ||
+          buildActionSummary({ actionType, message, reason, email, phone }),
+        sourceConversationId: sessionId,
+        sourceSessionId: sessionId,
+        createdBy: 'ai_agent',
+        requiresHuman: true,
+        sourceLeadType: leadData.type,
+      };
+
+      leadData.nextAction = nextAction;
+
       const leadRef = await admin.firestore().collection('leads').add(leadData);
+      const rtdbAction = {
+        ...nextAction,
+        leadId: leadRef.id,
+        createdAt: { '.sv': 'timestamp' },
+      };
+
+      const sessionUpdate: Record<string, any> = {
+        nextAction: rtdbAction,
+        [`nextActions/${leadRef.id}`]: rtdbAction,
+        humanFollowUpRequired: true,
+        handoffSource: leadData.source,
+        handoffRequestedAt: { '.sv': 'timestamp' },
+      };
+
+      if (idempotencyHash) {
+        sessionUpdate[`nextActionIdempotency/${idempotencyHash}`] = {
+          leadId: leadRef.id,
+          nextAction: rtdbAction,
+          createdAt: { '.sv': 'timestamp' },
+        };
+      }
+
+      await admin
+        .database()
+        .ref(`/widget_sessions/${widgetId}/${sessionId}`)
+        .update(sessionUpdate);
 
       await admin.firestore().collection('widgets').doc(widgetId).set({
         stats: {
@@ -466,6 +628,11 @@ export const submitLeadHttp = onRequest(
         leadId: leadRef.id,
         message: 'Lead captured successfully',
         type: leadData.type,
+        nextAction: {
+          ...nextAction,
+          leadId: leadRef.id,
+          createdAt: new Date().toISOString(),
+        },
         timestamp: new Date().toISOString(),
       });
     } catch (error: any) {

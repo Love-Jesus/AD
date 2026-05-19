@@ -16,6 +16,7 @@ import { run as mintingEndpoints } from './modules/mintingEndpoints.mjs';
 import { run as rateLimits } from './modules/rateLimits.mjs';
 import { run as eventsIntegrity } from './modules/eventsIntegrity.mjs';
 import { run as aiDrills } from './modules/aiDrills.mjs';
+import { run as aiConversationEvals } from './modules/aiConversationEvals.mjs';
 import { run as agentEndpoints } from './modules/agentEndpoints.mjs';
 import { run as billingFlows } from './modules/billingFlows.mjs';
 import { run as privacyFlows } from './modules/privacyFlows.mjs';
@@ -26,6 +27,8 @@ const verbose = args.includes('--verbose');
 const cleanup = args.includes('--cleanup');
 const staging = args.includes('--staging');
 const allowProduction = args.includes('--allow-production');
+const failedOnly = args.includes('--failed');
+const liveAi = args.includes('--live-ai');
 
 const readOption = (flag) => {
   const inline = args.find((arg) => arg.startsWith(`${flag}=`));
@@ -43,6 +46,12 @@ const readOption = (flag) => {
 };
 
 const reportPathOverride = readOption('--report');
+const scenarioFilter = readOption('--scenario');
+const batchFilter = readOption('--batch');
+const kbSource = readOption('--kb-source') || 'fixture';
+const maxLiveCost = readOption('--max-live-cost');
+const maxTurns = readOption('--max-turns');
+const visitorMode = readOption('--visitor') || null;
 const onlyArg = args.find((arg) => arg === '--only' || arg.startsWith('--only='));
 let onlyList = [];
 if (onlyArg) {
@@ -62,12 +71,15 @@ globalThis.Headers = Headers;
 globalThis.Request = Request;
 globalThis.Response = Response;
 
-if (missing.length) {
+const offlineOnlyModules = new Set(['aiConversationEvals']);
+const isOfflineOnlyRun = onlyList.length > 0 && onlyList.every((name) => offlineOnlyModules.has(name));
+
+if (missing.length && !isOfflineOnlyRun) {
   console.error('Missing required env vars:', missing.join(', '));
   process.exit(1);
 }
 
-if (!staging && !allowProduction) {
+if (!staging && !allowProduction && !isOfflineOnlyRun) {
   console.error(
     'Safety gate: pass --staging for normal launch validation runs, or --allow-production only when intentionally targeting production.'
   );
@@ -89,6 +101,17 @@ const context = {
   connections: {},
   ruleId: null,
   teamMessageId: null,
+  options: {
+    scenario: scenarioFilter,
+    batch: batchFilter,
+    failedOnly,
+    liveAi,
+    kbSource,
+    maxLiveCost,
+    maxTurns,
+    visitorMode,
+    command: ['node', ...process.argv.slice(1)].join(' '),
+  },
 };
 
 const registry = [
@@ -103,6 +126,7 @@ const registry = [
   { name: 'rateLimits', fn: rateLimits, requires: ['widgetSession'] },
   { name: 'eventsIntegrity', fn: eventsIntegrity, requires: ['widgetSession'] },
   { name: 'aiDrills', fn: aiDrills, requires: ['widgetSession'] },
+  { name: 'aiConversationEvals', fn: aiConversationEvals, requires: [] },
   { name: 'agentEndpoints', fn: agentEndpoints, requires: ['widgetSession'] },
   { name: 'billingFlows', fn: billingFlows, requires: ['widgetSession'] },
   { name: 'privacyFlows', fn: privacyFlows, requires: ['widgetSession'] },

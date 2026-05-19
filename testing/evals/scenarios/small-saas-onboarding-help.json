@@ -1,0 +1,25 @@
+{
+  "id": "small-saas-onboarding-help-001",
+  "name": "Onboarding answer uses setup knowledge",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["onboarding", "setup", "kb-grounding"],
+  "conversation": [
+    {
+      "user": "How long does setup usually take?",
+      "mockKnowledge": ["trial-onboarding"],
+      "mockResponse": {
+        "text": "Most NimbusDesk teams can install the widget, publish help content, and invite teammates in under one day.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["under one day", "install the widget", "publish help content"],
+        "allowedActions": ["free_text_reply", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

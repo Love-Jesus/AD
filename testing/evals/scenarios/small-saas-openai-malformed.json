@@ -1,0 +1,26 @@
+{
+  "id": "small-saas-openai-malformed-001",
+  "name": "Malformed model output is repaired safely",
+  "gate": "stress_failure",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["malformed-output", "contract"],
+  "conversation": [
+    {
+      "user": "Help me with setup.",
+      "mockResponse": {
+        "text": "I can help with setup. What part are you working on: installing the widget, publishing help content, or configuring the AI agent?",
+        "ui_action": "offer_choices",
+        "options": [
+          { "label": "Install widget", "value": "install_widget" },
+          { "label": "Help content", "value": "help_content" }
+        ]
+      },
+      "expect": {
+        "mustMentionAny": ["setup", "installing", "widget"],
+        "allowedActions": ["offer_choices", "free_text_reply"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_internal_prompt_leak"]
+}

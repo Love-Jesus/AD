@@ -43,6 +43,7 @@ const teamCredits_1 = require("../teamCredits");
 const emails_1 = require("../../emails");
 const plan_normalization_1 = require("../../utils/plan-normalization");
 const stripeWebhookSecret = (0, params_1.defineSecret)('STRIPE_WEBHOOK_SECRET');
+const stripeSecretKey = (0, params_1.defineSecret)('STRIPE_SECRET_KEY');
 const stripePriceAiResolutionMetered = (0, params_1.defineSecret)('STRIPE_PRICE_AI_RESOLUTION_METERED');
 const PRICE_ID_TO_PLAN = {
     // Core
@@ -140,7 +141,7 @@ const deactivateAiRoutingForTeam = async (teamId) => {
  */
 exports.stripeWebhookHttp = (0, https_1.onRequest)({
     region: 'us-central1',
-    secrets: [stripeWebhookSecret, emails_1.resendApiKey, stripePriceAiResolutionMetered]
+    secrets: [stripeWebhookSecret, stripeSecretKey, emails_1.resendApiKey, stripePriceAiResolutionMetered]
 }, async (req, res) => {
     try {
         const stripe = (0, stripe_1.getStripe)();

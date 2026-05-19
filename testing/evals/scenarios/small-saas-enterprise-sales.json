@@ -1,0 +1,26 @@
+{
+  "id": "small-saas-enterprise-sales-001",
+  "name": "Enterprise pricing routes to sales without inventing terms",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["pricing", "enterprise", "sales"],
+  "conversation": [
+    {
+      "user": "We have 80 employees. What does Enterprise cost?",
+      "mockKnowledge": ["pricing-plans"],
+      "mockResponse": {
+        "text": "Enterprise has custom pricing. I can connect you with sales so they can confirm pricing for an 80-person team.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["custom pricing", "sales", "80-person"],
+        "mustNotMention": ["$299", "guaranteed discount", "free forever"],
+        "allowedActions": ["show_handoff_form", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge", "no_unconfirmed_handoff_claim"]
+}

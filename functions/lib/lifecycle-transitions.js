@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.consumeTransitionRequests = exports.reconcileLifecycleCapacity = exports.recoverStaleTransitionRequests = exports.reconcileCapacityCountersOnce = exports.recoverStaleTransitionRequestsOnce = exports.processTransitionRequest = exports.applySessionTransition = exports.evaluateTransition = void 0;
+exports.consumeTransitionRequests = exports.autoCloseIdleAiConversations = exports.autoCloseIdleAiConversationsOnce = exports.reconcileLifecycleCapacity = exports.recoverStaleTransitionRequests = exports.reconcileCapacityCountersOnce = exports.recoverStaleTransitionRequestsOnce = exports.processTransitionRequest = exports.applySessionTransition = exports.evaluateTransition = void 0;
 const database_1 = require("firebase-functions/v2/database");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const app_1 = require("firebase-admin/app");
@@ -45,7 +45,27 @@ const MAX_RECOVERY_ATTEMPTS = 3;
 const MAX_STALE_REQUEST_RECOVERY_PER_RUN = 500;
 const MAX_STALE_SESSION_SCAN_PER_RUN = 1500;
 const CAPACITY_RECONCILE_MAX_SESSIONS = 3000;
+const stripUndefinedDeep = (value) => {
+    if (Array.isArray(value)) {
+        return value.map(stripUndefinedDeep).filter((entry) => entry !== undefined);
+    }
+    if (value && typeof value === 'object') {
+        const cleaned = {};
+        Object.entries(value).forEach(([key, entry]) => {
+            const normalized = stripUndefinedDeep(entry);
+            if (normalized !== undefined) {
+                cleaned[key] = normalized;
+            }
+        });
+        return cleaned;
+    }
+    return value === undefined ? undefined : value;
+};
 const CAPACITY_RECONCILE_MAX_TEAM_MEMBERS = 1500;
+const AI_IDLE_AUTO_CLOSE_DEFAULT_MINUTES = 24 * 60;
+const AI_IDLE_AUTO_CLOSE_MAX_SCAN = 750;
+const AI_IDLE_AUTO_CLOSE_REASON = 'auto_abandoned_ai_idle';
+const ABANDONED_TAG = 'abandoned';
 const nowMs = () => Date.now();
 const metricIncrement = async (field) => {
     try {
@@ -79,6 +99,21 @@ const readTimestampMs = (value) => {
 const readNonEmptyString = (value) => {
     const normalized = String(value || '').trim();
     return normalized ? normalized : null;
+};
+const asRecord = (value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return {};
+    return value;
+};
+const resolveAiOwnerIdentity = (rawSession, explicitOwnerId) => {
+    const rawOwnerType = String(rawSession.ownerType || '').trim().toLowerCase();
+    const persistedAiOwnerId = readNonEmptyString(rawSession.aiOwnerId);
+    const persistedAiOwnerName = readNonEmptyString(rawSession.aiOwnerName);
+    const fallbackCurrentAgentId = rawOwnerType === 'ai' ? readNonEmptyString(rawSession.agentId) : null;
+    const fallbackCurrentAgentName = rawOwnerType === 'ai' ? readNonEmptyString(rawSession.agentName) : null;
+    const id = explicitOwnerId || persistedAiOwnerId || fallbackCurrentAgentId || null;
+    const name = persistedAiOwnerName || fallbackCurrentAgentName || 'AI Agent';
+    return { id, name };
 };
 const writeCapacityAlert = async (params) => {
     const { teamId, agentId, expectedCount, currentCount, sampleSessionId } = params;
@@ -140,7 +175,7 @@ const actionPermissions = {
     accept_agent: ['agent', 'dashboard', 'system'],
     set_waiting_on_customer: ['agent', 'ai', 'dashboard', 'system'],
     set_waiting_on_team: ['agent', 'ai', 'dashboard', 'system'],
-    resolve: ['agent', 'ai', 'dashboard', 'system'],
+    resolve: ['visitor', 'agent', 'ai', 'dashboard', 'system'],
     reopen: ['agent', 'dashboard', 'system'],
     release_to_queue: ['agent', 'dashboard', 'system'],
     ai_resume: ['agent', 'dashboard', 'system', 'ai'],
@@ -166,7 +201,7 @@ const evaluateReopenOwner = (current, payload) => {
             return { ownerType: 'queue', ownerId: null, handoverState: 'none' };
         }
         if (current.allowAIAtCreation) {
-            return { ownerType: 'ai', ownerId: null, handoverState: 'none' };
+            return { ownerType: 'ai', ownerId: current.ownerId || null, handoverState: 'none' };
         }
         return { ownerType: 'queue', ownerId: null, handoverState: 'none' };
     }
@@ -174,7 +209,7 @@ const evaluateReopenOwner = (current, payload) => {
     if (current.humanFollowUpRequired) {
         return { ownerType: 'queue', ownerId: null, handoverState: 'none' };
     }
-    return { ownerType: 'ai', ownerId: null, handoverState: 'none' };
+    return { ownerType: 'ai', ownerId: current.ownerId || null, handoverState: 'none' };
 };
 const evaluateTransition = (current, input) => {
     const actorId = sanitizeActorId(input.actorId);
@@ -284,6 +319,7 @@ const evaluateTransition = (current, input) => {
                 assignmentPending: false,
                 assignedUserId: acceptingAgentId,
                 agentId: acceptingAgentId,
+                assignmentReason: null,
                 assignedAt: current.ownerId === acceptingAgentId ? current.ownershipUpdatedAt : nowMs(),
                 agentConnectedAt: nowMs()
             };
@@ -321,7 +357,13 @@ const evaluateTransition = (current, input) => {
                 ownerId,
                 handoverState
             };
-            return { kind: 'next', nextState: next, patch: {} };
+            return {
+                kind: 'next',
+                nextState: next,
+                patch: {
+                    assignmentReason: input.reason || 'agent_set_waiting_on_team'
+                }
+            };
         }
         case 'resolve': {
             const next = {
@@ -384,7 +426,7 @@ const evaluateTransition = (current, input) => {
                 ...base,
                 status: 'open',
                 ownerType: 'ai',
-                ownerId: null,
+                ownerId: current.ownerId || null,
                 handoverState: 'none',
                 aiPaused: false
             };
@@ -505,34 +547,38 @@ const applySessionTransition = async (input) => {
         }
     }
     const sessionRef = getRtdb().ref(`widget_sessions/${input.widgetId}/${input.sessionId}`);
-    const useEmulatorNullFallback = Boolean(process.env.FIREBASE_DATABASE_EMULATOR_HOST);
-    let emulatorPreflightRaw = null;
-    if (useEmulatorNullFallback || process.env.LIFECYCLE_DEBUG === '1') {
-        try {
-            const preflight = await sessionRef.once('value');
-            emulatorPreflightRaw = preflight.exists() ? preflight.val() : null;
-            if (process.env.LIFECYCLE_DEBUG === '1') {
-                const preflightKeys = emulatorPreflightRaw && typeof emulatorPreflightRaw === 'object'
-                    ? Object.keys(emulatorPreflightRaw).slice(0, 8)
-                    : [];
-                logger.info('Lifecycle transition preflight session read', {
-                    widgetId: input.widgetId,
-                    sessionId: input.sessionId,
-                    path: sessionRef.toString(),
-                    exists: preflight.exists(),
-                    keys: preflightKeys
-                });
-            }
+    let preflightSessionRaw = null;
+    let preflightExists = false;
+    let usedPreflightFallback = false;
+    try {
+        const preflight = await sessionRef.once('value');
+        preflightExists = preflight.exists();
+        const raw = preflight.val();
+        preflightSessionRaw =
+            preflightExists && raw && typeof raw === 'object'
+                ? raw
+                : null;
+        if (process.env.LIFECYCLE_DEBUG === '1') {
+            const preflightKeys = preflightSessionRaw && typeof preflightSessionRaw === 'object'
+                ? Object.keys(preflightSessionRaw).slice(0, 8)
+                : [];
+            logger.info('Lifecycle transition preflight session read', {
+                widgetId: input.widgetId,
+                sessionId: input.sessionId,
+                path: sessionRef.toString(),
+                exists: preflightExists,
+                keys: preflightKeys
+            });
         }
-        catch (error) {
-            if (process.env.LIFECYCLE_DEBUG === '1') {
-                logger.warn('Lifecycle transition preflight read failed', {
-                    widgetId: input.widgetId,
-                    sessionId: input.sessionId,
-                    path: sessionRef.toString(),
-                    error
-                });
-            }
+    }
+    catch (error) {
+        if (process.env.LIFECYCLE_DEBUG === '1') {
+            logger.warn('Lifecycle transition preflight read failed', {
+                widgetId: input.widgetId,
+                sessionId: input.sessionId,
+                path: sessionRef.toString(),
+                error
+            });
         }
     }
     let rejected;
@@ -541,7 +587,11 @@ const applySessionTransition = async (input) => {
     let nextPatch = {};
     let noOp = false;
     const txResult = await sessionRef.transaction((currentRaw) => {
-        const transactionRaw = currentRaw || (useEmulatorNullFallback ? emulatorPreflightRaw : null);
+        const transactionRaw = currentRaw ??
+            (preflightExists ? preflightSessionRaw : null);
+        if (!currentRaw && preflightExists && preflightSessionRaw) {
+            usedPreflightFallback = true;
+        }
         if (process.env.LIFECYCLE_DEBUG === '1') {
             const callbackKeys = transactionRaw && typeof transactionRaw === 'object'
                 ? Object.keys(transactionRaw).slice(0, 8)
@@ -574,7 +624,8 @@ const applySessionTransition = async (input) => {
         }
         const now = nowMs();
         const next = decision.nextState;
-        const patch = {
+        const sessionRaw = transactionRaw;
+        const patch = stripUndefinedDeep({
             ...decision.patch,
             modeAtCreation: current.modeAtCreation,
             status: next.status,
@@ -586,8 +637,38 @@ const applySessionTransition = async (input) => {
             routingSnapshot: current.routingSnapshot,
             aiPaused: next.ownerType === 'agent' ? true : next.aiPaused,
             updatedAt: now
-        };
-        const ownershipChanged = next.ownerType !== current.ownerType || (next.ownerId || null) !== (current.ownerId || null);
+        });
+        if (next.ownerType === 'ai') {
+            const aiOwnerIdentity = resolveAiOwnerIdentity(sessionRaw, next.ownerId || null);
+            patch.ownerId = aiOwnerIdentity.id;
+            patch.aiOwnerId = aiOwnerIdentity.id;
+            patch.aiOwnerName = aiOwnerIdentity.name;
+            patch.agentId = aiOwnerIdentity.id;
+            patch.agentName = aiOwnerIdentity.name;
+            patch.assignmentPending = false;
+            patch.assignedUserId = null;
+            patch.agentConnectedAt = null;
+        }
+        else {
+            patch.assignedUserId = next.ownerType === 'agent' ? next.ownerId : null;
+            if (next.ownerType !== 'agent') {
+                patch.assignedAt = null;
+                patch.agentConnectedAt = null;
+            }
+            if (next.ownerType !== 'agent') {
+                patch.agentId = null;
+                patch.agentName = null;
+                patch.agentAvatarUrl = null;
+                patch.agentAvatar = null;
+                patch.agentDepartment = null;
+            }
+            if (next.ownerType === 'queue' && patch.assignmentPending === undefined) {
+                patch.assignmentPending = next.status === 'waiting_on_team';
+            }
+        }
+        const resolvedPatchOwnerId = readNonEmptyString(patch.ownerId);
+        const ownershipChanged = next.ownerType !== current.ownerType ||
+            (resolvedPatchOwnerId || null) !== (current.ownerId || null);
         const statusChanged = next.status !== current.status;
         if (ownershipChanged) {
             patch.ownershipUpdatedAt = now;
@@ -642,7 +723,9 @@ const applySessionTransition = async (input) => {
             source: input.source,
             errorCode: rejected.errorCode,
             errorMessage: rejected.errorMessage,
-            currentCanonicalState: current
+            currentCanonicalState: current,
+            preflightExists,
+            usedPreflightFallback
         });
         return {
             requestStatus: 'rejected',
@@ -1252,6 +1335,145 @@ exports.reconcileLifecycleCapacity = (0, scheduler_1.onSchedule)('every 5 minute
     catch (error) {
         logger.error('Lifecycle capacity reconciliation failed', { error });
         await metricIncrement('capacityReconcileErrors');
+    }
+});
+const resolveAiIdleAutoCloseMinutes = () => {
+    const parsed = Number(process.env.AI_IDLE_AUTO_CLOSE_MINUTES || '');
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+        return AI_IDLE_AUTO_CLOSE_DEFAULT_MINUTES;
+    }
+    return Math.max(15, Math.min(7 * 24 * 60, Math.round(parsed)));
+};
+const shouldAutoCloseAiConversation = (conversationData, idleCutoffMs) => {
+    const status = String(conversationData.status || '').trim().toLowerCase();
+    if (status !== 'open' && status !== 'waiting_on_customer')
+        return false;
+    if (String(conversationData.ownerType || '').trim().toLowerCase() !== 'ai')
+        return false;
+    if (String(conversationData.handoverState || '').trim().toLowerCase() !== 'none')
+        return false;
+    if (conversationData.humanFollowUpRequired === true)
+        return false;
+    if (conversationData.assignmentPending === true)
+        return false;
+    if (readNonEmptyString(conversationData.assignedUserId))
+        return false;
+    if (conversationData.agentConnectedAt)
+        return false;
+    const lastCustomerMessageAt = readTimestampMs(conversationData.lastCustomerMessageAt);
+    const lastAgentMessageAt = readTimestampMs(conversationData.lastAgentMessageAt);
+    if (!lastCustomerMessageAt || !lastAgentMessageAt)
+        return false;
+    // Auto-close only when the last AI/agent reply is newer than the last customer message.
+    if (lastAgentMessageAt < lastCustomerMessageAt)
+        return false;
+    return lastAgentMessageAt <= idleCutoffMs;
+};
+const addAbandonedTag = async (widgetId, sessionId) => {
+    const sessionRef = getRtdb().ref(`widget_sessions/${widgetId}/${sessionId}`);
+    await sessionRef.child('tags').transaction((current) => {
+        const tags = Array.isArray(current) ? current.filter((tag) => typeof tag === 'string') : [];
+        if (tags.includes(ABANDONED_TAG))
+            return tags;
+        return [...tags, ABANDONED_TAG];
+    });
+    await sessionRef.update({
+        abandonedAt: { '.sv': 'timestamp' },
+        abandonedReason: AI_IDLE_AUTO_CLOSE_REASON
+    });
+};
+const autoCloseIdleAiConversationsOnce = async () => {
+    const minutesThreshold = resolveAiIdleAutoCloseMinutes();
+    const idleCutoffMs = nowMs() - minutesThreshold * 60000;
+    const summary = {
+        scanned: 0,
+        candidateCount: 0,
+        autoClosed: 0,
+        skipped: 0,
+        errors: 0,
+        minutesThreshold
+    };
+    let conversationDocs = [];
+    try {
+        const indexedQuerySnap = await getFs()
+            .collectionGroup('conversations')
+            .where('ownerType', '==', 'ai')
+            .orderBy('lastActivityAt', 'asc')
+            .limit(AI_IDLE_AUTO_CLOSE_MAX_SCAN)
+            .get();
+        conversationDocs = indexedQuerySnap.docs;
+    }
+    catch (error) {
+        logger.warn('AI idle auto-close ordered query failed, falling back to ownerType-only scan', { error });
+        const fallbackSnap = await getFs()
+            .collectionGroup('conversations')
+            .where('ownerType', '==', 'ai')
+            .limit(AI_IDLE_AUTO_CLOSE_MAX_SCAN)
+            .get();
+        conversationDocs = fallbackSnap.docs;
+    }
+    for (const doc of conversationDocs) {
+        summary.scanned += 1;
+        const data = asRecord(doc.data());
+        if (!shouldAutoCloseAiConversation(data, idleCutoffMs)) {
+            summary.skipped += 1;
+            continue;
+        }
+        summary.candidateCount += 1;
+        const widgetId = readNonEmptyString(data.widgetId);
+        const sessionId = readNonEmptyString(data.sessionId);
+        if (!widgetId || !sessionId) {
+            summary.skipped += 1;
+            continue;
+        }
+        try {
+            const result = await (0, exports.applySessionTransition)({
+                widgetId,
+                sessionId,
+                action: 'resolve',
+                actorType: 'system',
+                actorId: 'ai-idle-autoclose',
+                source: 'lifecycle.autoCloseIdleAiConversations',
+                reason: AI_IDLE_AUTO_CLOSE_REASON,
+                idempotencyKey: `auto_abandoned_ai_idle:${widgetId}:${sessionId}`
+            });
+            if (result.requestStatus === 'rejected') {
+                summary.skipped += 1;
+                continue;
+            }
+            if (result.after?.status === 'resolved') {
+                await addAbandonedTag(widgetId, sessionId);
+                summary.autoClosed += 1;
+            }
+            else {
+                summary.skipped += 1;
+            }
+        }
+        catch (error) {
+            summary.errors += 1;
+            logger.error('AI idle auto-close failed for conversation', { widgetId, sessionId, error });
+        }
+    }
+    return summary;
+};
+exports.autoCloseIdleAiConversationsOnce = autoCloseIdleAiConversationsOnce;
+exports.autoCloseIdleAiConversations = (0, scheduler_1.onSchedule)('every 15 minutes', async () => {
+    try {
+        const summary = await (0, exports.autoCloseIdleAiConversationsOnce)();
+        logger.info('Completed AI idle auto-close run', summary);
+        await getFs()
+            .collection(METRIC_DOC_PATH[0])
+            .doc(METRIC_DOC_PATH[1])
+            .set({
+            aiIdleAutoCloseLastRunAt: firestore_1.FieldValue.serverTimestamp(),
+            aiIdleAutoCloseScanned: summary.scanned,
+            aiIdleAutoClosed: firestore_1.FieldValue.increment(summary.autoClosed),
+            aiIdleAutoCloseErrors: firestore_1.FieldValue.increment(summary.errors)
+        }, { merge: true });
+    }
+    catch (error) {
+        logger.error('AI idle auto-close scheduler failed', { error });
+        await metricIncrement('aiIdleAutoCloseSchedulerErrors');
     }
 });
 exports.consumeTransitionRequests = (0, database_1.onValueCreated)('widget_sessions/{widgetId}/{sessionId}/transitionRequests/{requestId}', async (event) => {

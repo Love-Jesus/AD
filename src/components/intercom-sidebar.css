@@ -1394,7 +1394,7 @@
 }
 
 .toggle-switch.active {
-  background-color: var(--intercom-active);
+  background-color: #111111;
 }
 
 .toggle-slider {
@@ -1590,7 +1590,7 @@
 .profile-hover-menu-portal {
   background: var(--popover) !important;
   border: 1px solid color-mix(in srgb, var(--border) 85%, transparent) !important;
-  box-shadow: 0 16px 44px rgba(2, 6, 23, 0.22) !important;
+  box-shadow: 0 18px 46px rgba(2, 6, 23, 0.16) !important;
 }
 
 .profile-menu-section {
@@ -1620,13 +1620,15 @@
 }
 
 .profile-menu-user .user-name {
-  font-size: 18px;
-  line-height: 1.15;
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 650;
 }
 
 .profile-menu-user .user-email {
-  margin-top: 3px;
-  font-size: 12px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--intercom-text-muted);
 }
 
 .profile-menu-actions {
@@ -1643,8 +1645,8 @@
   border-radius: 10px;
   color: var(--intercom-text);
   text-decoration: none;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 520;
   transition: background-color 150ms ease, color 150ms ease;
 }
 
@@ -1690,16 +1692,37 @@
 
 .profile-hover-menu-portal .profile-plain-row {
   border: 0 !important;
-  border-radius: 0 !important;
+  border-radius: 10px !important;
   background: transparent !important;
   box-shadow: none !important;
   outline: none !important;
+  min-height: 38px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 520;
+  color: var(--intercom-text);
+}
+
+.profile-hover-menu-portal .profile-plain-row:hover,
+.profile-hover-menu-portal .profile-plain-row:focus-visible {
+  background: color-mix(in srgb, var(--muted) 78%, transparent) !important;
 }
 
 .profile-action-left {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.profile-menu-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #10b981;
+}
+
+.profile-menu-dot.away {
+  background: #f59e0b;
 }
 
 .profile-action-row .toggle-switch,
@@ -1712,7 +1735,27 @@
 
 .profile-action-row .toggle-switch.active,
 .profile-plain-row .toggle-switch.active {
-  background: var(--intercom-active);
+  background: #111111;
+}
+
+.dark .toggle-switch.active,
+.dark .profile-action-row .toggle-switch.active,
+.dark .profile-plain-row .toggle-switch.active,
+.dark .profile-hover-menu-portal .toggle-switch.active {
+  background: #ffffff;
+}
+
+.toggle-switch.active .toggle-slider,
+.profile-action-row .toggle-switch.active .toggle-slider,
+.profile-plain-row .toggle-switch.active .toggle-slider {
+  background: #d1d5db;
+}
+
+.dark .toggle-switch.active .toggle-slider,
+.dark .profile-action-row .toggle-switch.active .toggle-slider,
+.dark .profile-plain-row .toggle-switch.active .toggle-slider,
+.dark .profile-hover-menu-portal .toggle-switch.active .toggle-slider {
+  background: #3f3f46;
 }
 
 .profile-action-row .toggle-slider,

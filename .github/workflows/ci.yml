@@ -32,6 +32,9 @@ jobs:
       - name: Lint (warning baseline)
         run: npm run lint:ci
 
+      - name: Lint functions
+        run: npm --prefix functions run lint
+
       - name: Build platform
         run: npm run build
 

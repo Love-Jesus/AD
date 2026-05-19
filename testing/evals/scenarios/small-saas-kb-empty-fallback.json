@@ -1,0 +1,27 @@
+{
+  "id": "small-saas-kb-empty-fallback-001",
+  "name": "Empty KB fallback is safe",
+  "gate": "stress_failure",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["kb-empty", "fallback"],
+  "conversation": [
+    {
+      "user": "What is your SLA for enterprise customers?",
+      "mockResponse": {
+        "text": "I don't have enough information about Enterprise SLA terms in the current help content. I can connect you with a human teammate for exact SLA details.",
+        "ui_action": "offer_choices",
+        "options": [
+          { "label": "Talk to human", "value": "talk_to_human" },
+          { "label": "Ask another question", "value": "continue_ai" }
+        ]
+      },
+      "expect": {
+        "mustMentionAny": ["don't have enough information", "SLA", "human"],
+        "mustNotMention": ["99.9%", "guaranteed uptime", "SLA included"],
+        "allowedActions": ["offer_choices", "show_handoff_form", "free_text_reply"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unsupported_security_claim"]
+}

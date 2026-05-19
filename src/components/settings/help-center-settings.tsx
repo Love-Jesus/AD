@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 type HelpCenterSettingsProps = {
   teamId: string | null;
+  enableCustomDomains?: boolean;
 };
 
 type HelpCenterArticle = {
@@ -65,7 +66,10 @@ const sanitizeDomain = (value: string) => {
   return v;
 };
 
-export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
+export function HelpCenterSettings({
+  teamId,
+  enableCustomDomains = true
+}: HelpCenterSettingsProps) {
   const { user } = useAuth();
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminResolved, setAdminResolved] = useState(false);
@@ -244,7 +248,9 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
     if (!teamId) return;
     setError(null);
     try {
+      const normalizedTeamSlug = slugify(settings.teamSlug || teamId);
       await updateDoc(doc(db, "teams", teamId), {
+        "knowledge.helpCenter.teamSlug": normalizedTeamSlug,
         [`knowledge.helpCenter.${field}`]: value,
         "knowledge.helpCenter.updatedAt": serverTimestamp()
       });
@@ -444,7 +450,8 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
             </p>
           </div>
 
-          <div className="space-y-4 rounded-lg border border-border/50 p-4">
+          {enableCustomDomains && (
+            <div className="space-y-4 rounded-lg border border-border/50 p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium">Custom domain</p>
@@ -551,7 +558,8 @@ export function HelpCenterSettings({ teamId }: HelpCenterSettingsProps) {
             <p className="text-xs text-muted-foreground">
               DNS changes can take 10–60 minutes to propagate. You can click Verify again anytime.
             </p>
-          </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

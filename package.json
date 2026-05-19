@@ -22,6 +22,7 @@
     "deploy:platform": "npm run build:all && firebase deploy --project adealo-ce238 --only firestore:rules,storage,functions,hosting:platform,hosting:landing,hosting:helpdesk",
     "deploy:preview": "npm run build:platform && npm run build:landing && npm run build:help && firebase hosting:channel:deploy preview --project adealo-ce238 --only platform,landing,helpdesk --expires 7d",
     "lint": "eslint .",
+    "lint:ci": "eslint . --max-warnings 900",
     "ops:inbox:migrate:dry-run": "node tools/migrations/backfill-inbox-integrity.mjs --dry-run",
     "ops:inbox:migrate": "node tools/migrations/backfill-inbox-integrity.mjs",
     "ops:sessions:repair:dry-run": "node tools/migrations/backfill-session-routing-integrity.mjs --dry-run --fix-mismatch",

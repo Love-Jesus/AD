@@ -72,6 +72,23 @@ const isRecent = (timestamp?: number) => {
   return Date.now() - timestamp < ONLINE_WINDOW_MS;
 };
 
+const stripHtmlForPreview = (value?: string | null) => {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  return text
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+};
+
 type SlaMeta = {
   status: "met" | "pending" | "breached";
   targetSeconds: number;
@@ -262,6 +279,7 @@ export type ConversationsListProps = {
   error: string | null;
   activeSection: string;
   selectedSession: AgentSession | null;
+  activeSessionId?: string;
   selectedUnifiedConversation?: UnifiedConversation | null;
   onSelectSession: (session: AgentSession) => void;
   onSelectUnifiedConversation?: (conversation: UnifiedConversation) => void;
@@ -292,6 +310,7 @@ export const ConversationsList = React.memo(({
   error,
   activeSection,
   selectedSession,
+  activeSessionId = "",
   selectedUnifiedConversation = null,
   onSelectSession,
   onSelectUnifiedConversation,
@@ -383,6 +402,10 @@ export const ConversationsList = React.memo(({
             .reverse()
             .find((message) => Boolean(message.text && message.text.trim()))
         : undefined;
+    const previewText =
+      stripHtmlForPreview(conversation.lastMessage) ||
+      stripHtmlForPreview(loadedPreviewMessage?.text) ||
+      "No messages";
     const routingMeta =
       conversation.type === "email" && conversation.originalData && typeof conversation.originalData === "object"
         ? getRoutingMeta(conversation.originalData as RoutingMetaInput, teamInboxNameById)
@@ -439,7 +462,7 @@ export const ConversationsList = React.memo(({
           </div>
           <div className="conversation-snippet-row">
             <span className="conversation-snippet">
-              {conversation.lastMessage || loadedPreviewMessage?.text || "No messages"}
+              {previewText}
             </span>
             <span className="conversation-time">
               {formatDate(conversation.lastMessageDate)}
@@ -485,7 +508,7 @@ export const ConversationsList = React.memo(({
     isAboveSelected: boolean;
     teamId: string; // Define teamId prop
   }) => {
-    const isSelected = selectedSession?.id === session.id;
+    const isSelected = (activeSessionId || selectedSession?.id) === session.id;
 
     // Handle conversation selection with navigation prevention
     const handleClick = (e: React.MouseEvent) => {
@@ -493,7 +516,7 @@ export const ConversationsList = React.memo(({
       onSelectSession(session); // Call the selection handler
     };
     // Map session status to the new status system with clear precedence
-    const getStatusFromSession = (): 'New' | 'Open' | 'Pending' | 'Snoozed' | 'Resolved' | 'Queued' | 'Waiting on customer' | 'Waiting internal' | 'Closed' | null => {
+    const getStatusFromSession = (): 'New' | 'Open' | 'Assigned' | 'Pending' | 'Snoozed' | 'Resolved' | 'Queued' | 'Waiting on customer' | 'Waiting internal' | 'Closed' | null => {
       const canonicalStatus = normalizeConversationStatus(session.status);
       const ownerType = normalizeOwnerType({
         ownerType: session.ownerType,
@@ -515,7 +538,7 @@ export const ConversationsList = React.memo(({
       if (isSnoozedByTime) return 'Snoozed';
       if (canonicalStatus === 'waiting_on_customer') return 'Waiting on customer';
       if (canonicalStatus === 'waiting_on_team' && ownerType === 'queue') return 'Queued';
-      if (canonicalStatus === 'waiting_on_team' && ownerType === 'agent') return 'Pending';
+      if (canonicalStatus === 'waiting_on_team' && ownerType === 'agent') return 'Assigned';
       if (assignmentPending) return 'Pending';
       if (canonicalStatus === 'open' && ownerType === 'agent') return 'Open';
       if (canonicalStatus === 'open' && ownerType === 'ai') return 'Open';
@@ -551,6 +574,11 @@ export const ConversationsList = React.memo(({
     const loadedPreviewMessage = [...(loadedMessages[session.id] || [])]
       .reverse()
       .find((message) => Boolean(message.text && message.text.trim()));
+    const previewText =
+      stripHtmlForPreview(session.lastMessageText) ||
+      stripHtmlForPreview(loadedPreviewMessage?.text) ||
+      session.visitor.email ||
+      "No messages";
 
     return (
       <Link
@@ -591,7 +619,7 @@ export const ConversationsList = React.memo(({
           </div>
           <div className="conversation-snippet-row">
             <span className="conversation-snippet">
-              {session.lastMessageText || loadedPreviewMessage?.text || session.visitor.email || "No messages"}
+              {previewText}
             </span>
             <span className="conversation-time">
               {formatDate(session.lastMessageTimestamp || session.createdAt)}
@@ -610,6 +638,9 @@ export const ConversationsList = React.memo(({
             )}
             {conversationStatus === "Open" && (
               <Badge variant="default" className="status-pill bg-blue-600/70">Open</Badge>
+            )}
+            {conversationStatus === "Assigned" && (
+              <Badge variant="default" className="status-pill bg-indigo-600/70">Assigned</Badge>
             )}
             {conversationStatus === "Pending" && (
               <Badge variant="default" className="status-pill bg-amber-600/70">Pending</Badge>
@@ -829,7 +860,7 @@ export const ConversationsList = React.memo(({
       : "Open";
 
   return (
-    <div className="conversations-container agent-panel flex flex-col">
+    <div className="conversations-container agent-panel flex h-full min-h-0 flex-col">
       <div className="conversations-header">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -963,6 +994,7 @@ export const ConversationsList = React.memo(({
           onSearch={setSearchQuery}
           initialValue={searchQuery}
           className="w-full"
+          hideClearButton
         />
       </div>
 
@@ -1028,9 +1060,9 @@ export const ConversationsList = React.memo(({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-scroll">
+      <div className="flex-1 min-h-0 overflow-y-auto">
         {loading ? (
-          <div className="flex-1 overflow-y-scroll">
+          <div className="h-full">
             {[...Array(5)].map((_, index) => (
               <div
                 key={index}
@@ -1074,16 +1106,27 @@ export const ConversationsList = React.memo(({
             </div>
           ) : (
             filteredUnifiedConversations.map((conversation, index) => {
-              const selectedIndex = selectedUnifiedConversation
-                ? filteredUnifiedConversations.findIndex(c => c.id === selectedUnifiedConversation.id)
-                : -1;
+              const selectedChatId =
+                activeSessionId ||
+                selectedSession?.id ||
+                (selectedUnifiedConversation?.type === "chat" ? selectedUnifiedConversation.id : "");
+              const selectedIndex = filteredUnifiedConversations.findIndex((candidate) => {
+                if (candidate.type === "chat") {
+                  return candidate.id === selectedChatId;
+                }
+                return selectedUnifiedConversation?.id === candidate.id;
+              });
+              const isSelected =
+                conversation.type === "chat"
+                  ? conversation.id === selectedChatId
+                  : selectedUnifiedConversation?.id === conversation.id;
               const isLastItem = index === filteredUnifiedConversations.length - 1;
               const isAboveSelected = index === selectedIndex - 1;
               return (
                 <UnifiedConversationListItem
                   key={conversation.id}
                   conversation={conversation}
-                  isSelected={selectedUnifiedConversation?.id === conversation.id}
+                  isSelected={isSelected}
                   onSelect={() => handleSelectUnifiedConversation(conversation)}
                   isLastItem={isLastItem}
                   isAboveSelected={isAboveSelected}
@@ -1099,8 +1142,9 @@ export const ConversationsList = React.memo(({
         ) : (
           <>
             {filteredSessions.map((session, index) => {
-              const selectedIndex = selectedSession
-                ? filteredSessions.findIndex(s => s.id === selectedSession.id)
+              const selectedSessionId = activeSessionId || selectedSession?.id || "";
+              const selectedIndex = selectedSessionId
+                ? filteredSessions.findIndex(s => s.id === selectedSessionId)
                 : -1;
               const isLastItem = index === filteredSessions.length - 1;
               const isAboveSelected = index === selectedIndex - 1;

@@ -6,7 +6,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle
 } from "@/components/ui/card";
@@ -18,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
-import { Trash2, Plus, ShieldAlert } from "lucide-react";
+import { Bot, Building2, CheckCircle2, Pencil, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { getCurrentUserId } from "@/services/permissions";
 import { getCurrentUserTeam, Team } from "@/services/teams";
 import { isTeamAdmin } from "@/services/teamMembers";
@@ -162,12 +161,12 @@ export default function AgentsPage() {
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <main className="flex-1 overflow-y-auto">
-        <div className="p-8 space-y-8">
+        <div className="mx-auto max-w-6xl p-6 lg:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-bold">AI Agents</h1>
-              <p className="text-sm text-muted-foreground">
-                Create and manage multiple AI agents for different widget experiences.
+              <h1 className="text-2xl font-semibold tracking-[-0.02em]">AI Agents</h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Manage the agents your widgets can use. Keep one default and add specialists when needed.
               </p>
             </div>
             <Button
@@ -196,71 +195,108 @@ export default function AgentsPage() {
             </Card>
           )}
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <Card className="border-border/70 bg-card">
+              <CardContent className="flex items-center gap-3 p-4">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Bot className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-xs text-muted-foreground">Agents</p>
+                  <p className="text-lg font-semibold">{agents.length}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="border-border/70 bg-card">
+              <CardContent className="flex items-center gap-3 p-4">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500">
+                  <CheckCircle2 className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-xs text-muted-foreground">Default agent</p>
+                  <p className="truncate text-lg font-semibold">
+                    {agents.find((agent) => agent.id === defaultAgentId || agent.isDefault)?.name || "Not set"}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="border-border/70 bg-card">
+              <CardContent className="flex items-center gap-3 p-4">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <Building2 className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-xs text-muted-foreground">Workspace</p>
+                  <p className="truncate text-lg font-semibold">{team?.name || "Team"}</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="overflow-hidden border-border/70 bg-card">
             {agents.length === 0 && (
-              <Card className="border border-dashed border-muted/50 bg-muted/20">
-                <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              <CardContent className="py-10 text-center text-sm text-muted-foreground">
                   No agents yet. Create your first agent to start configuring AI behavior.
-                </CardContent>
-              </Card>
+              </CardContent>
             )}
             {agents.map((agent) => {
               const isDefault = agent.id === defaultAgentId || agent.isDefault;
               return (
-                <Card key={agent.id} className="border border-muted/40 bg-background/60">
-                  <CardHeader className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-lg">{agent.name || "Agent"}</CardTitle>
-                      {isDefault && <Badge variant="secondary">Default</Badge>}
+                <div key={agent.id} className="grid gap-4 border-b border-border/70 p-4 last:border-b-0 md:grid-cols-[minmax(0,1fr)_180px_220px] md:items-center">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                      <Bot className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate text-sm font-semibold text-foreground">{agent.name || "Agent"}</h2>
+                        {isDefault && <Badge variant="secondary" className="rounded-full">Default</Badge>}
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                        {agent.agent_personality || "No personality set yet"}
+                      </p>
                     </div>
-                    <CardDescription>
-                      {agent.agent_personality || "No personality set yet"}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-2 text-sm text-muted-foreground">
-                    <div>
-                      <span className="font-medium text-foreground">AI Name:</span>{" "}
-                      {agent.agent_name || "Unnamed"}
-                    </div>
-                    <div>
-                      <span className="font-medium text-foreground">Company:</span>{" "}
-                      {agent.company_name || "Not set"}
-                    </div>
-                  </CardContent>
-                  <CardFooter className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex gap-2">
+                  </div>
+                  <div className="space-y-1 text-sm">
+                    <p className="text-xs text-muted-foreground">Agent name</p>
+                    <p className="truncate font-medium text-foreground">{agent.agent_name || "Unnamed"}</p>
+                    <p className="truncate text-xs text-muted-foreground">{agent.company_name || "Company not set"}</p>
+                  </div>
+                  <div className="flex items-center justify-start gap-2 md:justify-end">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate(`/create-agent/${agent.id}`)}
+                      className="gap-2"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                    {isAdmin && !isDefault && (
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
-                        onClick={() => navigate(`/create-agent/${agent.id}`)}
+                        onClick={() => agent.id && handleSetDefault(agent.id)}
                       >
-                        Edit
+                        Set default
                       </Button>
-                      {isAdmin && !isDefault && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => agent.id && handleSetDefault(agent.id)}
-                        >
-                          Set Default
-                        </Button>
-                      )}
-                    </div>
+                    )}
                     {isAdmin && !isDefault && (
                       <Button
                         variant="ghost"
                         size="icon"
                         onClick={() => setDeleteState({ open: true, agent })}
                         aria-label="Delete agent"
+                        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       >
-                        <Trash2 className="h-4 w-4 text-red-400" />
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     )}
-                  </CardFooter>
-                </Card>
+                    </div>
+                </div>
               );
             })}
-          </div>
+          </Card>
         </div>
       </main>
 

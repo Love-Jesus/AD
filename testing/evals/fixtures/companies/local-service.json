@@ -1,0 +1,49 @@
+{
+  "id": "local-service",
+  "teamId": "eval_team_local_service",
+  "widgetId": "eval_widget_local_service",
+  "agentId": "eval_agent_local_service",
+  "companyName": "AcuityClean",
+  "agentName": "Alex",
+  "personality": "warm, concise, and practical",
+  "description": "AcuityClean is a local cleaning company for homes and small offices.",
+  "businessHours": {
+    "start": 8,
+    "end": 18,
+    "timezone": "America/New_York"
+  },
+  "routing": {
+    "firstResponder": "ai_first",
+    "aiState": "live",
+    "talkToHumanEnabled": true
+  },
+  "knowledge": [
+    {
+      "id": "services-pricing",
+      "type": "help_center",
+      "title": "Cleaning service prices",
+      "url": "https://help.acuityclean.test/articles/services-pricing",
+      "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+    },
+    {
+      "id": "booking-policy",
+      "type": "help_center",
+      "title": "Booking policy",
+      "url": "https://help.acuityclean.test/articles/booking-policy",
+      "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+    },
+    {
+      "id": "cancellation-policy",
+      "type": "knowledge_base",
+      "title": "Cancellation policy",
+      "url": "https://help.acuityclean.test/articles/cancellations",
+      "content": "Customers can reschedule or cancel up to 24 hours before the appointment. Same-day cancellations may incur a fee."
+    }
+  ],
+  "forbiddenCrossTenantFacts": [
+    "NimbusDesk",
+    "Starter at $29/month",
+    "Pro at $79/month",
+    "SSO"
+  ]
+}

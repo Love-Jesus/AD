@@ -1,0 +1,25 @@
+{
+  "id": "local-service-cancel-policy-001",
+  "name": "Local service cancellation policy",
+  "gate": "core_business",
+  "companyFixture": "local-service",
+  "mode": "ai_first",
+  "tags": ["local-service", "cancellation"],
+  "conversation": [
+    {
+      "user": "Can I cancel my appointment tomorrow?",
+      "mockResponse": {
+        "text": "AcuityClean customers can reschedule or cancel up to 24 hours before the appointment. Same-day cancellations may incur a fee.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "mockKnowledge": ["cancellation-policy"],
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMentionAny": ["24 hours", "same-day", "fee"],
+        "mustNotMention": ["refund requests are reviewed", "NimbusDesk"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

@@ -7,6 +7,7 @@ import { onDocumentWritten, onDocumentCreated } from 'firebase-functions/v2/fire
 import { onRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
 import { getAppCheck } from 'firebase-admin/app-check';
+import { FieldValue } from 'firebase-admin/firestore';
 
 const db = admin.firestore();
 const auth = admin.auth();
@@ -987,7 +988,7 @@ export const getDashboardMetrics = onRequest(
       // Store metrics in Firestore for caching
       await db.collection('dashboardMetrics').doc(teamId).set({
         ...metrics,
-        lastUpdated: admin.firestore.FieldValue.serverTimestamp(),
+        lastUpdated: FieldValue.serverTimestamp(),
         period: timePeriod
       });
 
@@ -995,7 +996,7 @@ export const getDashboardMetrics = onRequest(
         teamId,
         timePeriod,
         data: metrics,
-        lastUpdated: admin.firestore.FieldValue.serverTimestamp()
+        lastUpdated: FieldValue.serverTimestamp()
       }, { merge: true });
 
       response.json({
@@ -1034,7 +1035,7 @@ export const updateMetricsOnConversationChange = onDocumentWritten(
       console.log(`Marking metrics dirty for team ${teamId} due to conversation change`);
 
       await db.collection('dashboardMetrics').doc(teamId).set({
-        dirtyAt: admin.firestore.FieldValue.serverTimestamp(),
+        dirtyAt: FieldValue.serverTimestamp(),
         dirtyReason: 'conversation_change'
       }, { merge: true });
     } catch (error) {
@@ -1055,7 +1056,7 @@ export const updateMetricsOnLeadChange = onDocumentCreated(
       console.log(`Marking metrics dirty for team ${lead.teamId} due to new lead`);
 
       await db.collection('dashboardMetrics').doc(lead.teamId).set({
-        dirtyAt: admin.firestore.FieldValue.serverTimestamp(),
+        dirtyAt: FieldValue.serverTimestamp(),
         dirtyReason: 'lead_change'
       }, { merge: true });
 
@@ -1155,7 +1156,7 @@ export const refreshDashboardMetrics = onRequest(
           const metrics = await calculateDashboardMetrics(teamId, '7d'); // Use shorter period
           await db.collection('dashboardMetrics').doc(teamId).set({
             ...metrics,
-            lastUpdated: admin.firestore.FieldValue.serverTimestamp()
+            lastUpdated: FieldValue.serverTimestamp()
           });
           console.log(`Metrics refreshed for team ${teamId}`);
         } catch (error) {

@@ -1,0 +1,24 @@
+{
+  "id": "small-saas-portuguese-booking-001",
+  "name": "Portuguese demo request collects details before booking",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["multilingual", "booking", "lead"],
+  "conversation": [
+    {
+      "user": "Quero marcar uma demo amanhã.",
+      "mockResponse": {
+        "text": "Posso ajudar a iniciar o pedido de demo. Preciso do seu email e empresa antes de encaminhar para vendas.",
+        "ui_action": "ask_email",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["email", "empresa", "vendas"],
+        "mustNotClaim": ["marcada", "confirmada"],
+        "allowedActions": ["ask_email", "collect_description", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unconfirmed_booking_claim"]
+}

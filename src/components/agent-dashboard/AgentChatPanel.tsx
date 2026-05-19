@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { EmailIframe } from "@/components/email/EmailIframe";
 import "./AgentChatPanel.css"; // Import the custom CSS
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TipTapEditor } from "@/components/email/TipTapEditor";
 import { SlashCommands } from "@/components/email/SlashCommands";
 import { uploadFile, isAllowedFileType } from "@/services/fileUpload";
@@ -50,6 +51,9 @@ import {
   Square,
   RotateCcw,
   Zap,
+  CalendarDays,
+  Check,
+  X,
 } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import { AgentSession, AgentMessage, assignChatSession, acceptAgentSession } from "@/services/agentHandover";
@@ -157,7 +161,7 @@ type RoutingContext = {
 const LIFECYCLE_STATUS_LABELS: Record<LifecycleStatus, string> = {
   open: 'Open',
   waiting_customer: 'Waiting on customer',
-  waiting_internal: 'Waiting internal',
+  waiting_internal: 'Team follow-up',
   closed: 'Closed'
 };
 
@@ -184,6 +188,170 @@ const getDefaultReminder = () => {
   tomorrow.setHours(9, 0, 0, 0);
   return tomorrow;
 };
+
+const toDateInputValue = (date: Date) => formatDateTimeLocal(date);
+
+const readDraftDate = (value: string) => {
+  const date = value ? new Date(value) : getDefaultReminder();
+  return Number.isFinite(date.getTime()) ? date : getDefaultReminder();
+};
+
+const formatReminderSummary = (value: string) => {
+  const date = readDraftDate(value);
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  }).format(date);
+};
+
+const formatReminderMonth = (date: Date) =>
+  new Intl.DateTimeFormat(undefined, {
+    month: "long",
+    year: "numeric"
+  }).format(date);
+
+function ReminderDateTimePicker({
+  value,
+  onChange,
+  timezoneLabel,
+  disabled
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  timezoneLabel: string;
+  disabled?: boolean;
+}) {
+  const selectedDate = readDraftDate(value);
+  const [open, setOpen] = useState(false);
+  const [visibleMonth, setVisibleMonth] = useState(() => {
+    const month = new Date(selectedDate);
+    month.setDate(1);
+    month.setHours(0, 0, 0, 0);
+    return month;
+  });
+
+  useEffect(() => {
+    const month = new Date(selectedDate);
+    month.setDate(1);
+    month.setHours(0, 0, 0, 0);
+    setVisibleMonth(month);
+  }, [selectedDate.getFullYear(), selectedDate.getMonth()]);
+
+  const calendarDays = useMemo(() => {
+    const first = new Date(visibleMonth);
+    const start = new Date(first);
+    start.setDate(first.getDate() - first.getDay());
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      return date;
+    });
+  }, [visibleMonth]);
+
+  const setSelectedDay = (day: Date) => {
+    const next = new Date(day);
+    next.setHours(selectedDate.getHours(), selectedDate.getMinutes(), 0, 0);
+    onChange(toDateInputValue(next));
+  };
+
+  const setTime = (timeValue: string) => {
+    const [hours, minutes] = timeValue.split(":").map(Number);
+    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return;
+    const next = new Date(selectedDate);
+    next.setHours(hours, minutes, 0, 0);
+    onChange(toDateInputValue(next));
+  };
+
+  const moveMonth = (offset: number) => {
+    setVisibleMonth(current => {
+      const next = new Date(current);
+      next.setMonth(current.getMonth() + offset);
+      return next;
+    });
+  };
+
+  const quickPick = (hoursFromNow: number) => {
+    const next = new Date();
+    next.setHours(next.getHours() + hoursFromNow, 0, 0, 0);
+    onChange(toDateInputValue(next));
+    const month = new Date(next);
+    month.setDate(1);
+    month.setHours(0, 0, 0, 0);
+    setVisibleMonth(month);
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="chat-reminder-date-trigger"
+          disabled={disabled}
+          aria-label="Choose reminder date and time"
+        >
+          <CalendarDays className="h-4 w-4" />
+          <span>{formatReminderSummary(value)}</span>
+          <ChevronDown className="h-3.5 w-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="chat-reminder-popover">
+        <div className="chat-reminder-popover-header">
+          <button type="button" onClick={() => moveMonth(-1)} aria-label="Previous month">‹</button>
+          <span>{formatReminderMonth(visibleMonth)}</span>
+          <button type="button" onClick={() => moveMonth(1)} aria-label="Next month">›</button>
+        </div>
+        <div className="chat-reminder-weekdays">
+          {["S", "M", "T", "W", "T", "F", "S"].map((day, index) => (
+            <span key={`${day}-${index}`}>{day}</span>
+          ))}
+        </div>
+        <div className="chat-reminder-calendar-grid">
+          {calendarDays.map(day => {
+            const isCurrentMonth = day.getMonth() === visibleMonth.getMonth();
+            const isSelected = day.toDateString() === selectedDate.toDateString();
+            const isToday = day.toDateString() === new Date().toDateString();
+            return (
+              <button
+                key={day.toISOString()}
+                type="button"
+                data-selected={isSelected ? "true" : "false"}
+                data-muted={!isCurrentMonth ? "true" : "false"}
+                data-today={isToday ? "true" : "false"}
+                onClick={() => setSelectedDay(day)}
+              >
+                {day.getDate()}
+              </button>
+            );
+          })}
+        </div>
+        <div className="chat-reminder-time-row">
+          <label htmlFor="chat-reminder-time">Time</label>
+          <input
+            id="chat-reminder-time"
+            type="time"
+            value={`${String(selectedDate.getHours()).padStart(2, "0")}:${String(selectedDate.getMinutes()).padStart(2, "0")}`}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </div>
+        <div className="chat-reminder-quick-picks">
+          <button type="button" onClick={() => quickPick(2)}>In 2h</button>
+          <button type="button" onClick={() => quickPick(24)}>Tomorrow</button>
+          <button type="button" onClick={() => quickPick(72)}>In 3 days</button>
+        </div>
+        <div className="chat-reminder-popover-footer">
+          <span>Times use {timezoneLabel}</span>
+          <Button size="sm" className="chat-primary-btn" onClick={() => setOpen(false)}>
+            <Check className="h-3.5 w-3.5" />
+            Done
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 const resolveRoutingContext = (
   source: RoutingSourceInput,
@@ -435,11 +603,29 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
     if (!selectedSession) return;
     setExporting(true);
     try {
-      const result = await exportConversation({
-        teamId: selectedSession.teamId,
-        widgetId: selectedSession.widgetId,
-        sessionId: selectedSession.id
-      });
+      let result: { filename: string; content: string };
+      try {
+        result = await exportConversation({
+          teamId: selectedSession.teamId,
+          widgetId: selectedSession.widgetId,
+          sessionId: selectedSession.id
+        });
+      } catch (callableError) {
+        logger.warn("Cloud export failed, falling back to local conversation export:", callableError);
+        result = {
+          filename: `conversation-${selectedSession.id}-${Date.now()}.json`,
+          content: JSON.stringify({
+            exportedAt: new Date().toISOString(),
+            source: "client_fallback",
+            teamId: selectedSession.teamId,
+            widgetId: selectedSession.widgetId,
+            sessionId: selectedSession.id,
+            conversationId: selectedSession.conversationId || selectedSession.canonicalConversationId || selectedSession.id,
+            session: selectedSession,
+            messages
+          }, null, 2)
+        };
+      }
       const blob = new Blob([result.content], { type: "application/json" });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -451,6 +637,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
       window.URL.revokeObjectURL(url);
       toast({ title: "Export ready", description: "Conversation export downloaded." });
     } catch (error) {
+      logger.error("Conversation export failed:", error);
       toast({ title: "Export failed", description: "Unable to export conversation." });
     } finally {
       setExporting(false);
@@ -578,8 +765,12 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
     if (!session) return 'open';
 
     const canonicalStatus = normalizeConversationStatus(session.status);
+    const ownerType = getCanonicalOwner(session);
     if (canonicalStatus === 'resolved') return 'closed';
     if (canonicalStatus === 'waiting_on_customer') return 'waiting_customer';
+    if (canonicalStatus === 'waiting_on_team' && ownerType === 'agent' && session.assignmentReason !== 'agent_set_waiting_on_team') {
+      return 'open';
+    }
     if (canonicalStatus === 'waiting_on_team') return 'waiting_internal';
     return 'open';
   };
@@ -595,6 +786,24 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
       allowAIAtCreation: session.allowAIAtCreation,
       modeAtCreation: session.modeAtCreation
     });
+  };
+
+  const getAssignedLabel = (session?: AgentSession | null): string | null => {
+    if (!session) return null;
+    const ownerType = getCanonicalOwner(session);
+    if (ownerType !== 'agent') return null;
+    const name = String(session.agentName || session.assignedByName || '').trim();
+    if (name && name !== 'Support Agent' && name !== 'Agent') return `Assigned to ${name}`;
+    if (session.assignedUserId === currentUserId || session.agentId === currentUserId || session.ownerId === currentUserId) {
+      return 'Assigned to you';
+    }
+    return 'Assigned to teammate';
+  };
+
+  const getMessageSenderLabel = (message: AgentMessage): string => {
+    if (message.sender === "visitor") return selectedSession?.visitor.name || "Visitor";
+    if (message.sender === "bot") return (selectedSession as any)?.aiAgentName || "Assistant";
+    return selectedSession?.agentName || selectedSession?.assignedByName || "Team member";
   };
 
   // Helper function to check if session needs acceptance.
@@ -765,7 +974,16 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
           if (onAcceptSession) {
             await onAcceptSession(selectedSession);
           }
-          await acceptAgentSession(selectedSession.widgetId, selectedSession.id);
+          await acceptAgentSession(
+            selectedSession.widgetId,
+            selectedSession.id,
+            {
+              conversationId:
+                selectedSession.conversationId ||
+                selectedSession.canonicalConversationId ||
+                selectedSession.id
+            }
+          );
         } catch (error) {
           logger.error('Failed to auto-join session before sending message:', error);
           toast({
@@ -790,7 +1008,14 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
               selectedSession.id,
               taggedTeammate.userId,
               'manual_assign',
-              'manual_assign'
+              'manual_assign',
+              undefined,
+              {
+                conversationId:
+                  selectedSession.conversationId ||
+                  selectedSession.canonicalConversationId ||
+                  selectedSession.id
+              }
             );
 
             toast({
@@ -1002,6 +1227,9 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
               <h2 className="chat-title text-lg font-semibold truncate">
                 {displayName}
               </h2>
+              {getAssignedLabel(selectedSession) && (
+                <div className="chat-routing-note">{getAssignedLabel(selectedSession)}</div>
+              )}
               {routingContext && <div className="chat-routing-note">{routingContext.reason}</div>}
             </div>
           </div>
@@ -1124,7 +1352,16 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                       if (onAcceptSession) {
                         await onAcceptSession(selectedSession);
                       }
-                      await acceptAgentSession(selectedSession.widgetId, selectedSession.id);
+                      await acceptAgentSession(
+                        selectedSession.widgetId,
+                        selectedSession.id,
+                        {
+                          conversationId:
+                            selectedSession.conversationId ||
+                            selectedSession.canonicalConversationId ||
+                            selectedSession.id
+                        }
+                      );
                       toast({
                         title: "Chat Joined",
                         description: "You've been assigned to this chat",
@@ -1179,21 +1416,24 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                       {isResolving ? 'Closing...' : 'Close'}
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="bg-muted border-border p-3 w-72">
-                    <div className="flex flex-col gap-2">
-                      <div className="text-xs text-muted-foreground">Resolve & send CSAT</div>
+                  <DropdownMenuContent align="end" className="resolve-menu-content">
+                    <div className="flex flex-col gap-3">
+                      <div>
+                        <div className="text-sm font-semibold text-foreground">Close conversation</div>
+                        <div className="mt-1 text-xs text-muted-foreground">Add an optional close note for your team.</div>
+                      </div>
                       <Textarea
                         value={resolveNote}
                         onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setResolveNote(event.target.value)}
-                        placeholder="Optional internal note"
+                        placeholder="Optional close note"
                         rows={3}
-                        className="bg-muted border-border text-sm text-foreground"
+                        className="resolve-note-textarea"
                       />
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-2 pt-1">
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="text-foreground hover:bg-muted"
+                          className="rounded-full text-foreground hover:bg-muted"
                           onClick={() => {
                             setIsResolveMenuOpen(false);
                             setResolveNote("");
@@ -1204,7 +1444,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                         <Button
                           variant="default"
                           size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-500 text-white"
+                          className="rounded-full bg-[#171717] text-white shadow-none hover:bg-[#2a2926] dark:bg-white dark:text-[#171717] dark:hover:bg-slate-100"
                           disabled={isResolving}
                           onClick={async () => {
                             if (!selectedSession) return;
@@ -1213,7 +1453,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                               const note = resolveNote.trim();
                               if (note) {
                                 try {
-                                  await onSendMessage(note, true);
+                                  await onSendMessage(`Chat closed — ${note}`, true);
                                 } catch (error) {
                                   logger.error("Failed to send resolve note:", error);
                                 }
@@ -1226,7 +1466,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                             }
                           }}
                         >
-                          Resolve & send CSAT
+                          Close chat
                         </Button>
                       </div>
                     </div>
@@ -1238,15 +1478,22 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
           </div>
           {showReminderPicker && (
             <div className="chat-header-reminder">
-              <div className="text-xs text-muted-foreground">
-                Reminder ({timezoneLabel})
+              <div className="chat-reminder-copy">
+                <div className="chat-reminder-title">
+                  {lifecycleDraft === "waiting_customer" ? "Waiting on customer" : "Team follow-up"}
+                </div>
+                <div className="chat-reminder-description">
+                  {lifecycleDraft === "waiting_customer"
+                    ? "Mark this conversation as waiting for the customer. Add a reminder if the team should check back."
+                    : "Mark this conversation for internal follow-up. Add a reminder for when it should return to the team."}
+                </div>
               </div>
               <div className="chat-header-reminder-controls">
-                <input
-                  type="datetime-local"
+                <ReminderDateTimePicker
                   value={reminderDraft}
-                  onChange={(event) => setReminderDraft(event.target.value)}
-                  className="chat-reminder-input"
+                  onChange={setReminderDraft}
+                  timezoneLabel={timezoneLabel}
+                  disabled={isUpdatingLifecycle}
                 />
                 <Button
                   variant="default"
@@ -1255,7 +1502,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                   onClick={() => handleReminderSave(true)}
                   disabled={isUpdatingLifecycle}
                 >
-                  Save
+                  Set reminder
                 </Button>
                 <Button
                   variant="ghost"
@@ -1264,7 +1511,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                   onClick={() => handleReminderSave(false)}
                   disabled={isUpdatingLifecycle}
                 >
-                  No reminder
+                  {selectedSession?.reminderAt ? "Remove reminder" : "Continue without reminder"}
                 </Button>
                 <Button
                   variant="ghost"
@@ -1276,9 +1523,11 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                   }}
                   disabled={isUpdatingLifecycle}
                 >
+                  <X className="h-3.5 w-3.5" />
                   Cancel
                 </Button>
               </div>
+              <div className="chat-reminder-timezone">Times use {timezoneLabel}</div>
             </div>
           )}
         </div>
@@ -1301,7 +1550,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
     const isExpanded = expandedEmails[emailData.id] !== false; // Default to expanded
     
     return (
-      <div className="flex-1 overflow-y-scroll p-6">
+      <div className="flex-1 min-h-0 overflow-y-auto p-6">
         <div className="space-y-4">
           <div className="bg-muted/50 rounded-lg overflow-hidden">
             <div className="p-4 border-b border-border">
@@ -1508,37 +1757,28 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
               <div
                 className={`flex ${isUserMessage ? "justify-start" : "justify-end"} ${isSameSender(message, index, visibleMessages) ? "mt-1" : "mt-4"}`}
               >
-                {isUserMessage && !isSameSender(message, index, visibleMessages) && (
-                  <div className="w-8 h-8 rounded-full bg-muted/50 flex items-center justify-center mr-2 flex-shrink-0">
-                    <User className="h-4 w-4 text-muted-foreground" />
-                  </div>
-                )}
                 <div className="max-w-[78%]">
                   {!isSameSender(message, index, visibleMessages) && (
                     <div className="text-xs font-medium mb-1 flex items-center gap-2 text-muted-foreground">
-                      {message.sender === "visitor"
-                        ? selectedSession?.visitor.name || "Visitor"
-                        : message.sender === "bot"
-                        ? "System"
-                        : selectedSession?.agentName || "Agent"}
+                      {getMessageSenderLabel(message)}
                       <span>{formatTime(message.timestamp)}</span>
                     </div>
                   )}
                   <div
-                    className={`agent-chat-bubble p-3 rounded-lg shadow-md transition-all duration-200 ${
+                    className={`agent-chat-bubble p-3 rounded-lg shadow-sm transition-colors duration-200 ${
                       isUserMessage
-                        ? "bg-muted text-foreground dark:text-white"
+                        ? "visitor-message-bubble"
                         : message.sender === "bot"
-                        ? "bg-muted/50 text-foreground border border-border"
+                        ? "bot-message-bubble"
                         : message.isInternal
-                        ? "bg-amber-800/30 text-foreground dark:text-amber-50 border border-amber-700"
-                        : "bg-muted text-foreground dark:text-white"
+                        ? "internal-message-bubble"
+                        : "agent-message-bubble"
                     }`}
                   >
                     {message.isInternal && (
-                      <div className="text-xs text-amber-400 mb-1 flex items-center gap-1">
+                      <div className="internal-message-label">
                         <FileText className="h-3 w-3" />
-                        <span>Internal message</span>
+                        <span>{message.text.trim().toLowerCase().startsWith("chat closed") ? "Chat closed" : "Internal note"}</span>
                       </div>
                     )}
                     <div
@@ -1599,11 +1839,6 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
                     </div>
                   )}
                 </div>
-                {!isUserMessage && message.sender !== "bot" && !isSameSender(message, index, visibleMessages) && (
-                  <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center ml-2 flex-shrink-0">
-                    <User className="h-4 w-4 text-white" />
-                  </div>
-                )}
               </div>
             </div>
           );
@@ -1758,7 +1993,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
   const composerActionLabel = isInternalNote ? "Add note" : "Send";
 
   return (
-    <div className="agent-chat-panel flex flex-col h-full w-full min-w-0">
+    <div className="agent-chat-panel flex h-full min-h-0 w-full min-w-0 flex-col">
       {/* Header - Chat or Email */}
       {renderHeader()}
       
@@ -1766,7 +2001,7 @@ export const AgentChatPanel: React.FC<AgentChatPanelProps> = React.memo(({
       {isEmail ? (
         renderEmailContent()
       ) : (
-        <div className="chat-messages flex-1 overflow-y-scroll w-full">
+        <div className="chat-messages flex-1 min-h-0 overflow-y-auto w-full">
           {renderChatMessages()}
         </div>
       )}

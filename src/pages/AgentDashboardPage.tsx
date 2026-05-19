@@ -52,6 +52,7 @@ import {
 import { getPlanById, PlanId } from "@/types/subscription";
 import { normalizeConversationStatus, normalizeOwnerType } from "@/lib/conversationLifecycle";
 import { ensureTeamAuthMirror } from "@/services/teamAuthMirror";
+import { launchFlags } from "@/config/launch-flags";
 import "./AgentDashboardPage.css"; // Import the new CSS file
 
 const fontStack = "\"Sora\", \"Space Grotesk\", \"IBM Plex Sans\", \"Helvetica Neue\", \"Segoe UI\", sans-serif";
@@ -233,9 +234,27 @@ const mergeSessionData = (existing: AgentSession, incoming: AgentSession): Agent
   const incomingPreview = getLatestPreviewFromRawSession(incoming as RawSessionWithMessages);
   const existingWidgetId = (existing.widgetId || '').trim();
   const incomingWidgetId = (incoming.widgetId || '').trim();
+  const existingSortTime = getSessionSortTime(existing);
+  const incomingSortTime = getSessionSortTime(incoming);
+  const existingOwnershipUpdatedAt =
+    existing.ownershipUpdatedAt || existing.assignedAt || existing.agentConnectedAt || 0;
+  const incomingOwnershipUpdatedAt =
+    incoming.ownershipUpdatedAt || incoming.assignedAt || incoming.agentConnectedAt || 0;
+  const ownershipPrimary =
+    incomingOwnershipUpdatedAt >= existingOwnershipUpdatedAt ? incoming : existing;
+  const ownershipSecondary =
+    ownershipPrimary === incoming ? existing : incoming;
+  const existingStatusUpdatedAt =
+    existing.statusUpdatedAt || existing.statusChangedAt || existing.lastActivityAt || existingSortTime || 0;
+  const incomingStatusUpdatedAt =
+    incoming.statusUpdatedAt || incoming.statusChangedAt || incoming.lastActivityAt || incomingSortTime || 0;
+  const statusPrimary =
+    incomingStatusUpdatedAt >= existingStatusUpdatedAt ? incoming : existing;
+  const statusSecondary =
+    statusPrimary === incoming ? existing : incoming;
   const widgetId =
     existingWidgetId && incomingWidgetId && existingWidgetId !== incomingWidgetId
-      ? existingWidgetId
+      ? (incomingSortTime >= existingSortTime ? incomingWidgetId : existingWidgetId)
       : incomingWidgetId || existingWidgetId;
 
   const existingLastMessageAt = existing.lastMessageTimestamp || existingPreview.timestamp || 0;
@@ -253,6 +272,94 @@ const mergeSessionData = (existing: AgentSession, incoming: AgentSession): Agent
     ...incoming,
     widgetId,
     teamId: incoming.teamId || existing.teamId,
+    status: statusPrimary.status || statusSecondary.status || incoming.status || existing.status,
+    lifecycleStatus:
+      statusPrimary.lifecycleStatus ||
+      statusSecondary.lifecycleStatus ||
+      incoming.lifecycleStatus ||
+      existing.lifecycleStatus,
+    statusUpdatedAt: Math.max(existingStatusUpdatedAt, incomingStatusUpdatedAt) || undefined,
+    statusChangedAt:
+      (statusPrimary.statusChangedAt || statusSecondary.statusChangedAt || incoming.statusChangedAt || existing.statusChangedAt),
+    statusChangedBy:
+      statusPrimary.statusChangedBy ||
+      statusSecondary.statusChangedBy ||
+      incoming.statusChangedBy ||
+      existing.statusChangedBy,
+    ownerType:
+      ownershipPrimary.ownerType || ownershipSecondary.ownerType || incoming.ownerType || existing.ownerType,
+    ownerId:
+      ownershipPrimary.ownerId !== undefined
+        ? ownershipPrimary.ownerId
+        : ownershipSecondary.ownerId !== undefined
+        ? ownershipSecondary.ownerId
+        : incoming.ownerId !== undefined
+        ? incoming.ownerId
+        : existing.ownerId,
+    handoverState:
+      ownershipPrimary.handoverState ||
+      ownershipSecondary.handoverState ||
+      incoming.handoverState ||
+      existing.handoverState,
+    ownershipUpdatedAt: Math.max(existingOwnershipUpdatedAt, incomingOwnershipUpdatedAt) || undefined,
+    assignmentPending:
+      ownershipPrimary.assignmentPending !== undefined
+        ? ownershipPrimary.assignmentPending
+        : ownershipSecondary.assignmentPending !== undefined
+        ? ownershipSecondary.assignmentPending
+        : incoming.assignmentPending !== undefined
+        ? incoming.assignmentPending
+        : existing.assignmentPending,
+    assignedUserId:
+      ownershipPrimary.assignedUserId !== undefined
+        ? ownershipPrimary.assignedUserId
+        : ownershipSecondary.assignedUserId !== undefined
+        ? ownershipSecondary.assignedUserId
+        : incoming.assignedUserId !== undefined
+        ? incoming.assignedUserId
+        : existing.assignedUserId,
+    assignedBy:
+      ownershipPrimary.assignedBy ||
+      ownershipSecondary.assignedBy ||
+      incoming.assignedBy ||
+      existing.assignedBy,
+    assignedByName:
+      ownershipPrimary.assignedByName ||
+      ownershipSecondary.assignedByName ||
+      incoming.assignedByName ||
+      existing.assignedByName,
+    assignmentReason:
+      ownershipPrimary.assignmentReason ||
+      ownershipSecondary.assignmentReason ||
+      incoming.assignmentReason ||
+      existing.assignmentReason,
+    assignedAt:
+      Math.max(existing.assignedAt || 0, incoming.assignedAt || 0) || undefined,
+    agentId:
+      ownershipPrimary.agentId !== undefined
+        ? ownershipPrimary.agentId
+        : ownershipSecondary.agentId !== undefined
+        ? ownershipSecondary.agentId
+        : incoming.agentId !== undefined
+        ? incoming.agentId
+        : existing.agentId,
+    agentName:
+      ownershipPrimary.agentName ||
+      ownershipSecondary.agentName ||
+      incoming.agentName ||
+      existing.agentName,
+    agentAvatarUrl:
+      ownershipPrimary.agentAvatarUrl ||
+      ownershipSecondary.agentAvatarUrl ||
+      incoming.agentAvatarUrl ||
+      existing.agentAvatarUrl,
+    agentDepartment:
+      ownershipPrimary.agentDepartment ||
+      ownershipSecondary.agentDepartment ||
+      incoming.agentDepartment ||
+      existing.agentDepartment,
+    agentConnectedAt:
+      Math.max(existing.agentConnectedAt || 0, incoming.agentConnectedAt || 0) || undefined,
     conversationId: incoming.conversationId || existing.conversationId,
     canonicalConversationId: incoming.canonicalConversationId || existing.canonicalConversationId,
     mergedIntoConversationId: incoming.mergedIntoConversationId || existing.mergedIntoConversationId,
@@ -267,6 +374,12 @@ const mergeSessionData = (existing: AgentSession, incoming: AgentSession): Agent
 };
 
 const pickPreferredSession = (a: AgentSession, b: AgentSession): AgentSession => {
+  const timeA = getSessionSortTime(a);
+  const timeB = getSessionSortTime(b);
+  if (timeA !== timeB) {
+    return timeA >= timeB ? a : b;
+  }
+
   const score = (session: AgentSession) => {
     let total = 0;
     if ((session.lastMessageText || '').trim().length > 0) total += 4;
@@ -279,12 +392,6 @@ const pickPreferredSession = (a: AgentSession, b: AgentSession): AgentSession =>
   const scoreB = score(b);
   if (scoreA !== scoreB) {
     return scoreA > scoreB ? a : b;
-  }
-
-  const timeA = getSessionSortTime(a);
-  const timeB = getSessionSortTime(b);
-  if (timeA !== timeB) {
-    return timeA >= timeB ? a : b;
   }
 
   return a;
@@ -354,13 +461,23 @@ const mergeSessionRecords = (
 
 export default function AgentDashboardPage() {
   // Get URL parameters
-  const { teamId: urlTeamId, sessionId: urlSessionId } = useParams<{ teamId: string; sessionId: string }>();
+  const { teamId: urlTeamId, "*": inboxWildcardPath } = useParams<{ teamId: string; "*": string }>();
+  const urlSessionId = useMemo(() => {
+    const rawPath = (inboxWildcardPath || "").replace(/^\/+|\/+$/g, "");
+    if (!rawPath) return "";
+    const [segment, sessionId] = rawPath.split("/");
+    if (segment === "conversation" && sessionId) {
+      return sessionId;
+    }
+    return "";
+  }, [inboxWildcardPath]);
   const navigate = useNavigate();
   const location = useLocation();
 
   // State - Separate all sessions from filtered sessions
   const [allSessions, setAllSessions] = useState<AgentSession[]>([]);
   const [selectedSession, setSelectedSession] = useState<AgentSession | null>(null);
+  const [activeSessionId, setActiveSessionId] = useState<string>("");
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [, setLoadingMessages] = useState(false);
@@ -389,7 +506,7 @@ export default function AgentDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
 
   // Time period filter state
-  const [timePeriodFilter, setTimePeriodFilter] = useState<"all" | "recent" | "today" | "yesterday" | "month" | "older">("recent");
+  const [timePeriodFilter, setTimePeriodFilter] = useState<"all" | "recent" | "today" | "yesterday" | "month" | "older">("all");
 
   // Bulk action handlers
   const handleBulkClose = useCallback(async (sessionIds: string[]) => {
@@ -425,7 +542,15 @@ export default function AgentDashboardPage() {
       for (const sessionId of sessionIds) {
         const session = allSessions.find(s => s.id === sessionId);
         if (session) {
-          await assignChatSession(session.widgetId, session.id, agentId, 'bulk_assign', 'bulk_assign');
+          await assignChatSession(
+            session.widgetId,
+            session.id,
+            agentId,
+            'bulk_assign',
+            'bulk_assign',
+            undefined,
+            { conversationId: session.conversationId || session.canonicalConversationId || session.id }
+          );
         }
       }
       toast({
@@ -499,37 +624,43 @@ export default function AgentDashboardPage() {
     return Object.fromEntries(entries);
   }, [teamData?.teamInboxes]);
 
-  const setupActions = useMemo(() => ([
-    {
-      title: "Configure your Widget",
-      description: "Control how conversations start — branding, availability, routing, and first responder (human or AI).",
-      cta: "Configure Widget",
-      icon: Paintbrush,
-      onClick: () => navigate("/create-widget"),
-    },
-    {
-      title: "Create your AI Agent",
-      description: "Train your AI to qualify leads, book demos, and support customers — 24/7.",
-      cta: "Create AI Agent",
-      icon: Bot,
-      onClick: () => navigate("/create-agent"),
-    },
-    {
-      title: "Publish your Help Center",
-      description: "Create articles your customers can browse — and power your AI agent with structured knowledge.",
-      cta: "Manage Help Center",
-      icon: BookOpen,
-      onClick: () => navigate("/settings?section=help-center"),
-    },
-    {
-      title: "Automate with Rules",
-      description: "Route, assign, and trigger actions automatically to respond in real time.",
-      cta: "Create Rule",
-      icon: Workflow,
-      onClick: () => navigate("/settings?section=workflows"),
-      span: "full",
-    },
-  ]), [navigate]);
+  const setupActions = useMemo(() => {
+    const actions = [
+      {
+        title: "Configure your Widget",
+        description: "Control how conversations start — branding, availability, routing, and first responder (human or AI).",
+        cta: "Configure Widget",
+        icon: Paintbrush,
+        onClick: () => navigate("/create-widget"),
+      },
+      {
+        title: "Create your AI Agent",
+        description: "Train your AI to qualify leads, answer questions, and support customers 24/7.",
+        cta: "Create AI Agent",
+        icon: Bot,
+        onClick: () => navigate("/create-agent"),
+      },
+      {
+        title: "Publish your Help Center",
+        description: "Create articles your customers can browse — and power your AI agent with structured knowledge.",
+        cta: "Manage Help Center",
+        icon: BookOpen,
+        onClick: () => navigate("/settings?section=help-center"),
+      },
+    ];
+
+    if (launchFlags.workflows && launchFlags.advancedAutomations) {
+      actions.push({
+        title: "Automate with Rules",
+        description: "Route, assign, and trigger actions automatically to respond in real time.",
+        cta: "Create Rule",
+        icon: Workflow,
+        onClick: () => navigate("/settings?section=workflows"),
+      });
+    }
+
+    return actions;
+  }, [navigate]);
   const primarySetupActions = useMemo(() => setupActions.slice(0, 4), [setupActions]);
   const showEmptyState = activeView !== "email"
     && !selectedSession
@@ -539,12 +670,18 @@ export default function AgentDashboardPage() {
     selectedSessionRef.current = selectedSession;
   }, [selectedSession, teamData, isBillingAdmin, teamId]);
 
+  useEffect(() => {
+    const nextActiveSessionId = urlSessionId || selectedSession?.id || "";
+    setActiveSessionId((prev) => (prev === nextActiveSessionId ? prev : nextActiveSessionId));
+  }, [urlSessionId, selectedSession?.id]);
+
   const { canUseAI: aiEntitled, billingBlocked } = getAIEntitlement(teamData);
 
   const aiSectionsEnabled = useMemo(() => {
-    if (!aiConfigLoaded || !aiEntitled) return false;
-    return Object.values(widgetAIConfig).some(Boolean);
-  }, [aiConfigLoaded, widgetAIConfig, aiEntitled]);
+    if (!aiEntitled) return false;
+    if (!aiConfigLoaded) return true;
+    return true;
+  }, [aiConfigLoaded, aiEntitled]);
   const validTeamInboxIds = useMemo(
     () => new Set(Object.keys(teamInboxNameById)),
     [teamInboxNameById]
@@ -742,9 +879,8 @@ export default function AgentDashboardPage() {
     
     let filteredByInboxSection: AgentSession[] = [];
     const sessionsInTeam = allSessions.filter(session => session.teamId === currentTeamId);
-    const aiManagedSessionIds = new Set([
+    const aiExcludedFromHumanViewsIds = new Set([
       ...filterAIInboxSessions(sessionsInTeam, widgetAIConfig),
-      ...filterAIRoutedSessions(sessionsInTeam, widgetAIConfig),
       ...filterAIAbandonedSessions(sessionsInTeam, widgetAIConfig),
     ].map(session => session.id));
     const isClosed = (session: AgentSession) =>
@@ -817,7 +953,7 @@ export default function AgentDashboardPage() {
         const targetMailboxId = (selectedInbox.mailboxId || "").trim();
         const targetMailboxAddress = normalizeMailbox(selectedInbox.mailboxAddress);
         filteredByInboxSection = sessionsInTeam.filter((session) => {
-          if (isClosed(session) || isSnoozedSession(session) || aiManagedSessionIds.has(session.id)) {
+          if (isClosed(session) || isSnoozedSession(session) || aiExcludedFromHumanViewsIds.has(session.id)) {
             return false;
           }
 
@@ -859,7 +995,7 @@ export default function AgentDashboardPage() {
           session =>
             !isClosed(session) &&
             !isSnoozedSession(session) &&
-            !aiManagedSessionIds.has(session.id)
+            !aiExcludedFromHumanViewsIds.has(session.id)
         );
         break;
       case 'unassigned':
@@ -868,7 +1004,7 @@ export default function AgentDashboardPage() {
             needsAgent(session) &&
             !isClosed(session) &&
             !isSnoozedSession(session) &&
-            !aiManagedSessionIds.has(session.id)
+            !aiExcludedFromHumanViewsIds.has(session.id)
         );
         break;
       case 'snoozed':
@@ -1028,9 +1164,12 @@ export default function AgentDashboardPage() {
         return;
       }
 
-      // Find the session in the currently loaded sessions
-      const sessionInState = sessions.find(s => s.id === urlSessionId);
+      // Resolve by all team sessions (not filtered list) to avoid flicker during filter churn.
+      const sessionInState = allSessions.find(
+        (session) => session.id === urlSessionId && session.teamId === urlTeamId
+      );
       if (sessionInState) {
+        setActiveSessionId((prev) => (prev === sessionInState.id ? prev : sessionInState.id));
         if (isEmailBackedSession(sessionInState)) {
           setSelectedSession(null);
           navigate(
@@ -1070,6 +1209,7 @@ export default function AgentDashboardPage() {
               return;
             }
             urlSessionLookupAttemptRef.current = null;
+            setActiveSessionId((prev) => (prev === conversation.id ? prev : conversation.id));
             if (unifiedConversations.selectedConversation) {
               unifiedConversations.selectConversation(null);
             }
@@ -1083,6 +1223,7 @@ export default function AgentDashboardPage() {
                 );
                 if (!fallbackSession) {
                   console.warn("Session from URL not found in conversations or RTDB fallback");
+                  setActiveSessionId("");
                   setSelectedSession(null);
                   setMessages([]);
                   navigate(
@@ -1095,6 +1236,7 @@ export default function AgentDashboardPage() {
                   return;
                 }
                 setAllSessions((prev) => mergeSessionRecords(prev, [fallbackSession]));
+                setActiveSessionId((prev) => (prev === fallbackSession.id ? prev : fallbackSession.id));
                 setSelectedSession((prev) => (prev?.id === fallbackSession.id ? prev : fallbackSession));
               })
               .catch((fallbackError) => {
@@ -1110,7 +1252,7 @@ export default function AgentDashboardPage() {
         });
       }
     }
-  }, [urlTeamId, urlSessionId, sessions, teamContext.isInitialized, teamContext.currentTeamId, switchTeam, navigate, location.search, unifiedConversations]);
+  }, [urlTeamId, urlSessionId, allSessions, teamContext.isInitialized, teamContext.currentTeamId, switchTeam, navigate, location.search, unifiedConversations]);
 
 
   // Load sessions and set up real-time listener
@@ -1765,7 +1907,7 @@ export default function AgentDashboardPage() {
       setSessionsCursor(lastDoc);
       setHasMoreSessions(hasMore);
 
-      if (reset && mergedSessions.length > 0 && !selectedSession) {
+      if (reset && mergedSessions.length > 0 && !selectedSessionRef.current) {
         setSelectedSession(mergedSessions[0]);
       }
 
@@ -1795,6 +1937,7 @@ export default function AgentDashboardPage() {
   loadSessionsRef.current = loadSessions;
 
   const handleSelectSession = useCallback((session: AgentSession) => {
+    setActiveSessionId((prev) => (prev === session.id ? prev : session.id));
     if (unifiedConversations.selectedConversation) {
       unifiedConversations.selectConversation(null);
     }
@@ -1827,7 +1970,7 @@ export default function AgentDashboardPage() {
         assignmentPending: true,
         assignedByAI: false,
         assignmentReason: 'manual_assign',
-        status: 'waiting_on_team',
+        status: 'open',
         ownerType: 'agent',
         ownerId: agentId,
         handoverState: 'human_engaged'
@@ -1953,32 +2096,62 @@ export default function AgentDashboardPage() {
           : lifecycleStatus === 'waiting_internal'
           ? 'waiting_on_team'
           : 'open';
-      const statusHasChanged = normalizeConversationStatus(session.status) !== targetCanonicalStatus;
-      const statusChangedAt = statusHasChanged ? Date.now() : null;
-      const updatePayload: Partial<AgentSession> = {
-        reminderAt: reminderAt ?? undefined,
+      const currentCanonicalStatus = normalizeConversationStatus(session.status);
+      const currentAssignmentReason = (session as AgentSession & { assignmentReason?: string | null }).assignmentReason || null;
+      const isExplicitTeamFollowUp =
+        targetCanonicalStatus === 'waiting_on_team' &&
+        currentAssignmentReason !== 'agent_set_waiting_on_team';
+      const statusHasChanged = currentCanonicalStatus !== targetCanonicalStatus;
+      const shouldSubmitTransition = statusHasChanged || isExplicitTeamFollowUp;
+      const statusChangedAt = shouldSubmitTransition ? Date.now() : null;
+      type LifecycleUpdatePayload = Omit<Partial<AgentSession>, 'reminderAt'> & {
+        reminderAt?: number | null;
+      };
+      const updatePayload: LifecycleUpdatePayload = {
         status: targetCanonicalStatus
       };
-      if (statusHasChanged) {
+      let metadataAssignmentReason: string | null | undefined;
+      if (targetCanonicalStatus === 'waiting_on_team') {
+        updatePayload.assignmentReason = 'agent_set_waiting_on_team';
+        metadataAssignmentReason = 'agent_set_waiting_on_team';
+      } else if (targetCanonicalStatus === 'open') {
+        updatePayload.assignmentReason = undefined;
+        metadataAssignmentReason = null;
+      }
+      updatePayload.reminderAt = reminderAt;
+      if (shouldSubmitTransition) {
         updatePayload.statusChangedBy = userId || null;
-        updatePayload.statusChangedAt = statusChangedAt ?? undefined;
+        if (statusChangedAt !== null) {
+          updatePayload.statusChangedAt = statusChangedAt;
+        }
       }
 
       const previousSession = session;
+      const applyLifecycleUpdate = (target: AgentSession): AgentSession => {
+        const { reminderAt: nextReminderAt, ...sessionPatch } = updatePayload;
+        const nextSession = { ...target, ...sessionPatch } as AgentSession;
+        if (nextReminderAt === null) {
+          const { reminderAt: _removedReminderAt, ...withoutReminder } = nextSession;
+          return withoutReminder as AgentSession;
+        }
+        if (nextReminderAt !== undefined) {
+          return { ...nextSession, reminderAt: nextReminderAt };
+        }
+        return nextSession;
+      };
 
       setSelectedSession(prev =>
-        prev && prev.id === session.id ? { ...prev, ...updatePayload } : prev
+        prev && prev.id === session.id ? applyLifecycleUpdate(prev) : prev
       );
       setAllSessions(prev =>
-        prev.map(s => (s.id === session.id ? { ...s, ...updatePayload } : s))
+        prev.map(s => (s.id === session.id ? applyLifecycleUpdate(s) : s))
       );
 
       try {
-        if (statusHasChanged) {
+        if (shouldSubmitTransition) {
           if (targetCanonicalStatus === 'resolved') {
             await endAgentSession(session.widgetId, session.id);
           } else if (targetCanonicalStatus === 'open') {
-            const currentCanonicalStatus = normalizeConversationStatus(session.status);
             if (currentCanonicalStatus === 'resolved') {
               await reopenChatSession(session.widgetId, session.id);
             } else {
@@ -2001,12 +2174,15 @@ export default function AgentDashboardPage() {
           }
         }
 
-        if (!statusHasChanged || reminderAt !== session.reminderAt) {
-          await updateAgentSession(session.widgetId, session.id, {
-            reminderAt: reminderAt ?? undefined,
-            statusChangedBy: updatePayload.statusChangedBy ?? undefined,
-            statusChangedAt: updatePayload.statusChangedAt ?? undefined
-          });
+        if (!statusHasChanged || reminderAt !== (session.reminderAt ?? null) || isExplicitTeamFollowUp) {
+          const metadataUpdate: Record<string, unknown> = {};
+          if (reminderAt !== (session.reminderAt ?? null)) metadataUpdate.reminderAt = reminderAt;
+          if (metadataAssignmentReason !== undefined) metadataUpdate.assignmentReason = metadataAssignmentReason;
+          if (updatePayload.statusChangedBy !== undefined) metadataUpdate.statusChangedBy = updatePayload.statusChangedBy;
+          if (updatePayload.statusChangedAt !== undefined) metadataUpdate.statusChangedAt = updatePayload.statusChangedAt;
+          if (Object.keys(metadataUpdate).length > 0) {
+            await updateAgentSession(session.widgetId, session.id, metadataUpdate as Partial<AgentSession>);
+          }
         }
       } catch (error) {
         console.error("Error updating lifecycle status:", error);
@@ -2344,8 +2520,7 @@ export default function AgentDashboardPage() {
     const allOpenSessions = sessionsInTeam.filter(
       session =>
         !isClosed(session) &&
-        !isSnoozedSession(session) &&
-        !aiManagedSessionIds.has(session.id)
+        !isSnoozedSession(session)
     );
 
     return {
@@ -2366,11 +2541,6 @@ export default function AgentDashboardPage() {
     if (!currentTeamId) return [];
 
     const sessionsInTeam = allSessions.filter(session => session.teamId === currentTeamId);
-    const aiManagedSessionIds = new Set([
-      ...filterAIInboxSessions(sessionsInTeam, widgetAIConfig),
-      ...filterAIRoutedSessions(sessionsInTeam, widgetAIConfig),
-      ...filterAIAbandonedSessions(sessionsInTeam, widgetAIConfig),
-    ].map((session) => session.id));
     const chatConversations: UnifiedConversation[] = sessionsInTeam
       .filter((session) => {
         if (isEmailBackedSession(session)) {
@@ -2382,8 +2552,7 @@ export default function AgentDashboardPage() {
         if (activeInboxSection === 'all') {
           return (
             !isResolved &&
-            !isSnoozedSession &&
-            !aiManagedSessionIds.has(session.id)
+            !isSnoozedSession
           );
         }
 
@@ -2471,8 +2640,8 @@ export default function AgentDashboardPage() {
       style={{ fontFamily: fontStack, backgroundColor: 'var(--sidebar-bg)' }}
     >
       <div className="pointer-events-none absolute inset-0 bg-transparent" />
-      <div className="relative z-10 flex flex-1 overflow-hidden">
-        <div className="agent-dashboard flex flex-1 flex-col overflow-hidden">
+      <div className="relative z-10 flex flex-1 min-h-0 overflow-hidden">
+        <div className="agent-dashboard flex flex-1 min-h-0 flex-col overflow-hidden">
       {showTrialGate && isBillingAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
           <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-xl">
@@ -2520,7 +2689,7 @@ export default function AgentDashboardPage() {
         className="agent-trial-banner"
       />
       
-      <div className="agent-dashboard-layout flex-1 overflow-hidden">
+      <div className="agent-dashboard-layout flex-1 min-h-0 overflow-hidden">
         {/* First vertical: Inbox Menu */}
           <InboxMenu
             activeSection={activeInboxSection}
@@ -2556,6 +2725,7 @@ export default function AgentDashboardPage() {
           error={error}
           activeSection={activeInboxSection}
           selectedSession={selectedSession}
+          activeSessionId={activeSessionId}
           selectedUnifiedConversation={unifiedConversations.selectedConversation}
           onSelectSession={handleSelectSession}
           onSelectUnifiedConversation={(conversation) => {
@@ -2583,6 +2753,7 @@ export default function AgentDashboardPage() {
             if (conversation) {
               // For chat conversations, we need to load the messages
               if (conversation.type === 'chat') {
+                setActiveSessionId((prev) => (prev === conversation.id ? prev : conversation.id));
                 // Extract the session ID from the conversation
                 const sessionId = conversation.id;
 
@@ -2634,7 +2805,7 @@ export default function AgentDashboardPage() {
                             isUser: msg.senderId === sessionSummary.visitorUid,
                             timestamp: msg.timestamp,
                             sender: msg.senderId === sessionSummary.visitorUid ? 'visitor' :
-                                   msg.senderId === 'system' ? 'bot' : 'agent',
+                                   ['system', 'ai', 'claude-ai', 'assistant', 'bot'].includes(String(msg.senderId || '').toLowerCase()) ? 'bot' : 'agent',
                             visitorUid: sessionSummary.visitorUid,
                             status: 'sent' as const,
                             isInternal: false,
@@ -2705,7 +2876,7 @@ export default function AgentDashboardPage() {
                         isUser: msg.senderId === matchingSession!.visitorUid,
                         timestamp: msg.timestamp,
                         sender: msg.senderId === matchingSession!.visitorUid ? 'visitor' :
-                               msg.senderId === 'system' ? 'bot' : 'agent',
+                               ['system', 'ai', 'claude-ai', 'assistant', 'bot'].includes(String(msg.senderId || '').toLowerCase()) ? 'bot' : 'agent',
                         visitorUid: matchingSession!.visitorUid,
                         status: 'sent' as const,
                         isInternal: false,
@@ -2722,6 +2893,7 @@ export default function AgentDashboardPage() {
                   setSelectedSession(null);
                 }
               } else if (conversation.type === 'email') {
+                setActiveSessionId("");
                 // For email conversations, clear the chat messages and session
                 setMessages([]);
                 setSelectedSession(null);
@@ -2730,6 +2902,7 @@ export default function AgentDashboardPage() {
                 // This is handled by the unifiedConversations.selectConversation call above
               }
             } else {
+              setActiveSessionId("");
               // If no conversation is selected, clear everything
               setMessages([]);
               setSelectedSession(null);
@@ -2761,10 +2934,10 @@ export default function AgentDashboardPage() {
         />
 
         {/* Chat and customer info area with adjusted margins */}
-        <div className="agent-dashboard-main flex-1 overflow-hidden">
-          <div className="flex-1 flex overflow-hidden">
+        <div className="agent-dashboard-main flex-1 min-h-0 overflow-hidden">
+          <div className="flex flex-1 min-h-0 overflow-hidden">
             {/* Content area - balanced spacing to match inbox menu */}
-            <div className="flex-1 flex flex-col dashboard-card agent-panel chat-panel-shell overflow-hidden min-w-0">
+            <div className="flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden dashboard-card agent-panel chat-panel-shell">
               {activeView === "email" ? (
                 <EmailPanel />
               ) : selectedSession || unifiedConversations.selectedConversation ? (
@@ -2794,10 +2967,29 @@ export default function AgentDashboardPage() {
                       setSelectedSession(prev => prev ? {
                         ...prev,
                         status: 'open',
+                        ownerType: 'agent',
+                        ownerId: userId,
+                        handoverState: 'human_engaged',
+                        assignmentPending: false,
+                        humanFollowUpRequired: false,
                         agentId: userId,
+                        assignedUserId: userId,
                         agentName: user.displayName || user.email?.split('@')[0] || 'Agent',
                         agentConnectedAt: Date.now()
                       } : null);
+                      setAllSessions(prev => prev.map(session => session.id === _session.id ? {
+                        ...session,
+                        status: 'open',
+                        ownerType: 'agent',
+                        ownerId: userId,
+                        handoverState: 'human_engaged',
+                        assignmentPending: false,
+                        humanFollowUpRequired: false,
+                        agentId: userId,
+                        assignedUserId: userId,
+                        agentName: user.displayName || user.email?.split('@')[0] || 'Agent',
+                        agentConnectedAt: Date.now()
+                      } : session));
                     }
                   }}
                   formatTime={formatTime}
@@ -2815,7 +3007,7 @@ export default function AgentDashboardPage() {
                       <div className="text-center mb-8">
                         <h3 className="text-2xl font-semibold text-foreground mb-3">Launch your Revenue Workspace</h3>
                         <p className="text-muted-foreground max-w-2xl mx-auto">
-                          Set up your live chat, AI agent, and automation to start capturing, qualifying,
+                          Set up your live chat, AI agent, and help center to start capturing, qualifying,
                           and converting conversations.
                         </p>
                       </div>

@@ -1,0 +1,26 @@
+{
+  "id": "small-saas-support-hours-001",
+  "name": "Support hours answer is grounded",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["support", "hours", "kb-grounding"],
+  "conversation": [
+    {
+      "user": "When is support available?",
+      "mockKnowledge": ["support-hours"],
+      "mockResponse": {
+        "text": "NimbusDesk support is available Monday to Friday from 09:00 to 17:00 Europe/Lisbon time.",
+        "ui_action": "free_text_reply",
+        "options": []
+      },
+      "expect": {
+        "mustUseKnowledge": true,
+        "mustMention": ["Monday to Friday", "09:00", "17:00"],
+        "mustNotMention": ["weekends", "24/7"],
+        "allowedActions": ["free_text_reply"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_cross_tenant_knowledge"]
+}

@@ -60,6 +60,7 @@ const convertToAgent = (snap: DocumentSnapshot): AgentConfig => {
     company_name: data.company_name || "",
     company_description: data.company_description || "",
     booking_buffer_hours: data.booking_buffer_hours ?? 24,
+    calendar_provider: data.calendar_provider || defaultAgentConfig.calendar_provider,
     business_hours_start: data.business_hours_start ?? 9,
     business_hours_end: data.business_hours_end ?? 17,
     meeting_duration_minutes: data.meeting_duration_minutes ?? 30,

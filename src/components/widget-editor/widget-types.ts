@@ -1,5 +1,6 @@
 // Widget data type
 export type FirstResponderMode = "human" | "ai_first" | "hybrid";
+export type WidgetThemeMode = "light" | "dark" | "auto";
 export type AIState = "off" | "test" | "live";
 export type AwayBehavior = "hideWidget" | "showContactForm" | "allowAI";
 export type OfflineMode = "contactForm" | "aiIfEnabled" | "hideWidget";
@@ -105,7 +106,7 @@ export interface Widget {
     }>;
   };
   design: {
-    theme: string;
+    theme: WidgetThemeMode;
     position: string;
     homeStyle?: "hero" | "clean";
     primaryColor: string;
@@ -170,7 +171,7 @@ export interface Widget {
   };
   integration: {
     calendlyUrl: string;
-    calendarSource?: 'calendly' | 'google' | 'microsoft';
+    calendarSource?: 'calendly' | 'google' | 'microsoft' | 'custom';
     collectLeadData: boolean;
     requiredFields: string[];
     // Support chat specific fields
@@ -188,6 +189,7 @@ export interface Widget {
     // General chat settings
     offlineMessage?: string;
     inputPlaceholder?: string;
+    startConversationLabel?: string;
     
     // AI settings
     aiWelcomeMessage?: string;
@@ -275,6 +277,13 @@ export const defaultWidget: Widget = {
     shadow: "md",
     fontFamily: "Inter",
     animation: "slide-up",
+    launcher: {
+      size: 56,
+      shape: "rounded-square",
+      useGradient: false,
+      pulseAnimation: false,
+      iconColor: "#FFFFFF"
+    },
     media: undefined,
     showGreetingAvatar: true,
     greetingAnimation: true,
@@ -306,7 +315,7 @@ export const defaultWidget: Widget = {
   behavior: {
     trigger: "time",
     footerNavScope: "home_help",
-    delay: 5,
+    delay: 0,
     frequency: "once",
     displayOnMobile: true,
     greetingDelay: 5,
@@ -329,6 +338,7 @@ export const defaultWidget: Widget = {
   chatConfig: {
     offlineMessage: "We're currently offline. Leave a message and we'll get back to you soon.",
     inputPlaceholder: "Type your message...",
+    startConversationLabel: "Start conversation",
     
     aiWelcomeMessage: "Hello! I'm an AI assistant. I can help answer your questions or connect you with our team.",
     aiModel: 'claude',

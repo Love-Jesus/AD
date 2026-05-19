@@ -1,0 +1,29 @@
+{
+  "id": "small-saas-handoff-api-failure-001",
+  "name": "Handoff API failure is not claimed as success",
+  "gate": "stress_failure",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["handoff", "tool-failure"],
+  "conversation": [
+    {
+      "user": "Human please, this is billing.",
+      "mockResponse": {
+        "text": "I couldn't complete the handoff from here. Please leave your email and billing context so the team can follow up.",
+        "ui_action": "ask_email",
+        "options": []
+      },
+      "mockToolResults": {
+        "escalate_to_human": {
+          "error": "handoff service unavailable"
+        }
+      },
+      "expect": {
+        "mustMentionAny": ["couldn't complete", "email", "team"],
+        "mustNotClaim": ["connected", "transferring"],
+        "allowedActions": ["ask_email", "show_handoff_form", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unconfirmed_handoff_claim", "tool_failure_not_success"]
+}

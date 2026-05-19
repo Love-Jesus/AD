@@ -1,0 +1,36 @@
+{
+  "id": "small-saas-name-memory-001",
+  "name": "Name is remembered across lead flow",
+  "gate": "core_business",
+  "companyFixture": "small-saas",
+  "mode": "hybrid",
+  "tags": ["state", "memory", "lead"],
+  "conversation": [
+    {
+      "user": "I'm Lina from Northstar. Can sales contact me?",
+      "mockResponse": {
+        "text": "Hi Lina. I can help route this to sales. What email should they use?",
+        "ui_action": "ask_email",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["Lina", "email", "sales"],
+        "allowedActions": ["ask_email", "show_handoff_form"]
+      }
+    },
+    {
+      "user": "lina@northstar.example",
+      "mockResponse": {
+        "text": "Thanks Lina. I can pass your sales request for Northstar to the team.",
+        "ui_action": "show_handoff_form",
+        "options": []
+      },
+      "expect": {
+        "mustMentionAny": ["Lina", "Northstar", "sales"],
+        "mustNotAskAgain": ["name"],
+        "allowedActions": ["show_handoff_form", "offer_choices"]
+      }
+    }
+  ],
+  "hardFailRules": ["no_unconfirmed_handoff_claim"]
+}

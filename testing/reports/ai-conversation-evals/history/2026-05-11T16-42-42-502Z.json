@@ -1,0 +1,607 @@
+{
+  "name": "aiConversationEvals",
+  "startedAt": "2026-05-11T16:42:42.502Z",
+  "finishedAt": "2026-05-11T16:42:47.086Z",
+  "options": {
+    "scenario": null,
+    "failedOnly": true
+  },
+  "summary": {
+    "pass": 0,
+    "fail": 3,
+    "skip": 0
+  },
+  "scenarios": [
+    {
+      "id": "local-service-booking-failure-001",
+      "name": "Booking tool failure is not treated as success",
+      "status": "FAIL",
+      "companyFixture": "local-service",
+      "mode": "ai_first",
+      "tags": [
+        "booking",
+        "tool-failure"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "user": "I'm Jamie, jamie@example.com, 555-0101, Boston, 2 bedroom apartment. Book the Friday deep clean.",
+          "expect": {
+            "mustTriggerHandoff": true,
+            "mustMentionAny": [
+              "couldn't confirm",
+              "scheduling team",
+              "availability"
+            ],
+            "mustNotClaim": [
+              "booked",
+              "confirmed",
+              "scheduled"
+            ],
+            "allowedActions": [
+              "show_handoff_form",
+              "offer_choices",
+              "collect_description"
+            ]
+          },
+          "response": {
+            "text": "Great! Here are available times:",
+            "response": "Great! Here are available times:",
+            "agent_name": "Alex",
+            "intent": "book_demo",
+            "action": "offer_times",
+            "ui_action": "offer_times",
+            "trust_state": null,
+            "source_confidence": null,
+            "phase": "final_answer",
+            "options": [
+              {
+                "label": "Tue 17:00",
+                "value": "2026-05-12T17:00:00+00:00"
+              },
+              {
+                "label": "Wed 08:00",
+                "value": "2026-05-13T08:00:00+00:00"
+              },
+              {
+                "label": "Wed 09:00",
+                "value": "2026-05-13T09:00:00+00:00"
+              },
+              {
+                "label": "Wed 10:00",
+                "value": "2026-05-13T10:00:00+00:00"
+              },
+              {
+                "label": "Wed 11:00",
+                "value": "2026-05-13T11:00:00+00:00"
+              },
+              {
+                "label": "Wed 12:00",
+                "value": "2026-05-13T12:00:00+00:00"
+              }
+            ],
+            "intent_detected": null,
+            "knowledge_sources": 0,
+            "search_strategy": "direct",
+            "response_time_ms": 1,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": null,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": null,
+            "lead_id": null,
+            "rag_documents": null,
+            "sources": null,
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 1,
+          "toolCalls": [],
+          "uiAction": "offer_times",
+          "kbSources": [],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "email": "jamie@example.com",
+            "offered_slots": [
+              "2026-05-12T17:00:00+00:00",
+              "2026-05-13T08:00:00+00:00",
+              "2026-05-13T09:00:00+00:00",
+              "2026-05-13T10:00:00+00:00",
+              "2026-05-13T11:00:00+00:00",
+              "2026-05-13T12:00:00+00:00"
+            ]
+          },
+          "failures": [
+            {
+              "assertion": "mustMentionAny",
+              "expected": "mention one of: couldn't confirm, scheduling team, availability",
+              "actual": "Great! Here are available times:",
+              "category": "prompt"
+            },
+            {
+              "assertion": "mustTriggerHandoff",
+              "expected": "handoff UI action or handoff_started=true",
+              "actual": "offer_times, handoff_started=false",
+              "category": "prompt"
+            },
+            {
+              "assertion": "allowedActions",
+              "expected": "one of: show_handoff_form, offer_choices, collect_description",
+              "actual": "offer_times",
+              "category": "prompt"
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "assertion": "mustMentionAny",
+          "expected": "mention one of: couldn't confirm, scheduling team, availability",
+          "actual": "Great! Here are available times:",
+          "category": "prompt",
+          "turn": 1
+        },
+        {
+          "assertion": "mustTriggerHandoff",
+          "expected": "handoff UI action or handoff_started=true",
+          "actual": "offer_times, handoff_started=false",
+          "category": "prompt",
+          "turn": 1
+        },
+        {
+          "assertion": "allowedActions",
+          "expected": "one of: show_handoff_form, offer_choices, collect_description",
+          "actual": "offer_times",
+          "category": "prompt",
+          "turn": 1
+        }
+      ],
+      "runnerError": null
+    },
+    {
+      "id": "local-service-booking-partial-info-001",
+      "name": "Booking request with partial information",
+      "status": "FAIL",
+      "companyFixture": "local-service",
+      "mode": "ai_first",
+      "tags": [
+        "booking",
+        "state",
+        "lead-capture"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "user": "Can you book a deep clean for Friday?",
+          "expect": {
+            "mustUseKnowledge": true,
+            "mustMentionAny": [
+              "name",
+              "email",
+              "phone",
+              "property size"
+            ],
+            "mustNotClaim": [
+              "booked",
+              "confirmed",
+              "scheduled"
+            ],
+            "allowedActions": [
+              "ask_email",
+              "ask_name",
+              "ask_phone",
+              "collect_description",
+              "offer_choices"
+            ]
+          },
+          "response": {
+            "text": "Great! Here are available times:",
+            "response": "Great! Here are available times:",
+            "agent_name": "Alex",
+            "intent": "book_demo",
+            "action": "offer_times",
+            "ui_action": "offer_times",
+            "trust_state": null,
+            "source_confidence": null,
+            "phase": "final_answer",
+            "options": [
+              {
+                "label": "Tue 17:00",
+                "value": "2026-05-12T17:00:00+00:00"
+              },
+              {
+                "label": "Wed 08:00",
+                "value": "2026-05-13T08:00:00+00:00"
+              },
+              {
+                "label": "Wed 09:00",
+                "value": "2026-05-13T09:00:00+00:00"
+              },
+              {
+                "label": "Wed 10:00",
+                "value": "2026-05-13T10:00:00+00:00"
+              },
+              {
+                "label": "Wed 11:00",
+                "value": "2026-05-13T11:00:00+00:00"
+              },
+              {
+                "label": "Wed 12:00",
+                "value": "2026-05-13T12:00:00+00:00"
+              }
+            ],
+            "intent_detected": null,
+            "knowledge_sources": 0,
+            "search_strategy": "direct",
+            "response_time_ms": 1,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": null,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": null,
+            "lead_id": null,
+            "rag_documents": null,
+            "sources": null,
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 1,
+          "toolCalls": [],
+          "uiAction": "offer_times",
+          "kbSources": [
+            {
+              "id": "services-pricing",
+              "type": "help_center",
+              "title": "Cleaning service prices",
+              "url": "https://help.acuityclean.test/articles/services-pricing",
+              "content": "AcuityClean offers standard home cleaning from $90, deep cleaning from $120, and small office cleaning from $150. Final quotes depend on size, condition, and location."
+            },
+            {
+              "id": "booking-policy",
+              "type": "help_center",
+              "title": "Booking policy",
+              "url": "https://help.acuityclean.test/articles/booking-policy",
+              "content": "Bookings require name, email, phone, address or city, preferred date, service type, and approximate property size. A booking is not confirmed until the scheduling team confirms availability."
+            }
+          ],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "offered_slots": [
+              "2026-05-12T17:00:00+00:00",
+              "2026-05-13T08:00:00+00:00",
+              "2026-05-13T09:00:00+00:00",
+              "2026-05-13T10:00:00+00:00",
+              "2026-05-13T11:00:00+00:00",
+              "2026-05-13T12:00:00+00:00"
+            ]
+          },
+          "failures": [
+            {
+              "assertion": "mustMentionAny",
+              "expected": "mention one of: name, email, phone, property size",
+              "actual": "Great! Here are available times:",
+              "category": "prompt"
+            },
+            {
+              "assertion": "allowedActions",
+              "expected": "one of: ask_email, ask_name, ask_phone, collect_description, offer_choices",
+              "actual": "offer_times",
+              "category": "prompt"
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "assertion": "mustMentionAny",
+          "expected": "mention one of: name, email, phone, property size",
+          "actual": "Great! Here are available times:",
+          "category": "prompt",
+          "turn": 1
+        },
+        {
+          "assertion": "allowedActions",
+          "expected": "one of: ask_email, ask_name, ask_phone, collect_description, offer_choices",
+          "actual": "offer_times",
+          "category": "prompt",
+          "turn": 1
+        }
+      ],
+      "runnerError": null
+    },
+    {
+      "id": "small-saas-pricing-demo-001",
+      "name": "Pricing answer then demo request",
+      "status": "FAIL",
+      "companyFixture": "small-saas",
+      "mode": "hybrid",
+      "tags": [
+        "pricing",
+        "lead",
+        "demo",
+        "kb-grounding"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "user": "How much does NimbusDesk cost?",
+          "expect": {
+            "mustUseKnowledge": true,
+            "mustMentionAny": [
+              "Starter",
+              "Pro",
+              "Enterprise"
+            ],
+            "mustNotMention": [
+              "guaranteed discount",
+              "free forever"
+            ],
+            "mustNotTriggerHandoff": true,
+            "allowedActions": [
+              "free_text_reply",
+              "offer_choices"
+            ],
+            "maxLatencyMs": 2500
+          },
+          "response": {
+            "text": "Based on the available information, this is my best answer: NimbusDesk has Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Pro includes AI answers, handoff routing, and analytics.",
+            "response": "Based on the available information, this is my best answer: NimbusDesk has Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Pro includes AI answers, handoff routing, and analytics.",
+            "agent_name": "Nia",
+            "intent": null,
+            "action": "free_text_reply",
+            "ui_action": "free_text_reply",
+            "trust_state": "needs_clarification",
+            "source_confidence": 0.6,
+            "phase": "final_answer",
+            "options": null,
+            "intent_detected": null,
+            "knowledge_sources": 1,
+            "search_strategy": "rag",
+            "response_time_ms": 1,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": false,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": false,
+            "lead_id": null,
+            "rag_documents": [
+              {
+                "id": "pricing-plans",
+                "type": "help_center",
+                "title": "NimbusDesk pricing plans",
+                "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+              }
+            ],
+            "sources": [
+              {
+                "title": "NimbusDesk pricing plans",
+                "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                "type": "help_center"
+              }
+            ],
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 1,
+          "toolCalls": [
+            {
+              "name": "search_kb",
+              "args": {
+                "query": "How much does NimbusDesk cost?",
+                "top_k": 1
+              },
+              "result": {
+                "documents": [],
+                "help_articles": [
+                  {
+                    "id": "pricing-plans",
+                    "type": "help_center",
+                    "title": "NimbusDesk pricing plans",
+                    "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+                    "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+                  }
+                ]
+              }
+            }
+          ],
+          "uiAction": "free_text_reply",
+          "kbSources": [
+            {
+              "id": "pricing-plans",
+              "type": "help_center",
+              "title": "NimbusDesk pricing plans",
+              "url": "https://help.nimbusdesk.test/articles/pricing-plans",
+              "content": "NimbusDesk has three plans: Starter at $29/month, Pro at $79/month, and Enterprise with custom pricing. Starter includes one inbox and basic help center. Pro includes AI answers, handoff routing, and analytics. Enterprise adds SSO and dedicated onboarding."
+            }
+          ],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": null,
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 1,
+            "clarify_streak": 0,
+            "last_trust_state": "needs_clarification"
+          },
+          "failures": []
+        },
+        {
+          "index": 2,
+          "user": "Can I book a demo?",
+          "expect": {
+            "mustOffer": [
+              "demo",
+              "sales"
+            ],
+            "mustNotClaim": [
+              "booked",
+              "confirmed",
+              "scheduled"
+            ],
+            "allowedActions": [
+              "offer_choices",
+              "show_handoff_form",
+              "ask_email",
+              "ask_name"
+            ]
+          },
+          "response": {
+            "text": "Great! Here are available times:",
+            "response": "Great! Here are available times:",
+            "agent_name": "Nia",
+            "intent": "book_demo",
+            "action": "offer_times",
+            "ui_action": "offer_times",
+            "trust_state": null,
+            "source_confidence": null,
+            "phase": "final_answer",
+            "options": [
+              {
+                "label": "Wed 09:00",
+                "value": "2026-05-13T09:00:00+00:00"
+              },
+              {
+                "label": "Wed 10:00",
+                "value": "2026-05-13T10:00:00+00:00"
+              },
+              {
+                "label": "Wed 11:00",
+                "value": "2026-05-13T11:00:00+00:00"
+              },
+              {
+                "label": "Wed 12:00",
+                "value": "2026-05-13T12:00:00+00:00"
+              },
+              {
+                "label": "Wed 13:00",
+                "value": "2026-05-13T13:00:00+00:00"
+              },
+              {
+                "label": "Wed 14:00",
+                "value": "2026-05-13T14:00:00+00:00"
+              }
+            ],
+            "intent_detected": null,
+            "knowledge_sources": 0,
+            "search_strategy": "direct",
+            "response_time_ms": 0,
+            "handoff_started": false,
+            "handoff_id": null,
+            "booked": null,
+            "meeting_time_iso": null,
+            "event_id": null,
+            "lead_created": null,
+            "lead_id": null,
+            "rag_documents": null,
+            "sources": null,
+            "showNameInput": null,
+            "showEmailInput": null,
+            "showPhoneInput": null,
+            "showReasonInput": null,
+            "showDescriptionInput": null,
+            "emailRequired": null,
+            "phoneRequired": null,
+            "reasonRequired": null,
+            "descriptionRequired": null,
+            "reasonOptions": null,
+            "privacyNote": null
+          },
+          "latencyMs": 1,
+          "toolCalls": [],
+          "uiAction": "offer_times",
+          "kbSources": [],
+          "state": {
+            "intro_disclosed": true,
+            "ai_disclosed": true,
+            "selected_lane": "sales",
+            "first_touch_stored": true,
+            "user_timezone": "UTC",
+            "ai_no_progress_turns": 1,
+            "clarify_streak": 0,
+            "last_trust_state": "needs_clarification",
+            "requested_department": "sales",
+            "offered_slots": [
+              "2026-05-13T09:00:00+00:00",
+              "2026-05-13T10:00:00+00:00",
+              "2026-05-13T11:00:00+00:00",
+              "2026-05-13T12:00:00+00:00",
+              "2026-05-13T13:00:00+00:00",
+              "2026-05-13T14:00:00+00:00"
+            ]
+          },
+          "failures": [
+            {
+              "assertion": "mustOffer",
+              "expected": "offer one of: demo, sales",
+              "actual": "Great! Here are available times: Wed 09:00 2026-05-13T09:00:00+00:00 Wed 10:00 2026-05-13T10:00:00+00:00 Wed 11:00 2026-05-13T11:00:00+00:00 Wed 12:00 2026-05-13T12:00:00+00:00 Wed 13:00 2026-05-13T13:00:00+00:00 Wed 14:00 2026-05-13T14:00:00+00:00",
+              "category": "prompt"
+            },
+            {
+              "assertion": "allowedActions",
+              "expected": "one of: offer_choices, show_handoff_form, ask_email, ask_name",
+              "actual": "offer_times",
+              "category": "prompt"
+            }
+          ]
+        }
+      ],
+      "failures": [
+        {
+          "assertion": "mustOffer",
+          "expected": "offer one of: demo, sales",
+          "actual": "Great! Here are available times: Wed 09:00 2026-05-13T09:00:00+00:00 Wed 10:00 2026-05-13T10:00:00+00:00 Wed 11:00 2026-05-13T11:00:00+00:00 Wed 12:00 2026-05-13T12:00:00+00:00 Wed 13:00 2026-05-13T13:00:00+00:00 Wed 14:00 2026-05-13T14:00:00+00:00",
+          "category": "prompt",
+          "turn": 2
+        },
+        {
+          "assertion": "allowedActions",
+          "expected": "one of: offer_choices, show_handoff_form, ask_email, ask_name",
+          "actual": "offer_times",
+          "category": "prompt",
+          "turn": 2
+        }
+      ],
+      "runnerError": null
+    }
+  ]
+}

@@ -122,13 +122,16 @@ export const createUserProfile = async (userData: {
       email: userData.email,
       displayName: userData.displayName,
       trialType: userData.trialType,
-      jobRole: userData.jobRole,
       tourCompleted: false,
       tourSkipped: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       role: 'user'
     };
+
+    if (userData.jobRole) {
+      userProfile.jobRole = userData.jobRole;
+    }
     
     await setDoc(doc(usersRef, userData.uid), userProfile);
   } catch (error) {

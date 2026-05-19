@@ -1,1 +1,0 @@
-import{n as o,A as e}from"./index-D0nz958G.js";const d=n=>n==="past_due"||n==="unpaid",p=n=>{const s=o(n?.planType??null),i=n?.subscriptionStatus??null,t=i==="trialing",l=i==="active",a=d(i),c=e(s);return{intendedPlan:s,subscriptionStatus:i,isTrialing:t,isActive:l,billingBlocked:a,hasPaidAIPlan:c,canUseAI:!a&&(t||c&&l)}};export{p as g};

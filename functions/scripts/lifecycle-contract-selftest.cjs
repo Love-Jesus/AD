@@ -61,6 +61,26 @@ function run() {
   });
   assert.equal(canonicalStateEquals(canonicalA, canonicalB), true);
 
+  const aiOwnerExplicit = normalizeCanonicalSessionState({
+    status: 'open',
+    ownerType: 'ai',
+    ownerId: null,
+    aiOwnerId: 'ai_agent_1',
+    handoverState: 'none',
+  });
+  assert.equal(aiOwnerExplicit.ownerType, 'ai');
+  assert.equal(aiOwnerExplicit.ownerId, 'ai_agent_1');
+
+  const aiOwnerLegacy = normalizeCanonicalSessionState({
+    status: 'open',
+    modeAtCreation: 'ai_first',
+    allowAIAtCreation: true,
+    aiOwnerId: 'ai_agent_2',
+    handoverState: 'none',
+  });
+  assert.equal(aiOwnerLegacy.ownerType, 'ai');
+  assert.equal(aiOwnerLegacy.ownerId, 'ai_agent_2');
+
   console.log('lifecycle-contract self-test passed');
 }
 

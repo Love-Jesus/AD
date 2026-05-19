@@ -14,16 +14,24 @@
     content: WidgetContentConfig;
     stats: WidgetStats;
     chatConfig?: ChatConfig;
+    integration?: WidgetIntegrationConfig;
     type?: string;
     agentId?: string;
     routing?: WidgetRoutingConfig;
     runtime?: WidgetRuntimeConfig;
+    visibility?: WidgetVisibilityConfig;
     firebase?: FirebaseClientConfig;
     externalLinks?: any[];
     faqItems?: any[];
     teamMembers?: TeamMember[];
     displayAvatars?: string[]; // Array of avatar URLs for widget home screen display
   }
+
+export interface WidgetVisibilityConfig {
+  showAllPages: boolean;
+  showContains?: string[];
+  hideContains?: string[];
+}
 
 /**
  * Firebase Client Configuration
@@ -65,7 +73,7 @@ export interface WidgetDesignConfig {
     background: string;
   };
   position: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
-  theme: 'light' | 'dark';
+  theme: 'light' | 'dark' | 'auto';
   borderRadius?: number;
   fontFamily?: string;
   shadow?: string | { x: number; y: number; blur: number; spread: number; color: string; };
@@ -76,6 +84,8 @@ export interface WidgetDesignConfig {
  * Features enabled in the widget.
  */
   export interface WidgetFeaturesConfig {
+    helpSearch?: boolean;
+    scheduleDemo?: boolean;
     chat: ChatFeatureConfig;
     bookDemo: BookDemoFeatureConfig;
     callMe: CallMeFeatureConfig;
@@ -86,6 +96,11 @@ export interface WidgetDesignConfig {
     floatingBubble?: { enabled: boolean; };
     voice?: { enabled?: boolean; voice?: string; model?: string; };
   }
+
+export interface WidgetIntegrationConfig {
+  calendlyUrl?: string;
+  calendarSource?: 'calendly' | 'google' | 'microsoft' | 'custom';
+}
 
 /**
  * Chat Feature Configuration
@@ -310,6 +325,7 @@ export interface ChatConfig {
   aiApiKey?: string;
   teamName?: string;
   responseTime?: string;
+  startConversationLabel?: string;
   showAgentNames?: boolean;
   showAgentAvatars?: boolean;
   requiredVisitorFields?: string[];
